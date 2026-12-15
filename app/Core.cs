@@ -380,8 +380,11 @@ namespace TouchTypingStudio
                 Error = null;
                 if (!File.Exists(path)) return new StudioProfile();
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    return (StudioProfile)Serializer.Deserialize(stream)
-                        ?? throw new InvalidOperationException("В файле нет данных профиля.");
+                {
+                    var loaded = (StudioProfile)Serializer.Deserialize(stream);
+                    if (loaded == null) throw new InvalidOperationException("В файле нет данных профиля.");
+                    return loaded;
+                }
             }
             catch (Exception e)
             {
