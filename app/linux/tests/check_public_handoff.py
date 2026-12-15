@@ -73,15 +73,13 @@ def legacy_card(server, caption):
     # The old, composite button can have an empty name. Inspect the visible
     # labels under the focused control before pressing Enter on the card.
     from check_settings_diagnostics import focused, labels
-    previous = False
     for i in range(24):
         accessible()
         item = focused(pyatspi.Registry.getDesktop(0))
         names = labels(item) if item is not None else []
         print("LEGACY", i, item.getRoleName() if item else "", names[:4], flush=True)
-        if caption in names and (previous or caption == "Обновление"):
+        if caption in names and item.getRole() == pyatspi.ROLE_PUSH_BUTTON:
             return
-        previous = caption in names
         press(server, "Tab")
     raise AssertionError("Legacy card not reachable: " + caption)
 
