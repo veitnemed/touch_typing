@@ -45,7 +45,9 @@ class AllCards(EditorWindow):
         view = self.selection
         assert view.state["lessonId"] == ident and view.state["solved"] == 0, view.state["lessonId"]
         assert view.state["task"] and not view.state.get("paused")
-        yield from self.until(lambda: view.input_widget().get_mapped())
+        yield from self.until(lambda: view.get_mapped() and self.window.get_focus() is not None)
+        focused = self.window.get_focus()
+        assert focused is view or focused.is_ancestor(view), (ident, focused)
         yield from self.key("F1")
         yield from self.until(lambda: view.state.get("hint"))
         before = self.stable(view)
@@ -64,8 +66,8 @@ class AllCards(EditorWindow):
         for _ in range(3):
             if view.state.get("paused"):
                 break
-            yield from self.key("Esc")
-        assert view.state["paused"]
+            yield from self.key("F9" if view.state.get("app") == "terminal" else "Esc")
+        assert view.state["paused"], ident
         yield from self.key("Esc")
         yield from self.until(lambda: self.mode == "selection-catalog")
         card = self.selection_training_cards[ident]
