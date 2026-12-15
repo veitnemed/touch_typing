@@ -1,0 +1,1850 @@
+mode,id,seed,skill,title,solved,independent,assisted,transfer,returning,withHint,guided,withDemo,withPointer,corrected,errors
+ordinary,field-ubuntu-01,417,address,Переход по адресу,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-ubuntu-01,417,file-copy,Копирование файлов,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-ubuntu-01,417,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-01,417,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-01,417,switch,Переход между вкладками,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-ubuntu-01,1176,address,Переход по адресу,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-ubuntu-01,1176,file-copy,Копирование файлов,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-01,1176,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-01,1176,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-01,1176,switch,Переход между вкладками,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-02,417,file-copy,Копирование файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-02,417,file-cut,Перемещение файлов,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-ubuntu-02,417,group,Выделение группы файлов,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-ubuntu-02,417,rename,Переименование,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-02,417,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-ubuntu-02,1176,file-copy,Копирование файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-02,1176,file-cut,Перемещение файлов,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-ubuntu-02,1176,group,Выделение группы файлов,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-ubuntu-02,1176,rename,Переименование,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-02,1176,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-ubuntu-03,417,file-copy,Копирование файлов,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-ubuntu-03,417,rename,Переименование,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-03,417,switch,Переход между вкладками,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-ubuntu-03,1176,file-copy,Копирование файлов,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-ubuntu-03,1176,rename,Переименование,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-03,1176,switch,Переход между вкладками,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-ubuntu-04,417,address,Переход по адресу,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-04,417,discard,Перенос в корзину,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-ubuntu-04,417,file-copy,Копирование файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-ubuntu-04,417,file-cut,Перемещение файлов,9,0,9,0,0,9,0,0,0,0,0
+ordinary,field-ubuntu-04,417,switch,Переход между вкладками,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-ubuntu-04,1176,address,Переход по адресу,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-04,1176,discard,Перенос в корзину,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-ubuntu-04,1176,file-copy,Копирование файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-ubuntu-04,1176,file-cut,Перемещение файлов,9,0,9,0,0,9,0,0,0,0,0
+ordinary,field-ubuntu-04,1176,switch,Переход между вкладками,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-ubuntu-05,417,file-copy,Копирование файлов,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-05,417,folder,Создание папки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-05,417,group,Выделение группы файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-05,417,open,Переход в папку,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-05,417,switch,Переход между вкладками,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-05,1176,file-copy,Копирование файлов,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-05,1176,folder,Создание папки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-05,1176,group,Выделение группы файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-05,1176,open,Переход в папку,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-05,1176,switch,Переход между вкладками,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-06,417,discard,Перенос в корзину,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-ubuntu-06,417,file-copy,Копирование файлов,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-06,417,file-cut,Перемещение файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-ubuntu-06,417,switch,Переход между вкладками,38,0,38,0,0,38,0,0,0,0,0
+ordinary,field-ubuntu-06,417,undo,Отмена действия,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-06,1176,discard,Перенос в корзину,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-ubuntu-06,1176,file-copy,Копирование файлов,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-ubuntu-06,1176,file-cut,Перемещение файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-ubuntu-06,1176,switch,Переход между вкладками,38,0,38,0,0,38,0,0,0,0,0
+ordinary,field-ubuntu-06,1176,undo,Отмена действия,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-07,417,address,Переход по адресу,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-07,417,file-copy,Копирование файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-07,417,file-cut,Перемещение файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-ubuntu-07,417,folder,Создание папки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-ubuntu-07,417,open,Переход в папку,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-ubuntu-07,417,rename,Переименование,3,0,3,0,0,3,0,0,0,0,0
+ordinary,field-ubuntu-07,417,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-ubuntu-07,1176,address,Переход по адресу,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-ubuntu-07,1176,file-copy,Копирование файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-ubuntu-07,1176,file-cut,Перемещение файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-ubuntu-07,1176,folder,Создание папки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-ubuntu-07,1176,open,Переход в папку,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-ubuntu-07,1176,rename,Переименование,3,0,3,0,0,3,0,0,0,0,0
+ordinary,field-ubuntu-07,1176,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-ubuntu-08,417,file-copy,Копирование файлов,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-ubuntu-08,417,file-cut,Перемещение файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-ubuntu-08,417,rename,Переименование,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-ubuntu-08,417,switch,Переход между вкладками,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-ubuntu-08,1176,file-copy,Копирование файлов,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-ubuntu-08,1176,file-cut,Перемещение файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-ubuntu-08,1176,rename,Переименование,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-ubuntu-08,1176,switch,Переход между вкладками,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-ubuntu-09,417,address,Переход по адресу,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-09,417,file-copy,Копирование файлов,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-ubuntu-09,417,switch,Переход между вкладками,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-ubuntu-09,1176,address,Переход по адресу,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-09,1176,file-copy,Копирование файлов,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-ubuntu-09,1176,switch,Переход между вкладками,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-ubuntu-10,417,address,Переход по адресу,14,1,13,0,0,12,1,0,0,0,0
+ordinary,field-ubuntu-10,417,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-ubuntu-10,417,file-cut,Перемещение файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-ubuntu-10,417,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-10,417,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-10,417,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-ubuntu-10,1176,address,Переход по адресу,14,1,13,0,1,12,1,0,0,0,0
+ordinary,field-ubuntu-10,1176,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-ubuntu-10,1176,file-cut,Перемещение файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-ubuntu-10,1176,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-10,1176,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-ubuntu-10,1176,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-chrome-01,417,address,Переход по адресу,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-01,417,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+ordinary,field-chrome-01,417,search,Поиск в документе,18,0,18,0,0,16,2,0,0,0,0
+ordinary,field-chrome-01,417,submit,Отправка формы,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-01,417,switch,Переход между вкладками,18,0,18,0,0,16,2,0,0,0,0
+ordinary,field-chrome-01,417,transfer,Перенос фрагмента,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-01,417,url,Копирование адреса,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-01,1176,address,Переход по адресу,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-01,1176,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+ordinary,field-chrome-01,1176,search,Поиск в документе,18,0,18,0,0,16,2,0,0,0,0
+ordinary,field-chrome-01,1176,submit,Отправка формы,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-01,1176,switch,Переход между вкладками,18,0,18,0,0,16,2,0,0,0,0
+ordinary,field-chrome-01,1176,transfer,Перенос фрагмента,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-01,1176,url,Копирование адреса,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-02,417,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-chrome-02,417,bookmark,Добавление закладки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-02,417,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-02,417,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+ordinary,field-chrome-02,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-02,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-02,417,tab-search,Поиск открытой вкладки,1,0,1,0,0,0,1,0,0,0,0
+ordinary,field-chrome-02,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-02,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-02,1176,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-chrome-02,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-02,1176,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-02,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+ordinary,field-chrome-02,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-02,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-02,1176,tab-search,Поиск открытой вкладки,1,0,1,0,0,0,1,0,0,0,0
+ordinary,field-chrome-02,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-02,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-03,417,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+ordinary,field-chrome-03,417,search,Поиск в документе,14,0,14,0,0,12,2,0,0,0,0
+ordinary,field-chrome-03,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-03,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-03,417,tab-search,Поиск открытой вкладки,16,2,14,0,0,13,1,0,0,0,0
+ordinary,field-chrome-03,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-03,417,url,Копирование адреса,9,0,9,0,0,8,1,0,0,0,0
+ordinary,field-chrome-03,1176,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-chrome-03,1176,search,Поиск в документе,14,0,14,0,0,12,2,0,0,0,0
+ordinary,field-chrome-03,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-03,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-03,1176,tab-search,Поиск открытой вкладки,16,2,14,0,1,13,1,0,0,0,0
+ordinary,field-chrome-03,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-03,1176,url,Копирование адреса,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-chrome-04,417,bookmark,Добавление закладки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-04,417,close,Закрытие вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,417,search,Поиск в документе,21,0,21,0,0,18,3,0,0,0,0
+ordinary,field-chrome-04,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,417,switch,Переход между вкладками,26,0,26,0,0,21,5,0,0,0,0
+ordinary,field-chrome-04,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,1176,bookmark,Добавление закладки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-04,1176,close,Закрытие вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+ordinary,field-chrome-04,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,1176,switch,Переход между вкладками,26,0,26,0,0,21,5,0,0,0,0
+ordinary,field-chrome-04,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-04,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-05,417,close,Закрытие вкладки,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-chrome-05,417,search,Поиск в документе,17,0,17,0,0,15,2,0,0,0,0
+ordinary,field-chrome-05,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-05,417,switch,Переход между вкладками,28,0,28,0,0,25,3,0,0,0,0
+ordinary,field-chrome-05,417,transfer,Перенос фрагмента,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-05,417,url,Копирование адреса,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-chrome-05,1176,close,Закрытие вкладки,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-chrome-05,1176,search,Поиск в документе,17,0,17,0,0,15,2,0,0,0,0
+ordinary,field-chrome-05,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-05,1176,switch,Переход между вкладками,29,0,29,0,0,26,3,0,0,0,0
+ordinary,field-chrome-05,1176,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-05,1176,url,Копирование адреса,14,0,14,0,0,13,1,0,0,0,0
+ordinary,field-chrome-06,417,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-06,417,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-06,417,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-06,417,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+ordinary,field-chrome-06,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-06,417,tab-search,Поиск открытой вкладки,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-chrome-06,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,1176,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-06,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-06,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+ordinary,field-chrome-06,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-06,1176,tab-search,Поиск открытой вкладки,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-chrome-06,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-06,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,417,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-07,417,history,Поиск в истории,11,1,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-07,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,417,switch,Переход между вкладками,19,0,19,0,0,15,4,0,0,0,0
+ordinary,field-chrome-07,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-07,1176,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-07,1176,history,Поиск в истории,11,1,10,0,1,9,1,0,0,0,0
+ordinary,field-chrome-07,1176,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,1176,switch,Переход между вкладками,19,0,19,0,0,15,4,0,0,0,0
+ordinary,field-chrome-07,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-07,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-08,417,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-08,417,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+ordinary,field-chrome-08,417,search,Поиск в документе,19,0,19,0,0,16,3,0,0,0,0
+ordinary,field-chrome-08,417,submit,Отправка формы,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-08,417,switch,Переход между вкладками,23,0,23,0,0,19,4,0,0,0,0
+ordinary,field-chrome-08,417,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+ordinary,field-chrome-08,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-08,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-08,1176,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-08,1176,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+ordinary,field-chrome-08,1176,search,Поиск в документе,19,0,19,0,0,16,3,0,0,0,0
+ordinary,field-chrome-08,1176,submit,Отправка формы,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-chrome-08,1176,switch,Переход между вкладками,23,0,23,0,0,19,4,0,0,0,0
+ordinary,field-chrome-08,1176,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+ordinary,field-chrome-08,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-08,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-09,417,address,Переход по адресу,16,2,14,1,1,13,1,0,0,0,0
+ordinary,field-chrome-09,417,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-chrome-09,417,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-09,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-09,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-09,417,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-09,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-09,1176,address,Переход по адресу,16,2,14,0,1,13,1,0,0,0,0
+ordinary,field-chrome-09,1176,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-chrome-09,1176,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-09,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-09,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+ordinary,field-chrome-09,1176,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-09,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-chrome-10,417,bookmark,Добавление закладки,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-10,417,history,Поиск в истории,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-10,417,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,417,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+ordinary,field-chrome-10,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,417,switch,Переход между вкладками,15,0,15,0,0,12,3,0,0,0,0
+ordinary,field-chrome-10,417,tab-search,Поиск открытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,417,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-chrome-10,1176,bookmark,Добавление закладки,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-chrome-10,1176,history,Поиск в истории,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-chrome-10,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,1176,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+ordinary,field-chrome-10,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,1176,switch,Переход между вкладками,15,0,15,0,0,12,3,0,0,0,0
+ordinary,field-chrome-10,1176,tab-search,Поиск открытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-chrome-10,1176,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+ordinary,night-express,417,copy,Копирование текста,53,53,0,52,0,0,0,0,0,0,0
+ordinary,night-express,417,run,Запуск ячейки,62,62,0,61,0,0,0,0,0,0,0
+ordinary,night-express,417,search,Поиск в документе,53,53,0,52,0,0,0,0,0,0,0
+ordinary,night-express,417,select,Выделение текста,53,53,0,52,0,0,0,0,0,0,0
+ordinary,night-express,417,switch,Переход между вкладками,53,53,0,52,0,0,0,0,0,0,0
+ordinary,night-express,417,transfer,Перенос фрагмента,53,53,0,52,0,0,0,0,0,0,0
+ordinary,night-express,1176,copy,Копирование текста,52,52,0,52,1,0,0,0,0,0,0
+ordinary,night-express,1176,run,Запуск ячейки,61,61,0,61,1,0,0,0,0,0,0
+ordinary,night-express,1176,search,Поиск в документе,52,52,0,52,1,0,0,0,0,0,0
+ordinary,night-express,1176,select,Выделение текста,52,52,0,52,1,0,0,0,0,0,0
+ordinary,night-express,1176,switch,Переход между вкладками,52,52,0,52,1,0,0,0,0,0,0
+ordinary,night-express,1176,transfer,Перенос фрагмента,52,52,0,52,1,0,0,0,0,0,0
+ordinary,field-code-02,417,copy,Копирование текста,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,417,run,Запуск ячейки,28,2,26,1,1,24,2,0,0,0,0
+ordinary,field-code-02,417,search,Поиск в документе,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,417,select,Выделение текста,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,417,switch,Переход между вкладками,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,417,transfer,Перенос фрагмента,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,1176,copy,Копирование текста,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,1176,run,Запуск ячейки,28,2,26,0,1,24,2,0,0,0,0
+ordinary,field-code-02,1176,search,Поиск в документе,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,1176,select,Выделение текста,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,1176,switch,Переход между вкладками,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-02,1176,transfer,Перенос фрагмента,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-03,417,comment,Переключение комментария,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-03,417,goto-line,Переход к строке,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-03,417,save,Сохранение файла,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-03,417,switch,Переход между вкладками,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-code-03,1176,comment,Переключение комментария,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-03,1176,goto-line,Переход к строке,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-03,1176,save,Сохранение файла,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-03,1176,switch,Переход между вкладками,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-code-04,417,back,Возврат к вызову,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-code-04,417,copy,Копирование текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-04,417,definition,Переход к определению,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-code-04,417,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-04,417,run,Запуск ячейки,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-04,417,select,Выделение текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-04,417,switch,Переход между вкладками,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-code-04,417,transfer,Перенос фрагмента,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-04,1176,back,Возврат к вызову,11,0,11,0,0,10,1,0,0,0,0
+ordinary,field-code-04,1176,copy,Копирование текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-04,1176,definition,Переход к определению,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-code-04,1176,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-04,1176,run,Запуск ячейки,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-code-04,1176,select,Выделение текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-04,1176,switch,Переход между вкладками,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-code-04,1176,transfer,Перенос фрагмента,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-code-05,417,delete-line,Удаление строки,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-05,417,goto-line,Переход к строке,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-05,417,save,Сохранение файла,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-code-05,417,switch,Переход между вкладками,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-code-05,1176,delete-line,Удаление строки,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-05,1176,goto-line,Переход к строке,33,0,33,0,0,33,0,0,0,0,0
+ordinary,field-code-05,1176,save,Сохранение файла,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-code-05,1176,switch,Переход между вкладками,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-code-06,417,copy,Копирование текста,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,417,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-code-06,417,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-code-06,417,select,Выделение текста,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,417,switch,Переход между вкладками,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,417,transfer,Перенос фрагмента,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,1176,copy,Копирование текста,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,1176,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-code-06,1176,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+ordinary,field-code-06,1176,select,Выделение текста,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,1176,switch,Переход между вкладками,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-06,1176,transfer,Перенос фрагмента,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-code-07,417,fix,Исправление опечатки,46,0,46,0,0,45,1,0,0,0,0
+ordinary,field-code-07,417,issue,Переход к ошибке,46,0,46,0,0,45,1,0,0,0,0
+ordinary,field-code-07,417,save,Сохранение файла,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-code-07,1176,fix,Исправление опечатки,46,0,46,0,0,45,1,0,0,0,0
+ordinary,field-code-07,1176,issue,Переход к ошибке,46,0,46,0,0,45,1,0,0,0,0
+ordinary,field-code-07,1176,save,Сохранение файла,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-code-08,417,goto-line,Переход к строке,47,0,47,0,0,47,0,0,0,0,0
+ordinary,field-code-08,417,move-line,Перемещение строки,47,0,47,0,0,47,0,0,0,0,0
+ordinary,field-code-08,417,save,Сохранение файла,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-code-08,417,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-code-08,1176,goto-line,Переход к строке,47,0,47,0,0,47,0,0,0,0,0
+ordinary,field-code-08,1176,move-line,Перемещение строки,47,0,47,0,0,47,0,0,0,0,0
+ordinary,field-code-08,1176,save,Сохранение файла,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-code-08,1176,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-code-09,417,copy,Копирование текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,417,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,417,quick,Быстрый поиск файла,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,417,save,Сохранение файла,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-code-09,417,select,Выделение текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,417,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,417,transfer,Перенос фрагмента,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,copy,Копирование текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,quick,Быстрый поиск файла,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,save,Сохранение файла,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-code-09,1176,select,Выделение текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-09,1176,transfer,Перенос фрагмента,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-10,417,comment,Переключение комментария,46,0,46,0,0,46,0,0,0,0,0
+ordinary,field-code-10,417,goto-line,Переход к строке,46,0,46,0,0,46,0,0,0,0,0
+ordinary,field-code-10,417,save,Сохранение файла,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-code-10,417,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-10,1176,comment,Переключение комментария,46,0,46,0,0,46,0,0,0,0,0
+ordinary,field-code-10,1176,goto-line,Переход к строке,46,0,46,0,0,46,0,0,0,0,0
+ordinary,field-code-10,1176,save,Сохранение файла,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-code-10,1176,switch,Переход между вкладками,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-code-11,417,copy,Копирование текста,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,417,save,Сохранение файла,9,0,9,0,0,8,1,0,0,0,0
+ordinary,field-code-11,417,search,Поиск в документе,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,417,select,Выделение текста,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,417,switch,Переход между вкладками,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,417,transfer,Перенос фрагмента,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,1176,copy,Копирование текста,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,1176,save,Сохранение файла,9,0,9,0,0,8,1,0,0,0,0
+ordinary,field-code-11,1176,search,Поиск в документе,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,1176,select,Выделение текста,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,1176,switch,Переход между вкладками,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-code-11,1176,transfer,Перенос фрагмента,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-terminal-01,417,cp,Копирование по пути,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-terminal-01,417,grep,Поиск строк по тексту,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-01,417,mkdir,Создание каталога,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-01,417,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-terminal-01,417,redirect,Запись вывода в файл,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-terminal-01,1176,cp,Копирование по пути,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-terminal-01,1176,grep,Поиск строк по тексту,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-01,1176,mkdir,Создание каталога,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-01,1176,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-terminal-01,1176,redirect,Запись вывода в файл,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-terminal-02,417,grep,Поиск строк по тексту,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-02,417,measure,Подсчёт строк,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-02,417,read,Чтение файла,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-02,417,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-terminal-02,417,stop,Остановка вывода,8,8,0,7,0,0,0,0,0,0,0
+ordinary,field-terminal-02,417,tail,Чтение конца журнала,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-02,1176,grep,Поиск строк по тексту,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-02,1176,measure,Подсчёт строк,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-02,1176,read,Чтение файла,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-02,1176,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-terminal-02,1176,stop,Остановка вывода,8,8,0,8,1,0,0,0,0,0,0
+ordinary,field-terminal-02,1176,tail,Чтение конца журнала,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-terminal-03,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-03,417,cp,Копирование по пути,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-03,417,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-03,417,mv,Перенос по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-03,417,read,Чтение файла,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-terminal-03,417,redirect,Запись вывода в файл,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-terminal-03,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-03,1176,cp,Копирование по пути,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-terminal-03,1176,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-03,1176,mv,Перенос по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-03,1176,read,Чтение файла,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-terminal-03,1176,redirect,Запись вывода в файл,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-terminal-04,417,cp,Копирование по пути,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-04,417,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-04,417,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-terminal-04,417,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-04,1176,cp,Копирование по пути,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-04,1176,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-04,1176,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-terminal-04,1176,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-05,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-05,417,measure,Подсчёт строк,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,417,pipeline,Обработка через конвейер,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,417,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-terminal-05,417,redirect,Запись вывода в файл,25,0,25,0,0,25,0,0,0,0,0
+ordinary,field-terminal-05,417,sort,Сортировка строк,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,417,tail,Чтение конца журнала,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,417,unique,Устранение повторов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-05,1176,measure,Подсчёт строк,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,1176,pipeline,Обработка через конвейер,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,1176,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-terminal-05,1176,redirect,Запись вывода в файл,25,0,25,0,0,25,0,0,0,0,0
+ordinary,field-terminal-05,1176,sort,Сортировка строк,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,1176,tail,Чтение конца журнала,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-05,1176,unique,Устранение повторов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-06,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,417,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,417,grep,Поиск строк по тексту,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-06,417,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,417,read,Чтение файла,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-06,417,redirect,Запись вывода в файл,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-terminal-06,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,1176,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,1176,grep,Поиск строк по тексту,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-06,1176,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-06,1176,read,Чтение файла,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-06,1176,redirect,Запись вывода в файл,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-terminal-07,417,cp,Копирование по пути,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-07,417,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-07,417,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-07,417,read,Чтение файла,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-07,417,redirect,Запись вывода в файл,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-07,417,rm,Удаление по имени,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-07,1176,cp,Копирование по пути,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-07,1176,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-07,1176,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-07,1176,read,Чтение файла,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-terminal-07,1176,redirect,Запись вывода в файл,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-07,1176,rm,Удаление по имени,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-08,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,417,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,417,mkdir,Создание каталога,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-08,417,mv,Перенос по пути,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,417,read,Чтение файла,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-08,417,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-terminal-08,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,1176,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,1176,mkdir,Создание каталога,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-terminal-08,1176,mv,Перенос по пути,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-08,1176,read,Чтение файла,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-terminal-08,1176,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+ordinary,field-terminal-09,417,command,Работа с командной строкой,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-09,417,cp,Копирование по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-09,417,grep,Поиск строк по тексту,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-09,417,read,Чтение файла,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-09,417,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-terminal-09,1176,command,Работа с командной строкой,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-09,1176,cp,Копирование по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-terminal-09,1176,grep,Поиск строк по тексту,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-09,1176,read,Чтение файла,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-terminal-09,1176,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-terminal-10,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,417,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-terminal-10,417,find,Поиск по дереву папок,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,417,read,Чтение файла,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-10,417,redirect,Запись вывода в файл,19,0,19,0,0,19,0,0,0,0,0
+ordinary,field-terminal-10,417,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-terminal-10,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,1176,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-terminal-10,1176,find,Поиск по дереву папок,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-terminal-10,1176,read,Чтение файла,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-terminal-10,1176,redirect,Запись вывода в файл,19,0,19,0,0,19,0,0,0,0,0
+ordinary,field-terminal-10,1176,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+ordinary,field-basics-01,417,location,Ориентирование в папках,56,0,56,0,0,54,2,0,0,0,0
+ordinary,field-basics-01,417,read,Чтение файла,54,0,54,0,0,53,1,0,0,0,0
+ordinary,field-basics-01,1176,location,Ориентирование в папках,56,0,56,0,0,54,2,0,0,0,0
+ordinary,field-basics-01,1176,read,Чтение файла,54,0,54,0,0,53,1,0,0,0,0
+ordinary,field-basics-02,417,location,Ориентирование в папках,59,0,59,0,0,57,2,0,0,0,0
+ordinary,field-basics-02,417,read,Чтение файла,38,0,38,0,0,38,0,0,0,0,0
+ordinary,field-basics-02,1176,location,Ориентирование в папках,59,0,59,0,0,57,2,0,0,0,0
+ordinary,field-basics-02,1176,read,Чтение файла,38,0,38,0,0,38,0,0,0,0,0
+ordinary,field-basics-03,417,location,Ориентирование в папках,30,0,30,0,0,29,1,0,0,0,0
+ordinary,field-basics-03,417,read,Чтение файла,37,0,37,0,0,36,1,0,0,0,0
+ordinary,field-basics-03,1176,location,Ориентирование в папках,30,0,30,0,0,29,1,0,0,0,0
+ordinary,field-basics-03,1176,read,Чтение файла,37,0,37,0,0,36,1,0,0,0,0
+ordinary,field-basics-04,417,cp,Копирование по пути,15,0,15,0,0,15,0,0,0,0,0
+ordinary,field-basics-04,417,location,Ориентирование в папках,48,0,48,0,0,47,1,0,0,0,0
+ordinary,field-basics-04,417,mkdir,Создание каталога,31,0,31,0,0,30,1,0,0,0,0
+ordinary,field-basics-04,1176,cp,Копирование по пути,15,0,15,0,0,15,0,0,0,0,0
+ordinary,field-basics-04,1176,location,Ориентирование в папках,48,0,48,0,0,47,1,0,0,0,0
+ordinary,field-basics-04,1176,mkdir,Создание каталога,31,0,31,0,0,30,1,0,0,0,0
+ordinary,field-basics-05,417,cp,Копирование по пути,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-basics-05,417,location,Ориентирование в папках,29,0,29,0,0,29,0,0,0,0,0
+ordinary,field-basics-05,417,read,Чтение файла,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-basics-05,1176,cp,Копирование по пути,16,0,16,0,0,15,1,0,0,0,0
+ordinary,field-basics-05,1176,location,Ориентирование в папках,29,0,29,0,0,28,1,0,0,0,0
+ordinary,field-basics-05,1176,read,Чтение файла,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-basics-06,417,location,Ориентирование в папках,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-basics-06,417,mv,Перенос по пути,24,0,24,0,0,24,0,0,0,0,0
+ordinary,field-basics-06,417,read,Чтение файла,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-basics-06,1176,location,Ориентирование в папках,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-basics-06,1176,mv,Перенос по пути,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-basics-06,1176,read,Чтение файла,14,0,14,0,0,14,0,0,0,0,0
+ordinary,field-basics-07,417,grep,Поиск строк по тексту,42,0,42,0,0,40,2,0,0,0,0
+ordinary,field-basics-07,1176,grep,Поиск строк по тексту,41,0,41,0,0,39,2,0,0,0,0
+ordinary,field-basics-08,417,append,Добавление в файл,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-basics-08,417,command,Работа с командной строкой,30,0,30,0,0,28,2,0,0,0,0
+ordinary,field-basics-08,417,read,Чтение файла,31,0,31,0,0,30,1,0,0,0,0
+ordinary,field-basics-08,417,redirect,Запись вывода в файл,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-basics-08,1176,append,Добавление в файл,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-basics-08,1176,command,Работа с командной строкой,30,0,30,0,0,28,2,0,0,0,0
+ordinary,field-basics-08,1176,read,Чтение файла,31,0,31,0,0,30,1,0,0,0,0
+ordinary,field-basics-08,1176,redirect,Запись вывода в файл,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-basics-09,417,grep,Поиск строк по тексту,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-basics-09,417,tail,Чтение конца журнала,51,0,51,0,0,50,1,0,0,0,0
+ordinary,field-basics-09,1176,grep,Поиск строк по тексту,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-basics-09,1176,tail,Чтение конца журнала,51,0,51,0,0,50,1,0,0,0,0
+ordinary,field-basics-10,417,cp,Копирование по пути,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-basics-10,417,grep,Поиск строк по тексту,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-basics-10,417,location,Ориентирование в папках,19,0,19,0,0,19,0,0,0,0,0
+ordinary,field-basics-10,417,mkdir,Создание каталога,9,0,9,0,0,9,0,0,0,0,0
+ordinary,field-basics-10,417,mv,Перенос по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-basics-10,417,read,Чтение файла,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-basics-10,1176,cp,Копирование по пути,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-basics-10,1176,grep,Поиск строк по тексту,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-basics-10,1176,location,Ориентирование в папках,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-basics-10,1176,mkdir,Создание каталога,9,0,9,0,0,9,0,0,0,0,0
+ordinary,field-basics-10,1176,mv,Перенос по пути,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-basics-10,1176,read,Чтение файла,9,0,9,0,0,9,0,0,0,0,0
+ordinary,field-workday-01,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-01,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,417,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-01,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-01,417,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,417,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-01,417,window,Переключение окон,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-workday-01,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-01,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-01,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-01,1176,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-01,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-01,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-workday-02,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-02,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-02,417,goto-line,Переход к строке,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-workday-02,417,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-02,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-02,417,select,Выделение текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-workday-02,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-02,417,transfer,Перенос фрагмента,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-workday-02,417,window,Переключение окон,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-workday-02,1176,copy,Копирование текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-workday-02,1176,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-02,1176,goto-line,Переход к строке,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-workday-02,1176,group,Выделение группы файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-02,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-02,1176,select,Выделение текста,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-workday-02,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-02,1176,transfer,Перенос фрагмента,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-workday-02,1176,window,Переключение окон,22,0,22,0,0,21,1,0,0,0,0
+ordinary,field-workday-03,417,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-03,417,comment,Переключение комментария,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-03,417,copy,Копирование текста,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,417,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-workday-03,417,goto-line,Переход к строке,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-workday-03,417,save,Сохранение файла,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-03,417,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-03,417,select,Выделение текста,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-03,417,transfer,Перенос фрагмента,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,417,window,Переключение окон,26,0,26,0,0,25,1,0,0,0,0
+ordinary,field-workday-03,1176,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-03,1176,comment,Переключение комментария,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-03,1176,copy,Копирование текста,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,1176,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-workday-03,1176,goto-line,Переход к строке,17,0,17,0,0,17,0,0,0,0,0
+ordinary,field-workday-03,1176,save,Сохранение файла,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-03,1176,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-03,1176,select,Выделение текста,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-03,1176,transfer,Перенос фрагмента,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-03,1176,window,Переключение окон,26,0,26,0,0,25,1,0,0,0,0
+ordinary,field-workday-04,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-04,417,restore,Возврат закрытой вкладки,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-04,417,search,Поиск в документе,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-workday-04,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-04,417,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-04,417,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-04,417,window,Переключение окон,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-workday-04,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-04,1176,restore,Возврат закрытой вкладки,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-04,1176,search,Поиск в документе,13,0,13,0,0,12,1,0,0,0,0
+ordinary,field-workday-04,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-04,1176,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-04,1176,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-04,1176,window,Переключение окон,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-workday-05,417,bookmark,Добавление закладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,417,edit-link,Замена ссылки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-05,417,follow,Проверка ссылки,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-05,417,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-05,417,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,417,search,Поиск в документе,12,0,12,0,0,10,2,0,0,0,0
+ordinary,field-workday-05,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-05,417,switch,Переход между вкладками,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-05,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,417,window,Переключение окон,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-workday-05,1176,bookmark,Добавление закладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,1176,edit-link,Замена ссылки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-05,1176,follow,Проверка ссылки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,1176,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-05,1176,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,1176,search,Поиск в документе,12,0,12,0,0,10,2,0,0,0,0
+ordinary,field-workday-05,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-05,1176,switch,Переход между вкладками,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-05,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-05,1176,window,Переключение окон,12,0,12,0,0,11,1,0,0,0,0
+ordinary,field-workday-06,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-06,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,417,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-06,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-06,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-06,417,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-06,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-workday-06,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,1176,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-06,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,1176,group,Выделение группы файлов,5,0,5,0,0,5,0,0,0,0,0
+ordinary,field-workday-06,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-06,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-06,1176,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-workday-06,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-06,1176,window,Переключение окон,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-workday-07,417,comment,Переключение комментария,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-workday-07,417,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,417,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-workday-07,417,save,Сохранение файла,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-07,417,search,Поиск в документе,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-workday-07,417,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-07,417,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,417,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-07,417,window,Переключение окон,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-workday-07,1176,comment,Переключение комментария,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-workday-07,1176,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,1176,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+ordinary,field-workday-07,1176,save,Сохранение файла,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-07,1176,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-07,1176,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-07,1176,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-07,1176,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-07,1176,window,Переключение окон,25,0,25,0,0,24,1,0,0,0,0
+ordinary,field-workday-08,417,copy,Копирование текста,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,417,goto-line,Переход к строке,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,417,save,Сохранение файла,6,5,1,4,0,0,1,0,0,0,0
+ordinary,field-workday-08,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-08,417,select,Выделение текста,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-08,417,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-08,417,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+ordinary,field-workday-08,1176,copy,Копирование текста,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,1176,goto-line,Переход к строке,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,1176,save,Сохранение файла,6,5,1,5,1,0,1,0,0,0,0
+ordinary,field-workday-08,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-08,1176,select,Выделение текста,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-workday-08,1176,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+ordinary,field-workday-08,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-08,1176,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+ordinary,field-workday-09,417,bookmark,Добавление закладки,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-09,417,copy,Копирование текста,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,417,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-workday-09,417,goto-line,Переход к строке,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,417,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-09,417,select,Выделение текста,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-09,417,transfer,Перенос фрагмента,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,417,window,Переключение окон,29,0,29,0,0,27,2,0,0,0,0
+ordinary,field-workday-09,1176,bookmark,Добавление закладки,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-09,1176,copy,Копирование текста,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,1176,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+ordinary,field-workday-09,1176,goto-line,Переход к строке,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,1176,search,Поиск в документе,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-workday-09,1176,select,Выделение текста,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-workday-09,1176,transfer,Перенос фрагмента,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-workday-09,1176,window,Переключение окон,29,0,29,0,0,27,2,0,0,0,0
+ordinary,field-workday-10,417,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,417,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,417,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-workday-10,417,group,Выделение группы файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-workday-10,417,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,417,search,Поиск в документе,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-workday-10,417,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,417,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,417,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-workday-10,1176,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,1176,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,1176,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+ordinary,field-workday-10,1176,group,Выделение группы файлов,4,0,4,0,0,4,0,0,0,0,0
+ordinary,field-workday-10,1176,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,1176,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,1176,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,1176,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-workday-10,1176,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-workday-10,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+ordinary,field-circle-01,417,search,Поиск в документе,15,0,15,0,0,14,1,0,0,0,0
+ordinary,field-circle-01,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-01,417,switch,Переход между вкладками,9,0,9,0,0,8,1,0,0,0,0
+ordinary,field-circle-01,417,url,Копирование адреса,18,0,18,0,0,17,1,0,0,0,0
+ordinary,field-circle-01,417,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+ordinary,field-circle-01,1176,search,Поиск в документе,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-circle-01,1176,send,Отправка письма,2,0,2,0,0,1,1,0,0,0,0
+ordinary,field-circle-01,1176,switch,Переход между вкладками,9,0,9,0,0,8,1,0,0,0,0
+ordinary,field-circle-01,1176,url,Копирование адреса,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-circle-01,1176,window,Переключение окон,17,0,17,0,0,16,1,0,0,0,0
+ordinary,field-circle-02,417,file-copy,Копирование файлов,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-02,417,group,Выделение группы файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-circle-02,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-02,417,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-circle-02,417,window,Переключение окон,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-02,1176,file-copy,Копирование файлов,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-02,1176,group,Выделение группы файлов,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-circle-02,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-02,1176,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-circle-02,1176,window,Переключение окон,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-03,417,copy,Копирование текста,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,417,search,Поиск в документе,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,417,select,Выделение текста,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-03,417,switch,Переход между вкладками,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-03,417,transfer,Перенос фрагмента,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,417,window,Переключение окон,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,1176,copy,Копирование текста,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,1176,search,Поиск в документе,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,1176,select,Выделение текста,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-03,1176,switch,Переход между вкладками,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-03,1176,transfer,Перенос фрагмента,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-03,1176,window,Переключение окон,21,0,21,0,0,20,1,0,0,0,0
+ordinary,field-circle-04,417,bookmark,Добавление закладки,19,0,19,0,0,18,1,0,0,0,0
+ordinary,field-circle-04,417,search,Поиск в документе,21,0,21,0,0,19,2,0,0,0,0
+ordinary,field-circle-04,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-04,417,switch,Переход между вкладками,12,0,12,0,0,10,2,0,0,0,0
+ordinary,field-circle-04,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-circle-04,417,window,Переключение окон,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-circle-04,1176,bookmark,Добавление закладки,18,0,18,0,0,17,1,0,0,0,0
+ordinary,field-circle-04,1176,search,Поиск в документе,23,0,23,0,0,21,2,0,0,0,0
+ordinary,field-circle-04,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-04,1176,switch,Переход между вкладками,11,0,11,0,0,9,2,0,0,0,0
+ordinary,field-circle-04,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-circle-04,1176,window,Переключение окон,6,0,6,0,0,5,1,0,0,0,0
+ordinary,field-circle-05,417,file-copy,Копирование файлов,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-05,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-circle-05,417,switch,Переход между вкладками,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-circle-05,417,window,Переключение окон,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-05,1176,file-copy,Копирование файлов,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-05,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-circle-05,1176,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+ordinary,field-circle-05,1176,window,Переключение окон,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-06,417,comment,Переключение комментария,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-circle-06,417,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-circle-06,417,goto-line,Переход к строке,22,0,22,0,0,22,0,0,0,0,0
+ordinary,field-circle-06,417,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-06,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-06,417,switch,Переход между вкладками,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-06,417,window,Переключение окон,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-circle-06,1176,comment,Переключение комментария,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-circle-06,1176,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-circle-06,1176,goto-line,Переход к строке,21,0,21,0,0,21,0,0,0,0,0
+ordinary,field-circle-06,1176,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-06,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-06,1176,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+ordinary,field-circle-06,1176,window,Переключение окон,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-circle-07,417,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,417,goto-line,Переход к строке,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,417,search,Поиск в документе,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-circle-07,417,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-07,417,transfer,Перенос фрагмента,15,0,15,0,0,14,1,0,0,0,0
+ordinary,field-circle-07,417,window,Переключение окон,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-circle-07,1176,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,1176,goto-line,Переход к строке,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,1176,search,Поиск в документе,7,0,7,0,0,6,1,0,0,0,0
+ordinary,field-circle-07,1176,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+ordinary,field-circle-07,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-07,1176,transfer,Перенос фрагмента,15,0,15,0,0,14,1,0,0,0,0
+ordinary,field-circle-07,1176,window,Переключение окон,23,0,23,0,0,22,1,0,0,0,0
+ordinary,field-circle-08,417,copy,Копирование текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,417,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,417,select,Выделение текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-08,417,switch,Переход между вкладками,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-circle-08,417,transfer,Перенос фрагмента,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,417,window,Переключение окон,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,1176,copy,Копирование текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,1176,goto-line,Переход к строке,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,1176,select,Выделение текста,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-08,1176,switch,Переход между вкладками,11,0,11,0,0,11,0,0,0,0,0
+ordinary,field-circle-08,1176,transfer,Перенос фрагмента,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-08,1176,window,Переключение окон,23,0,23,0,0,23,0,0,0,0,0
+ordinary,field-circle-09,417,file-copy,Копирование файлов,25,0,25,0,0,25,0,0,0,0,0
+ordinary,field-circle-09,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-circle-09,417,switch,Переход между вкладками,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-circle-09,417,window,Переключение окон,25,0,25,0,0,25,0,0,0,0,0
+ordinary,field-circle-09,1176,file-copy,Копирование файлов,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-09,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+ordinary,field-circle-09,1176,switch,Переход между вкладками,13,0,13,0,0,13,0,0,0,0,0
+ordinary,field-circle-09,1176,window,Переключение окон,26,0,26,0,0,26,0,0,0,0,0
+ordinary,field-circle-10,417,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,417,close,Закрытие вкладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,417,search,Поиск в документе,17,0,17,0,0,15,2,0,0,0,0
+ordinary,field-circle-10,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-10,417,switch,Переход между вкладками,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-circle-10,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,417,window,Переключение окон,20,0,20,0,0,18,2,0,0,0,0
+ordinary,field-circle-10,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,1176,close,Закрытие вкладки,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,1176,search,Поиск в документе,19,0,19,0,0,17,2,0,0,0,0
+ordinary,field-circle-10,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+ordinary,field-circle-10,1176,switch,Переход между вкладками,5,0,5,0,0,4,1,0,0,0,0
+ordinary,field-circle-10,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+ordinary,field-circle-10,1176,window,Переключение окон,20,0,20,0,0,18,2,0,0,0,0
+ordinary,selection-tabs,417,copy,Копирование текста,66,66,0,17,1,0,0,0,0,0,0
+ordinary,selection-tabs,417,select,Выделение текста,66,66,0,17,1,0,0,0,0,0,0
+ordinary,selection-tabs,417,switch,Переход между вкладками,66,66,0,17,1,0,0,0,0,0,0
+ordinary,selection-tabs,417,transfer,Перенос фрагмента,66,66,0,17,1,0,0,0,0,0,0
+ordinary,selection-tabs,1176,copy,Копирование текста,64,64,0,16,1,0,0,0,0,0,0
+ordinary,selection-tabs,1176,select,Выделение текста,64,64,0,16,1,0,0,0,0,0,0
+ordinary,selection-tabs,1176,switch,Переход между вкладками,64,64,0,16,1,0,0,0,0,0,0
+ordinary,selection-tabs,1176,transfer,Перенос фрагмента,64,64,0,16,1,0,0,0,0,0,0
+ordinary,run-cells,417,run,Запуск ячейки,107,107,0,54,1,0,0,0,0,0,0
+ordinary,run-cells,417,switch,Переход между вкладками,108,108,0,54,1,0,0,0,0,0,0
+ordinary,run-cells,1176,run,Запуск ячейки,107,107,0,54,1,0,0,0,0,0,0
+ordinary,run-cells,1176,switch,Переход между вкладками,108,108,0,54,1,0,0,0,0,0,0
+ordinary,definitions,417,back,Возврат к вызову,65,65,0,32,0,0,0,0,0,0,0
+ordinary,definitions,417,definition,Переход к определению,65,65,0,32,0,0,0,0,0,0,0
+ordinary,definitions,1176,back,Возврат к вызову,65,65,0,33,1,0,0,0,0,0,0
+ordinary,definitions,1176,definition,Переход к определению,65,65,0,33,1,0,0,0,0,0,0
+ordinary,comments,417,comment,Переключение комментария,79,79,0,39,0,0,0,0,0,0,0
+ordinary,comments,417,select,Выделение текста,79,79,0,40,1,0,0,0,0,0,0
+ordinary,comments,1176,comment,Переключение комментария,79,79,0,40,1,0,0,0,0,0,0
+ordinary,comments,1176,select,Выделение текста,79,79,0,40,1,0,0,0,0,0,0
+ordinary,diagnostics,417,fix,Исправление опечатки,98,98,0,48,0,0,0,0,0,0,0
+ordinary,diagnostics,417,issue,Переход к ошибке,99,99,0,49,0,0,0,0,0,0,0
+ordinary,diagnostics,1176,fix,Исправление опечатки,99,99,0,49,1,0,0,0,0,0,0
+ordinary,diagnostics,1176,issue,Переход к ошибке,99,99,0,50,1,0,0,0,0,0,0
+ordinary,quick-open,417,open-match,Открытие из результатов,97,97,0,48,0,0,0,0,0,0,0
+ordinary,quick-open,417,quick,Быстрый поиск файла,97,97,0,48,0,0,0,0,0,0,0
+ordinary,quick-open,1176,open-match,Открытие из результатов,97,97,0,48,1,0,0,0,0,0,0
+ordinary,quick-open,1176,quick,Быстрый поиск файла,97,97,0,48,1,0,0,0,0,0,0
+length,field-ubuntu-01,417,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+length,field-ubuntu-01,417,file-copy,Копирование файлов,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-01,417,folder,Создание папки,6,0,6,0,0,5,1,0,0,0,0
+length,field-ubuntu-01,417,open,Переход в папку,6,0,6,0,0,5,1,0,0,0,0
+length,field-ubuntu-01,417,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-01,1176,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+length,field-ubuntu-01,1176,file-copy,Копирование файлов,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-01,1176,folder,Создание папки,6,0,6,0,0,5,1,0,0,0,0
+length,field-ubuntu-01,1176,open,Переход в папку,6,0,6,0,0,5,1,0,0,0,0
+length,field-ubuntu-01,1176,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-02,417,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,417,file-cut,Перемещение файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,417,group,Выделение группы файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,417,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-02,417,switch,Переход между вкладками,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-02,1176,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,1176,file-cut,Перемещение файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,1176,group,Выделение группы файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-02,1176,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-02,1176,switch,Переход между вкладками,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-03,417,file-copy,Копирование файлов,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-03,417,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-03,417,switch,Переход между вкладками,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-03,1176,file-copy,Копирование файлов,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-03,1176,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-03,1176,switch,Переход между вкладками,20,0,20,0,0,20,0,0,0,0,0
+length,field-ubuntu-04,417,address,Переход по адресу,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-04,417,discard,Перенос в корзину,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-04,417,file-copy,Копирование файлов,3,0,3,0,0,3,0,0,0,0,0
+length,field-ubuntu-04,417,file-cut,Перемещение файлов,7,0,7,0,0,7,0,0,0,0,0
+length,field-ubuntu-04,417,switch,Переход между вкладками,17,0,17,0,0,17,0,0,0,0,0
+length,field-ubuntu-04,1176,address,Переход по адресу,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-04,1176,discard,Перенос в корзину,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-04,1176,file-copy,Копирование файлов,3,0,3,0,0,3,0,0,0,0,0
+length,field-ubuntu-04,1176,file-cut,Перемещение файлов,7,0,7,0,0,7,0,0,0,0,0
+length,field-ubuntu-04,1176,switch,Переход между вкладками,17,0,17,0,0,17,0,0,0,0,0
+length,field-ubuntu-05,417,file-copy,Копирование файлов,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-05,417,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-05,417,group,Выделение группы файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-05,417,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-05,417,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-05,1176,file-copy,Копирование файлов,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-05,1176,folder,Создание папки,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-05,1176,group,Выделение группы файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-05,1176,open,Переход в папку,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-05,1176,switch,Переход между вкладками,16,0,16,0,0,16,0,0,0,0,0
+length,field-ubuntu-06,417,discard,Перенос в корзину,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-06,417,file-copy,Копирование файлов,14,0,14,0,0,14,0,0,0,0,0
+length,field-ubuntu-06,417,file-cut,Перемещение файлов,2,0,2,0,0,2,0,0,0,0,0
+length,field-ubuntu-06,417,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-ubuntu-06,417,undo,Отмена действия,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-06,1176,discard,Перенос в корзину,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-06,1176,file-copy,Копирование файлов,14,0,14,0,0,14,0,0,0,0,0
+length,field-ubuntu-06,1176,file-cut,Перемещение файлов,2,0,2,0,0,2,0,0,0,0,0
+length,field-ubuntu-06,1176,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-ubuntu-06,1176,undo,Отмена действия,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-07,417,address,Переход по адресу,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-07,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-07,417,file-cut,Перемещение файлов,4,0,4,0,0,4,0,0,0,0,0
+length,field-ubuntu-07,417,folder,Создание папки,4,0,4,0,0,3,1,0,0,0,0
+length,field-ubuntu-07,417,open,Переход в папку,4,0,4,0,0,3,1,0,0,0,0
+length,field-ubuntu-07,417,rename,Переименование,2,0,2,0,0,2,0,0,0,0,0
+length,field-ubuntu-07,417,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+length,field-ubuntu-07,1176,address,Переход по адресу,8,0,8,0,0,7,1,0,0,0,0
+length,field-ubuntu-07,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-ubuntu-07,1176,file-cut,Перемещение файлов,4,0,4,0,0,4,0,0,0,0,0
+length,field-ubuntu-07,1176,folder,Создание папки,4,0,4,0,0,3,1,0,0,0,0
+length,field-ubuntu-07,1176,open,Переход в папку,4,0,4,0,0,3,1,0,0,0,0
+length,field-ubuntu-07,1176,rename,Переименование,2,0,2,0,0,2,0,0,0,0,0
+length,field-ubuntu-07,1176,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+length,field-ubuntu-08,417,file-copy,Копирование файлов,14,0,14,0,0,13,1,0,0,0,0
+length,field-ubuntu-08,417,file-cut,Перемещение файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-ubuntu-08,417,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-08,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-08,1176,file-copy,Копирование файлов,14,0,14,0,0,13,1,0,0,0,0
+length,field-ubuntu-08,1176,file-cut,Перемещение файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-ubuntu-08,1176,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-08,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-09,417,address,Переход по адресу,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-09,417,file-copy,Копирование файлов,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-09,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-09,1176,address,Переход по адресу,10,0,10,0,0,9,1,0,0,0,0
+length,field-ubuntu-09,1176,file-copy,Копирование файлов,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-09,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-ubuntu-10,417,address,Переход по адресу,10,1,9,0,0,8,1,0,0,0,0
+length,field-ubuntu-10,417,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-ubuntu-10,417,file-cut,Перемещение файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-ubuntu-10,417,folder,Создание папки,5,0,5,0,0,4,1,0,0,0,0
+length,field-ubuntu-10,417,open,Переход в папку,5,0,5,0,0,4,1,0,0,0,0
+length,field-ubuntu-10,417,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-ubuntu-10,1176,address,Переход по адресу,10,1,9,0,1,8,1,0,0,0,0
+length,field-ubuntu-10,1176,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-ubuntu-10,1176,file-cut,Перемещение файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-ubuntu-10,1176,folder,Создание папки,5,0,5,0,0,4,1,0,0,0,0
+length,field-ubuntu-10,1176,open,Переход в папку,5,0,5,0,0,4,1,0,0,0,0
+length,field-ubuntu-10,1176,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-chrome-01,417,address,Переход по адресу,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-01,417,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+length,field-chrome-01,417,search,Поиск в документе,25,0,25,0,0,23,2,0,0,0,0
+length,field-chrome-01,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-01,417,switch,Переход между вкладками,25,0,25,0,0,23,2,0,0,0,0
+length,field-chrome-01,417,transfer,Перенос фрагмента,9,0,9,0,0,8,1,0,0,0,0
+length,field-chrome-01,417,url,Копирование адреса,15,0,15,0,0,14,1,0,0,0,0
+length,field-chrome-01,1176,address,Переход по адресу,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-01,1176,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+length,field-chrome-01,1176,search,Поиск в документе,25,0,25,0,0,23,2,0,0,0,0
+length,field-chrome-01,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-01,1176,switch,Переход между вкладками,25,0,25,0,0,23,2,0,0,0,0
+length,field-chrome-01,1176,transfer,Перенос фрагмента,9,0,9,0,0,8,1,0,0,0,0
+length,field-chrome-01,1176,url,Копирование адреса,15,0,15,0,0,14,1,0,0,0,0
+length,field-chrome-02,417,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+length,field-chrome-02,417,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-02,417,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,417,search,Поиск в документе,19,0,19,0,0,16,3,0,0,0,0
+length,field-chrome-02,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-02,417,tab-search,Поиск открытой вкладки,1,0,1,0,0,0,1,0,0,0,0
+length,field-chrome-02,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,1176,address,Переход по адресу,4,0,4,0,0,4,0,0,0,0,0
+length,field-chrome-02,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-02,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-02,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-02,1176,tab-search,Поиск открытой вкладки,1,0,1,0,0,0,1,0,0,0,0
+length,field-chrome-02,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-02,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-03,417,bookmark,Добавление закладки,1,0,1,0,0,1,0,0,0,0,0
+length,field-chrome-03,417,search,Поиск в документе,14,0,14,0,0,12,2,0,0,0,0
+length,field-chrome-03,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-03,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-03,417,tab-search,Поиск открытой вкладки,15,2,13,0,0,12,1,0,0,0,0
+length,field-chrome-03,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-03,417,url,Копирование адреса,9,0,9,0,0,8,1,0,0,0,0
+length,field-chrome-03,1176,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+length,field-chrome-03,1176,search,Поиск в документе,14,0,14,0,0,12,2,0,0,0,0
+length,field-chrome-03,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-03,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-03,1176,tab-search,Поиск открытой вкладки,15,2,13,0,1,12,1,0,0,0,0
+length,field-chrome-03,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-03,1176,url,Копирование адреса,8,0,8,0,0,7,1,0,0,0,0
+length,field-chrome-04,417,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-04,417,close,Закрытие вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,417,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-04,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,417,switch,Переход между вкладками,25,0,25,0,0,20,5,0,0,0,0
+length,field-chrome-04,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-04,1176,close,Закрытие вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,1176,search,Поиск в документе,19,0,19,0,0,16,3,0,0,0,0
+length,field-chrome-04,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,1176,switch,Переход между вкладками,25,0,25,0,0,20,5,0,0,0,0
+length,field-chrome-04,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-04,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-05,417,close,Закрытие вкладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-05,417,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-05,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-05,417,switch,Переход между вкладками,25,0,25,0,0,22,3,0,0,0,0
+length,field-chrome-05,417,transfer,Перенос фрагмента,4,0,4,0,0,3,1,0,0,0,0
+length,field-chrome-05,417,url,Копирование адреса,11,0,11,0,0,10,1,0,0,0,0
+length,field-chrome-05,1176,close,Закрытие вкладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-05,1176,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-05,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-05,1176,switch,Переход между вкладками,25,0,25,0,0,22,3,0,0,0,0
+length,field-chrome-05,1176,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-05,1176,url,Копирование адреса,12,0,12,0,0,11,1,0,0,0,0
+length,field-chrome-06,417,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-06,417,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-06,417,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,417,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-06,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-06,417,tab-search,Поиск открытой вкладки,2,0,2,0,0,2,0,0,0,0,0
+length,field-chrome-06,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,1176,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-06,1176,bookmark,Добавление закладки,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-06,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-06,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-06,1176,tab-search,Поиск открытой вкладки,2,0,2,0,0,2,0,0,0,0,0
+length,field-chrome-06,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-06,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,417,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+length,field-chrome-07,417,history,Поиск в истории,10,1,9,0,0,8,1,0,0,0,0
+length,field-chrome-07,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,417,switch,Переход между вкладками,19,0,19,0,0,15,4,0,0,0,0
+length,field-chrome-07,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-chrome-07,1176,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+length,field-chrome-07,1176,history,Поиск в истории,10,1,9,0,1,8,1,0,0,0,0
+length,field-chrome-07,1176,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,1176,switch,Переход между вкладками,19,0,19,0,0,15,4,0,0,0,0
+length,field-chrome-07,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-07,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-chrome-08,417,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,417,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+length,field-chrome-08,417,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-08,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,417,switch,Переход между вкладками,25,0,25,0,0,21,4,0,0,0,0
+length,field-chrome-08,417,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+length,field-chrome-08,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-08,1176,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,1176,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+length,field-chrome-08,1176,search,Поиск в документе,20,0,20,0,0,17,3,0,0,0,0
+length,field-chrome-08,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,1176,switch,Переход между вкладками,25,0,25,0,0,21,4,0,0,0,0
+length,field-chrome-08,1176,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+length,field-chrome-08,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-08,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-09,417,address,Переход по адресу,15,2,13,1,1,12,1,0,0,0,0
+length,field-chrome-09,417,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+length,field-chrome-09,417,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-09,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-09,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-09,417,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-09,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-09,1176,address,Переход по адресу,15,2,13,0,1,12,1,0,0,0,0
+length,field-chrome-09,1176,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+length,field-chrome-09,1176,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-09,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-09,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-chrome-09,1176,transfer,Перенос фрагмента,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-09,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+length,field-chrome-10,417,bookmark,Добавление закладки,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-10,417,history,Поиск в истории,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,417,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,417,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+length,field-chrome-10,417,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,417,switch,Переход между вкладками,15,0,15,0,0,12,3,0,0,0,0
+length,field-chrome-10,417,tab-search,Поиск открытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,417,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,417,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+length,field-chrome-10,1176,bookmark,Добавление закладки,3,0,3,0,0,2,1,0,0,0,0
+length,field-chrome-10,1176,history,Поиск в истории,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,1176,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+length,field-chrome-10,1176,submit,Отправка формы,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,1176,switch,Переход между вкладками,15,0,15,0,0,12,3,0,0,0,0
+length,field-chrome-10,1176,tab-search,Поиск открытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,1176,transfer,Перенос фрагмента,5,0,5,0,0,4,1,0,0,0,0
+length,field-chrome-10,1176,url,Копирование адреса,7,0,7,0,0,6,1,0,0,0,0
+length,night-express,417,copy,Копирование текста,30,30,0,29,0,0,0,0,0,0,0
+length,night-express,417,run,Запуск ячейки,35,35,0,34,0,0,0,0,0,0,0
+length,night-express,417,search,Поиск в документе,30,30,0,29,0,0,0,0,0,0,0
+length,night-express,417,select,Выделение текста,30,30,0,29,0,0,0,0,0,0,0
+length,night-express,417,switch,Переход между вкладками,30,30,0,29,0,0,0,0,0,0,0
+length,night-express,417,transfer,Перенос фрагмента,30,30,0,29,0,0,0,0,0,0,0
+length,night-express,1176,copy,Копирование текста,30,30,0,30,1,0,0,0,0,0,0
+length,night-express,1176,run,Запуск ячейки,35,35,0,35,1,0,0,0,0,0,0
+length,night-express,1176,search,Поиск в документе,30,30,0,30,1,0,0,0,0,0,0
+length,night-express,1176,select,Выделение текста,30,30,0,30,1,0,0,0,0,0,0
+length,night-express,1176,switch,Переход между вкладками,30,30,0,30,1,0,0,0,0,0,0
+length,night-express,1176,transfer,Перенос фрагмента,30,30,0,30,1,0,0,0,0,0,0
+length,field-code-02,417,copy,Копирование текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,417,run,Запуск ячейки,35,2,33,1,1,31,2,0,0,0,0
+length,field-code-02,417,search,Поиск в документе,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,417,select,Выделение текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,417,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,1176,copy,Копирование текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,1176,run,Запуск ячейки,35,2,33,0,1,31,2,0,0,0,0
+length,field-code-02,1176,search,Поиск в документе,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,1176,select,Выделение текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-02,1176,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-03,417,comment,Переключение комментария,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-03,417,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-03,417,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-03,417,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-03,1176,comment,Переключение комментария,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-03,1176,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-03,1176,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-03,1176,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,417,back,Возврат к вызову,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-04,417,copy,Копирование текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,417,definition,Переход к определению,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,417,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-04,417,run,Запуск ячейки,15,0,15,0,0,14,1,0,0,0,0
+length,field-code-04,417,select,Выделение текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-04,417,transfer,Перенос фрагмента,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,1176,back,Возврат к вызову,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-04,1176,copy,Копирование текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,1176,definition,Переход к определению,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,1176,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-04,1176,run,Запуск ячейки,15,0,15,0,0,14,1,0,0,0,0
+length,field-code-04,1176,select,Выделение текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-04,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-04,1176,transfer,Перенос фрагмента,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-05,417,delete-line,Удаление строки,18,0,18,0,0,18,0,0,0,0,0
+length,field-code-05,417,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+length,field-code-05,417,save,Сохранение файла,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-05,417,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+length,field-code-05,1176,delete-line,Удаление строки,18,0,18,0,0,18,0,0,0,0,0
+length,field-code-05,1176,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+length,field-code-05,1176,save,Сохранение файла,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-05,1176,switch,Переход между вкладками,12,0,12,0,0,12,0,0,0,0,0
+length,field-code-06,417,copy,Копирование текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,417,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-code-06,417,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+length,field-code-06,417,select,Выделение текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,417,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,417,transfer,Перенос фрагмента,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,1176,copy,Копирование текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,1176,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-code-06,1176,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+length,field-code-06,1176,select,Выделение текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,1176,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-06,1176,transfer,Перенос фрагмента,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-07,417,fix,Исправление опечатки,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-07,417,issue,Переход к ошибке,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-07,417,save,Сохранение файла,6,0,6,0,0,5,1,0,0,0,0
+length,field-code-07,1176,fix,Исправление опечатки,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-07,1176,issue,Переход к ошибке,12,0,12,0,0,11,1,0,0,0,0
+length,field-code-07,1176,save,Сохранение файла,6,0,6,0,0,5,1,0,0,0,0
+length,field-code-08,417,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-08,417,move-line,Перемещение строки,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-08,417,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-08,417,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-08,1176,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-08,1176,move-line,Перемещение строки,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-08,1176,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-08,1176,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-09,417,copy,Копирование текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,417,goto-line,Переход к строке,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,417,quick,Быстрый поиск файла,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,417,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+length,field-code-09,417,select,Выделение текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,417,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,417,transfer,Перенос фрагмента,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,copy,Копирование текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,goto-line,Переход к строке,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,quick,Быстрый поиск файла,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,save,Сохранение файла,8,0,8,0,0,7,1,0,0,0,0
+length,field-code-09,1176,select,Выделение текста,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,switch,Переход между вкладками,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-09,1176,transfer,Перенос фрагмента,24,0,24,0,0,24,0,0,0,0,0
+length,field-code-10,417,comment,Переключение комментария,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-10,417,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-10,417,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-10,417,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-10,1176,comment,Переключение комментария,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-10,1176,goto-line,Переход к строке,20,0,20,0,0,20,0,0,0,0,0
+length,field-code-10,1176,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-10,1176,switch,Переход между вкладками,10,0,10,0,0,10,0,0,0,0,0
+length,field-code-11,417,copy,Копирование текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,417,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-11,417,search,Поиск в документе,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,417,select,Выделение текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,417,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,1176,copy,Копирование текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,1176,save,Сохранение файла,10,0,10,0,0,9,1,0,0,0,0
+length,field-code-11,1176,search,Поиск в документе,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,1176,select,Выделение текста,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+length,field-code-11,1176,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-terminal-01,417,cp,Копирование по пути,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-01,417,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-01,417,mkdir,Создание каталога,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-01,417,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-01,417,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-01,1176,cp,Копирование по пути,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-01,1176,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-01,1176,mkdir,Создание каталога,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-01,1176,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-01,1176,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-02,417,grep,Поиск строк по тексту,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-02,417,measure,Подсчёт строк,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-02,417,read,Чтение файла,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-02,417,redirect,Запись вывода в файл,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-02,417,stop,Остановка вывода,6,6,0,5,0,0,0,0,0,0,0
+length,field-terminal-02,417,tail,Чтение конца журнала,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-02,1176,grep,Поиск строк по тексту,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-02,1176,measure,Подсчёт строк,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-02,1176,read,Чтение файла,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-02,1176,redirect,Запись вывода в файл,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-02,1176,stop,Остановка вывода,6,6,0,6,1,0,0,0,0,0,0
+length,field-terminal-02,1176,tail,Чтение конца журнала,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-03,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-03,417,cp,Копирование по пути,7,0,7,0,0,7,0,0,0,0,0
+length,field-terminal-03,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-03,417,mv,Перенос по пути,3,0,3,0,0,3,0,0,0,0,0
+length,field-terminal-03,417,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-03,417,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-03,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-03,1176,cp,Копирование по пути,7,0,7,0,0,7,0,0,0,0,0
+length,field-terminal-03,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-03,1176,mv,Перенос по пути,3,0,3,0,0,3,0,0,0,0,0
+length,field-terminal-03,1176,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-03,1176,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-04,417,cp,Копирование по пути,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-04,417,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-04,417,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-04,417,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-04,1176,cp,Копирование по пути,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-04,1176,grep,Поиск строк по тексту,6,0,6,0,0,6,0,0,0,0,0
+length,field-terminal-04,1176,read,Чтение файла,18,0,18,0,0,18,0,0,0,0,0
+length,field-terminal-04,1176,redirect,Запись вывода в файл,12,0,12,0,0,12,0,0,0,0,0
+length,field-terminal-05,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,417,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,417,pipeline,Обработка через конвейер,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,417,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-05,417,redirect,Запись вывода в файл,30,0,30,0,0,30,0,0,0,0,0
+length,field-terminal-05,417,sort,Сортировка строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,417,tail,Чтение конца журнала,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,417,unique,Устранение повторов,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,pipeline,Обработка через конвейер,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-05,1176,redirect,Запись вывода в файл,30,0,30,0,0,30,0,0,0,0,0
+length,field-terminal-05,1176,sort,Сортировка строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,tail,Чтение конца журнала,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-05,1176,unique,Устранение повторов,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,417,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,417,grep,Поиск строк по тексту,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-06,417,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,417,read,Чтение файла,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-06,417,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-06,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,1176,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,1176,grep,Поиск строк по тексту,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-06,1176,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-06,1176,read,Чтение файла,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-06,1176,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-07,417,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-07,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-07,417,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-07,417,read,Чтение файла,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-07,417,redirect,Запись вывода в файл,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-07,417,rm,Удаление по имени,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-07,1176,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-07,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-07,1176,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-07,1176,read,Чтение файла,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-07,1176,redirect,Запись вывода в файл,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-07,1176,rm,Удаление по имени,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,417,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,417,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,417,mv,Перенос по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,417,read,Чтение файла,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-08,417,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-08,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,1176,measure,Подсчёт строк,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,1176,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,1176,mv,Перенос по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-08,1176,read,Чтение файла,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-08,1176,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-09,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-09,417,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-09,417,grep,Поиск строк по тексту,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-09,417,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-09,417,redirect,Запись вывода в файл,30,0,30,0,0,30,0,0,0,0,0
+length,field-terminal-09,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-09,1176,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-09,1176,grep,Поиск строк по тексту,15,0,15,0,0,15,0,0,0,0,0
+length,field-terminal-09,1176,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-09,1176,redirect,Запись вывода в файл,30,0,30,0,0,30,0,0,0,0,0
+length,field-terminal-10,417,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,417,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-10,417,find,Поиск по дереву папок,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,417,read,Чтение файла,13,0,13,0,0,13,0,0,0,0,0
+length,field-terminal-10,417,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-10,417,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+length,field-terminal-10,1176,command,Работа с командной строкой,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,1176,cp,Копирование по пути,10,0,10,0,0,10,0,0,0,0,0
+length,field-terminal-10,1176,find,Поиск по дереву папок,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-terminal-10,1176,read,Чтение файла,13,0,13,0,0,13,0,0,0,0,0
+length,field-terminal-10,1176,redirect,Запись вывода в файл,20,0,20,0,0,20,0,0,0,0,0
+length,field-terminal-10,1176,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+length,field-basics-01,417,location,Ориентирование в папках,16,0,16,0,0,14,2,0,0,0,0
+length,field-basics-01,417,read,Чтение файла,16,0,16,0,0,15,1,0,0,0,0
+length,field-basics-01,1176,location,Ориентирование в папках,16,0,16,0,0,14,2,0,0,0,0
+length,field-basics-01,1176,read,Чтение файла,16,0,16,0,0,15,1,0,0,0,0
+length,field-basics-02,417,location,Ориентирование в папках,18,0,18,0,0,16,2,0,0,0,0
+length,field-basics-02,417,read,Чтение файла,12,0,12,0,0,12,0,0,0,0,0
+length,field-basics-02,1176,location,Ориентирование в папках,18,0,18,0,0,16,2,0,0,0,0
+length,field-basics-02,1176,read,Чтение файла,12,0,12,0,0,12,0,0,0,0,0
+length,field-basics-03,417,location,Ориентирование в папках,15,0,15,0,0,14,1,0,0,0,0
+length,field-basics-03,417,read,Чтение файла,17,0,17,0,0,16,1,0,0,0,0
+length,field-basics-03,1176,location,Ориентирование в папках,15,0,15,0,0,14,1,0,0,0,0
+length,field-basics-03,1176,read,Чтение файла,17,0,17,0,0,16,1,0,0,0,0
+length,field-basics-04,417,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-04,417,location,Ориентирование в папках,15,0,15,0,0,14,1,0,0,0,0
+length,field-basics-04,417,mkdir,Создание каталога,10,0,10,0,0,9,1,0,0,0,0
+length,field-basics-04,1176,cp,Копирование по пути,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-04,1176,location,Ориентирование в папках,15,0,15,0,0,14,1,0,0,0,0
+length,field-basics-04,1176,mkdir,Создание каталога,10,0,10,0,0,9,1,0,0,0,0
+length,field-basics-05,417,cp,Копирование по пути,8,0,8,0,0,7,1,0,0,0,0
+length,field-basics-05,417,location,Ориентирование в папках,14,0,14,0,0,14,0,0,0,0,0
+length,field-basics-05,417,read,Чтение файла,8,0,8,0,0,7,1,0,0,0,0
+length,field-basics-05,1176,cp,Копирование по пути,8,0,8,0,0,7,1,0,0,0,0
+length,field-basics-05,1176,location,Ориентирование в папках,14,0,14,0,0,13,1,0,0,0,0
+length,field-basics-05,1176,read,Чтение файла,8,0,8,0,0,8,0,0,0,0,0
+length,field-basics-06,417,location,Ориентирование в папках,12,0,12,0,0,11,1,0,0,0,0
+length,field-basics-06,417,mv,Перенос по пути,11,0,11,0,0,11,0,0,0,0,0
+length,field-basics-06,417,read,Чтение файла,7,0,7,0,0,7,0,0,0,0,0
+length,field-basics-06,1176,location,Ориентирование в папках,12,0,12,0,0,11,1,0,0,0,0
+length,field-basics-06,1176,mv,Перенос по пути,11,0,11,0,0,10,1,0,0,0,0
+length,field-basics-06,1176,read,Чтение файла,7,0,7,0,0,7,0,0,0,0,0
+length,field-basics-07,417,grep,Поиск строк по тексту,32,0,32,0,0,30,2,0,0,0,0
+length,field-basics-07,1176,grep,Поиск строк по тексту,32,0,32,0,0,30,2,0,0,0,0
+length,field-basics-08,417,append,Добавление в файл,13,0,13,0,0,12,1,0,0,0,0
+length,field-basics-08,417,command,Работа с командной строкой,16,0,16,0,0,14,2,0,0,0,0
+length,field-basics-08,417,read,Чтение файла,16,0,16,0,0,15,1,0,0,0,0
+length,field-basics-08,417,redirect,Запись вывода в файл,3,0,3,0,0,2,1,0,0,0,0
+length,field-basics-08,1176,append,Добавление в файл,13,0,13,0,0,12,1,0,0,0,0
+length,field-basics-08,1176,command,Работа с командной строкой,16,0,16,0,0,14,2,0,0,0,0
+length,field-basics-08,1176,read,Чтение файла,16,0,16,0,0,15,1,0,0,0,0
+length,field-basics-08,1176,redirect,Запись вывода в файл,3,0,3,0,0,2,1,0,0,0,0
+length,field-basics-09,417,grep,Поиск строк по тексту,8,0,8,0,0,8,0,0,0,0,0
+length,field-basics-09,417,tail,Чтение конца журнала,24,0,24,0,0,23,1,0,0,0,0
+length,field-basics-09,1176,grep,Поиск строк по тексту,8,0,8,0,0,8,0,0,0,0,0
+length,field-basics-09,1176,tail,Чтение конца журнала,24,0,24,0,0,23,1,0,0,0,0
+length,field-basics-10,417,cp,Копирование по пути,6,0,6,0,0,6,0,0,0,0,0
+length,field-basics-10,417,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-10,417,location,Ориентирование в папках,12,0,12,0,0,12,0,0,0,0,0
+length,field-basics-10,417,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-10,417,mv,Перенос по пути,2,0,2,0,0,2,0,0,0,0,0
+length,field-basics-10,417,read,Чтение файла,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-10,1176,cp,Копирование по пути,6,0,6,0,0,6,0,0,0,0,0
+length,field-basics-10,1176,grep,Поиск строк по тексту,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-10,1176,location,Ориентирование в папках,12,0,12,0,0,12,0,0,0,0,0
+length,field-basics-10,1176,mkdir,Создание каталога,5,0,5,0,0,5,0,0,0,0,0
+length,field-basics-10,1176,mv,Перенос по пути,2,0,2,0,0,2,0,0,0,0,0
+length,field-basics-10,1176,read,Чтение файла,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-01,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-01,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-01,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-01,417,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-01,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-01,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-01,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-01,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-01,1176,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-01,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-01,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-02,417,copy,Копирование текста,13,0,13,0,0,13,0,0,0,0,0
+length,field-workday-02,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-02,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-02,417,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-02,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-02,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-02,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-02,417,transfer,Перенос фрагмента,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-02,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-02,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-02,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-02,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-02,1176,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-02,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-02,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-02,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-02,1176,transfer,Перенос фрагмента,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-02,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-03,417,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,417,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-03,417,copy,Копирование текста,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-03,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-03,417,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,417,search,Поиск в документе,3,0,3,0,0,2,1,0,0,0,0
+length,field-workday-03,417,select,Выделение текста,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,417,transfer,Перенос фрагмента,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,417,window,Переключение окон,20,0,20,0,0,19,1,0,0,0,0
+length,field-workday-03,1176,bookmark,Добавление закладки,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,1176,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-03,1176,copy,Копирование текста,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-03,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-03,1176,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,1176,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,1176,select,Выделение текста,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-03,1176,transfer,Перенос фрагмента,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-03,1176,window,Переключение окон,20,0,20,0,0,19,1,0,0,0,0
+length,field-workday-04,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-04,417,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,417,search,Поиск в документе,12,0,12,0,0,11,1,0,0,0,0
+length,field-workday-04,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,417,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-04,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,417,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-04,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-04,1176,restore,Возврат закрытой вкладки,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,1176,search,Поиск в документе,12,0,12,0,0,11,1,0,0,0,0
+length,field-workday-04,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,1176,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-04,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-04,1176,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-05,417,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,edit-link,Замена ссылки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,417,follow,Проверка ссылки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,group,Выделение группы файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,417,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+length,field-workday-05,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,switch,Переход между вкладками,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,417,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,417,window,Переключение окон,10,0,10,0,0,9,1,0,0,0,0
+length,field-workday-05,1176,bookmark,Добавление закладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,edit-link,Замена ссылки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,file-copy,Копирование файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,1176,follow,Проверка ссылки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,group,Выделение группы файлов,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,1176,restore,Возврат закрытой вкладки,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,search,Поиск в документе,10,0,10,0,0,8,2,0,0,0,0
+length,field-workday-05,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,switch,Переход между вкладками,5,0,5,0,0,5,0,0,0,0,0
+length,field-workday-05,1176,url,Копирование адреса,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-05,1176,window,Переключение окон,10,0,10,0,0,9,1,0,0,0,0
+length,field-workday-06,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-06,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,417,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-06,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-06,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-06,417,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-06,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-06,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-06,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,1176,group,Выделение группы файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-06,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-06,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-06,1176,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-06,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-06,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-07,417,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,417,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,417,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-workday-07,417,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,417,search,Поиск в документе,3,0,3,0,0,2,1,0,0,0,0
+length,field-workday-07,417,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,417,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,417,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-07,1176,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,1176,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,1176,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-workday-07,1176,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,1176,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,1176,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,1176,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-07,1176,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-07,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-08,417,copy,Копирование текста,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,417,goto-line,Переход к строке,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,417,save,Сохранение файла,6,5,1,4,0,0,1,0,0,0,0
+length,field-workday-08,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-08,417,select,Выделение текста,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-08,417,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-08,417,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-08,1176,copy,Копирование текста,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,1176,goto-line,Переход к строке,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,1176,save,Сохранение файла,6,5,1,5,1,0,1,0,0,0,0
+length,field-workday-08,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-08,1176,select,Выделение текста,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-08,1176,transfer,Перенос фрагмента,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-08,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-08,1176,window,Переключение окон,18,0,18,0,0,17,1,0,0,0,0
+length,field-workday-09,417,bookmark,Добавление закладки,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-09,417,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,417,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-09,417,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+length,field-workday-09,417,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-09,417,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,417,window,Переключение окон,26,0,26,0,0,24,2,0,0,0,0
+length,field-workday-09,1176,bookmark,Добавление закладки,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-09,1176,copy,Копирование текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,1176,file-copy,Копирование файлов,6,0,6,0,0,6,0,0,0,0,0
+length,field-workday-09,1176,goto-line,Переход к строке,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,1176,search,Поиск в документе,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-09,1176,select,Выделение текста,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+length,field-workday-09,1176,transfer,Перенос фрагмента,12,0,12,0,0,12,0,0,0,0,0
+length,field-workday-09,1176,window,Переключение окон,26,0,26,0,0,24,2,0,0,0,0
+length,field-workday-10,417,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,417,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,417,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,417,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-workday-10,417,group,Выделение группы файлов,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-10,417,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,417,search,Поиск в документе,3,0,3,0,0,2,1,0,0,0,0
+length,field-workday-10,417,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,417,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,417,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,417,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-workday-10,1176,comment,Переключение комментария,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,1176,copy,Копирование текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,1176,file-copy,Копирование файлов,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,1176,goto-line,Переход к строке,16,0,16,0,0,16,0,0,0,0,0
+length,field-workday-10,1176,group,Выделение группы файлов,4,0,4,0,0,4,0,0,0,0,0
+length,field-workday-10,1176,save,Сохранение файла,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,1176,search,Поиск в документе,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,1176,select,Выделение текста,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,1176,transfer,Перенос фрагмента,8,0,8,0,0,8,0,0,0,0,0
+length,field-workday-10,1176,url,Копирование адреса,4,0,4,0,0,3,1,0,0,0,0
+length,field-workday-10,1176,window,Переключение окон,24,0,24,0,0,23,1,0,0,0,0
+length,field-circle-01,417,search,Поиск в документе,27,0,27,0,0,26,1,0,0,0,0
+length,field-circle-01,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-01,417,switch,Переход между вкладками,15,0,15,0,0,14,1,0,0,0,0
+length,field-circle-01,417,url,Копирование адреса,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-01,417,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-01,1176,search,Поиск в документе,29,0,29,0,0,28,1,0,0,0,0
+length,field-circle-01,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-01,1176,switch,Переход между вкладками,15,0,15,0,0,14,1,0,0,0,0
+length,field-circle-01,1176,url,Копирование адреса,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-01,1176,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-02,417,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-02,417,group,Выделение группы файлов,15,0,15,0,0,15,0,0,0,0,0
+length,field-circle-02,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-02,417,switch,Переход между вкладками,13,0,13,0,0,13,0,0,0,0,0
+length,field-circle-02,417,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-02,1176,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-02,1176,group,Выделение группы файлов,15,0,15,0,0,15,0,0,0,0,0
+length,field-circle-02,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-02,1176,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+length,field-circle-02,1176,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-03,417,copy,Копирование текста,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,417,search,Поиск в документе,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,417,select,Выделение текста,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-03,417,switch,Переход между вкладками,14,0,14,0,0,13,1,0,0,0,0
+length,field-circle-03,417,transfer,Перенос фрагмента,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,417,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,1176,copy,Копирование текста,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,1176,search,Поиск в документе,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,1176,select,Выделение текста,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-03,1176,switch,Переход между вкладками,14,0,14,0,0,13,1,0,0,0,0
+length,field-circle-03,1176,transfer,Перенос фрагмента,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-03,1176,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-04,417,bookmark,Добавление закладки,24,0,24,0,0,23,1,0,0,0,0
+length,field-circle-04,417,search,Поиск в документе,28,0,28,0,0,26,2,0,0,0,0
+length,field-circle-04,417,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-circle-04,417,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-circle-04,417,url,Копирование адреса,8,0,8,0,0,7,1,0,0,0,0
+length,field-circle-04,417,window,Переключение окон,8,0,8,0,0,7,1,0,0,0,0
+length,field-circle-04,1176,bookmark,Добавление закладки,24,0,24,0,0,23,1,0,0,0,0
+length,field-circle-04,1176,search,Поиск в документе,30,0,30,0,0,28,2,0,0,0,0
+length,field-circle-04,1176,send,Отправка письма,4,0,4,0,0,3,1,0,0,0,0
+length,field-circle-04,1176,switch,Переход между вкладками,15,0,15,0,0,13,2,0,0,0,0
+length,field-circle-04,1176,url,Копирование адреса,8,0,8,0,0,7,1,0,0,0,0
+length,field-circle-04,1176,window,Переключение окон,8,0,8,0,0,7,1,0,0,0,0
+length,field-circle-05,417,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-05,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-05,417,switch,Переход между вкладками,15,0,15,0,0,15,0,0,0,0,0
+length,field-circle-05,417,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-05,1176,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-05,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-05,1176,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+length,field-circle-05,1176,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-06,417,comment,Переключение комментария,18,0,18,0,0,18,0,0,0,0,0
+length,field-circle-06,417,file-copy,Копирование файлов,9,0,9,0,0,9,0,0,0,0,0
+length,field-circle-06,417,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+length,field-circle-06,417,save,Сохранение файла,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-06,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+length,field-circle-06,417,switch,Переход между вкладками,7,0,7,0,0,7,0,0,0,0,0
+length,field-circle-06,417,window,Переключение окон,11,0,11,0,0,11,0,0,0,0,0
+length,field-circle-06,1176,comment,Переключение комментария,18,0,18,0,0,18,0,0,0,0,0
+length,field-circle-06,1176,file-copy,Копирование файлов,9,0,9,0,0,9,0,0,0,0,0
+length,field-circle-06,1176,goto-line,Переход к строке,18,0,18,0,0,18,0,0,0,0,0
+length,field-circle-06,1176,save,Сохранение файла,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-06,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+length,field-circle-06,1176,switch,Переход между вкладками,9,0,9,0,0,9,0,0,0,0,0
+length,field-circle-06,1176,window,Переключение окон,9,0,9,0,0,9,0,0,0,0,0
+length,field-circle-07,417,copy,Копирование текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,417,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,417,goto-line,Переход к строке,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,417,search,Поиск в документе,10,0,10,0,0,9,1,0,0,0,0
+length,field-circle-07,417,select,Выделение текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-07,417,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-circle-07,417,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-07,1176,copy,Копирование текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,1176,file-copy,Копирование файлов,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,1176,goto-line,Переход к строке,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,1176,search,Поиск в документе,10,0,10,0,0,9,1,0,0,0,0
+length,field-circle-07,1176,select,Выделение текста,10,0,10,0,0,10,0,0,0,0,0
+length,field-circle-07,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-07,1176,transfer,Перенос фрагмента,20,0,20,0,0,19,1,0,0,0,0
+length,field-circle-07,1176,window,Переключение окон,30,0,30,0,0,29,1,0,0,0,0
+length,field-circle-08,417,copy,Копирование текста,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,417,goto-line,Переход к строке,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,417,select,Выделение текста,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-08,417,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+length,field-circle-08,417,transfer,Перенос фрагмента,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,417,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,1176,copy,Копирование текста,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,1176,goto-line,Переход к строке,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,1176,select,Выделение текста,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-08,1176,switch,Переход между вкладками,14,0,14,0,0,14,0,0,0,0,0
+length,field-circle-08,1176,transfer,Перенос фрагмента,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-08,1176,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-09,417,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-09,417,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-09,417,switch,Переход между вкладками,15,0,15,0,0,15,0,0,0,0,0
+length,field-circle-09,417,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-09,1176,file-copy,Копирование файлов,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-09,1176,send,Отправка письма,5,0,5,0,0,4,1,0,0,0,0
+length,field-circle-09,1176,switch,Переход между вкладками,15,0,15,0,0,15,0,0,0,0,0
+length,field-circle-09,1176,window,Переключение окон,30,0,30,0,0,30,0,0,0,0,0
+length,field-circle-10,417,bookmark,Добавление закладки,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,417,close,Закрытие вкладки,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,417,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+length,field-circle-10,417,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+length,field-circle-10,417,switch,Переход между вкладками,4,0,4,0,0,3,1,0,0,0,0
+length,field-circle-10,417,url,Копирование адреса,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,417,window,Переключение окон,18,0,18,0,0,16,2,0,0,0,0
+length,field-circle-10,1176,bookmark,Добавление закладки,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,1176,close,Закрытие вкладки,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,1176,search,Поиск в документе,17,0,17,0,0,15,2,0,0,0,0
+length,field-circle-10,1176,send,Отправка письма,3,0,3,0,0,2,1,0,0,0,0
+length,field-circle-10,1176,switch,Переход между вкладками,4,0,4,0,0,3,1,0,0,0,0
+length,field-circle-10,1176,url,Копирование адреса,9,0,9,0,0,8,1,0,0,0,0
+length,field-circle-10,1176,window,Переключение окон,18,0,18,0,0,16,2,0,0,0,0
+length,selection-tabs,417,copy,Копирование текста,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,417,select,Выделение текста,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,417,switch,Переход между вкладками,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,417,transfer,Перенос фрагмента,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,1176,copy,Копирование текста,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,1176,select,Выделение текста,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,1176,switch,Переход между вкладками,60,60,0,15,1,0,0,0,0,0,0
+length,selection-tabs,1176,transfer,Перенос фрагмента,60,60,0,15,1,0,0,0,0,0,0
+length,run-cells,417,run,Запуск ячейки,30,30,0,15,1,0,0,0,0,0,0
+length,run-cells,417,switch,Переход между вкладками,30,30,0,15,1,0,0,0,0,0,0
+length,run-cells,1176,run,Запуск ячейки,30,30,0,15,1,0,0,0,0,0,0
+length,run-cells,1176,switch,Переход между вкладками,30,30,0,15,1,0,0,0,0,0,0
+length,definitions,417,back,Возврат к вызову,30,30,0,14,0,0,0,0,0,0,0
+length,definitions,417,definition,Переход к определению,30,30,0,14,0,0,0,0,0,0,0
+length,definitions,1176,back,Возврат к вызову,30,30,0,15,1,0,0,0,0,0,0
+length,definitions,1176,definition,Переход к определению,30,30,0,15,1,0,0,0,0,0,0
+length,comments,417,comment,Переключение комментария,30,30,0,14,0,0,0,0,0,0,0
+length,comments,417,select,Выделение текста,30,30,0,15,1,0,0,0,0,0,0
+length,comments,1176,comment,Переключение комментария,30,30,0,15,1,0,0,0,0,0,0
+length,comments,1176,select,Выделение текста,30,30,0,15,1,0,0,0,0,0,0
+length,diagnostics,417,fix,Исправление опечатки,30,30,0,14,0,0,0,0,0,0,0
+length,diagnostics,417,issue,Переход к ошибке,30,30,0,14,0,0,0,0,0,0,0
+length,diagnostics,1176,fix,Исправление опечатки,30,30,0,15,1,0,0,0,0,0,0
+length,diagnostics,1176,issue,Переход к ошибке,30,30,0,15,1,0,0,0,0,0,0
+length,quick-open,417,open-match,Открытие из результатов,30,30,0,14,0,0,0,0,0,0,0
+length,quick-open,417,quick,Быстрый поиск файла,30,30,0,14,0,0,0,0,0,0,0
+length,quick-open,1176,open-match,Открытие из результатов,30,30,0,15,1,0,0,0,0,0,0
+length,quick-open,1176,quick,Быстрый поиск файла,30,30,0,15,1,0,0,0,0,0,0
+campaign,field-night-01,417,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-01,417,copy,Копирование текста,1,0,1,0,0,1,0,0,0,0,0
+campaign,field-night-01,417,history,Поиск в истории,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-01,417,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-01,417,search,Поиск в документе,15,0,15,0,0,13,2,0,0,0,0
+campaign,field-night-01,417,submit,Отправка формы,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-01,417,switch,Переход между вкладками,20,0,20,0,0,18,2,0,0,0,0
+campaign,field-night-01,417,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+campaign,field-night-01,417,transfer,Перенос фрагмента,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-01,417,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,417,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+campaign,field-night-02,417,file-copy,Копирование файлов,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-02,417,folder,Создание папки,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-02,417,group,Выделение группы файлов,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,417,open,Переход в папку,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-02,417,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,417,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-03,417,cp,Копирование по пути,6,0,6,0,0,6,0,0,0,0,0
+campaign,field-night-03,417,grep,Поиск строк по тексту,14,0,14,0,0,14,0,0,0,0,0
+campaign,field-night-03,417,measure,Подсчёт строк,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-03,417,mkdir,Создание каталога,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-03,417,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+campaign,field-night-03,417,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+campaign,field-night-03,417,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-04,417,comment,Переключение комментария,19,0,19,0,0,19,0,0,0,0,0
+campaign,field-night-04,417,delete-line,Удаление строки,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-04,417,goto-line,Переход к строке,40,0,40,0,0,40,0,0,0,0,0
+campaign,field-night-04,417,move-line,Перемещение строки,7,0,7,0,0,7,0,0,0,0,0
+campaign,field-night-04,417,quick,Быстрый поиск файла,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-04,417,save,Сохранение файла,19,0,19,0,0,18,1,0,0,0,0
+campaign,field-night-04,417,switch,Переход между вкладками,17,0,17,0,0,16,1,0,0,0,0
+campaign,field-night-05,417,copy,Копирование текста,12,0,12,0,0,11,1,0,0,0,0
+campaign,field-night-05,417,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+campaign,field-night-05,417,goto-line,Переход к строке,4,0,4,0,0,4,0,0,0,0,0
+campaign,field-night-05,417,search,Поиск в документе,5,0,5,0,0,4,1,0,0,0,0
+campaign,field-night-05,417,select,Выделение текста,12,0,12,0,0,11,1,0,0,0,0
+campaign,field-night-05,417,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,417,switch,Переход между вкладками,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,417,transfer,Перенос фрагмента,12,0,12,0,0,11,1,0,0,0,0
+campaign,field-night-05,417,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,417,window,Переключение окон,25,0,25,0,0,23,2,0,0,0,0
+campaign,field-night-01,1176,bookmark,Добавление закладки,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-01,1176,history,Поиск в истории,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-01,1176,restore,Возврат закрытой вкладки,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-01,1176,search,Поиск в документе,14,0,14,0,0,13,1,0,0,0,0
+campaign,field-night-01,1176,submit,Отправка формы,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-01,1176,switch,Переход между вкладками,20,0,20,0,0,18,2,0,0,0,0
+campaign,field-night-01,1176,tab-search,Поиск открытой вкладки,2,0,2,0,0,1,1,0,0,0,0
+campaign,field-night-01,1176,transfer,Перенос фрагмента,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-01,1176,url,Копирование адреса,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,1176,address,Переход по адресу,3,0,3,0,0,2,1,0,0,0,0
+campaign,field-night-02,1176,file-copy,Копирование файлов,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-02,1176,folder,Создание папки,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-02,1176,group,Выделение группы файлов,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,1176,open,Переход в папку,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-02,1176,rename,Переименование,10,0,10,0,0,9,1,0,0,0,0
+campaign,field-night-02,1176,switch,Переход между вкладками,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-03,1176,cp,Копирование по пути,6,0,6,0,0,6,0,0,0,0,0
+campaign,field-night-03,1176,grep,Поиск строк по тексту,14,0,14,0,0,14,0,0,0,0,0
+campaign,field-night-03,1176,measure,Подсчёт строк,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-03,1176,mkdir,Создание каталога,3,0,3,0,0,3,0,0,0,0,0
+campaign,field-night-03,1176,read,Чтение файла,20,0,20,0,0,20,0,0,0,0,0
+campaign,field-night-03,1176,redirect,Запись вывода в файл,24,0,24,0,0,24,0,0,0,0,0
+campaign,field-night-03,1176,tail,Чтение конца журнала,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-04,1176,comment,Переключение комментария,20,0,20,0,0,20,0,0,0,0,0
+campaign,field-night-04,1176,delete-line,Удаление строки,20,0,20,0,0,19,1,0,0,0,0
+campaign,field-night-04,1176,goto-line,Переход к строке,41,0,41,0,0,41,0,0,0,0,0
+campaign,field-night-04,1176,move-line,Перемещение строки,7,0,7,0,0,7,0,0,0,0,0
+campaign,field-night-04,1176,quick,Быстрый поиск файла,2,0,2,0,0,2,0,0,0,0,0
+campaign,field-night-04,1176,save,Сохранение файла,19,0,19,0,0,18,1,0,0,0,0
+campaign,field-night-04,1176,switch,Переход между вкладками,18,0,18,0,0,17,1,0,0,0,0
+campaign,field-night-05,1176,copy,Копирование текста,13,0,13,0,0,12,1,0,0,0,0
+campaign,field-night-05,1176,file-copy,Копирование файлов,7,0,7,0,0,7,0,0,0,0,0
+campaign,field-night-05,1176,goto-line,Переход к строке,5,0,5,0,0,5,0,0,0,0,0
+campaign,field-night-05,1176,search,Поиск в документе,4,0,4,0,0,4,0,0,0,0,0
+campaign,field-night-05,1176,select,Выделение текста,13,0,13,0,0,12,1,0,0,0,0
+campaign,field-night-05,1176,send,Отправка письма,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,1176,switch,Переход между вкладками,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,1176,transfer,Перенос фрагмента,13,0,13,0,0,12,1,0,0,0,0
+campaign,field-night-05,1176,url,Копирование адреса,6,0,6,0,0,5,1,0,0,0,0
+campaign,field-night-05,1176,window,Переключение окон,26,0,26,0,0,24,2,0,0,0,0

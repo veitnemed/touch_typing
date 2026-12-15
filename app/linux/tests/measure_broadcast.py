@@ -43,10 +43,17 @@ def main():
                     for chapter in serial["chapters"]:
                         lesson = chapter["id"]
                         result = runner.sample(lesson, desktop, seed, 30, True)
-                        print(json.dumps(result, ensure_ascii=False), file=out, flush=True)
                         assert "error" not in result, result
                         print(desktop, seed, lesson, result["steps"], result["rounds"], flush=True)
                         unlock_next(runner, lesson, desktop, seed)
+                        # Include the saved archive only after completing the chapter.
+                        # Counts above still end at the simulated time boundary.
+                        saved = runner.engine.call("lab-catalog", desktopProfile=desktop, menuOnly=True)["serial"]
+                        result["archive"] = dict(
+                            folder=saved["folder"], finished=saved["finished"],
+                            chapters=[{k: c[k] for k in ("id", "complete", "collected", "required", "receipt")}
+                                      for c in saved["chapters"]])
+                        print(json.dumps(result, ensure_ascii=False), file=out, flush=True)
                     assert runner.engine.call("lab-catalog", desktopProfile=desktop)["serial"]["finished"]
                 finally:
                     runner.doCleanups()

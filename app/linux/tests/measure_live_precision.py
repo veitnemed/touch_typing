@@ -174,7 +174,8 @@ class Replay(NightExpressTests):
             skills = final["practice"]["skills"]
             self.assertTrue(skills)
             data["skills"] = {r["id"]: {key: r[key] for key in
-                              ("title", "solved", "independent", "assisted", "transfer", "returning")}
+                              ("title", "solved", "independent", "assisted", "transfer", "returning",
+                               "withHint", "guided", "withDemo", "withPointer", "corrected", "errors")}
                               for r in skills}
             for row in skills:
                 self.assertLessEqual(row["transfer"], row["independent"])
