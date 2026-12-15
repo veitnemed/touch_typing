@@ -42,6 +42,13 @@ def expand(widget, vertical=False):
     return widget
 
 
+def expander_content(expander, child):
+    # A collapsed GtkExpander unroots its child. GTK can still visit
+    # that child during Tab navigation if it remains assigned to the expander.
+    expander.connect("notify::expanded", lambda widget, _: widget.set_child(
+        child if widget.get_expanded() else None))
+
+
 def clear(parent):
     while child := parent.get_first_child():
         parent.remove(child)

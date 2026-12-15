@@ -12,7 +12,7 @@ import time
 
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
-from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, text
+from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, text
 from practice_widgets import ReferenceCanvas
 from lab_render import CODE_SYNTAX
 from lab_view import DesktopView
@@ -1147,6 +1147,7 @@ def make_catalog(host, catalog):
         card.set_tooltip_text(accessible)
         host.selection_training_cards[lesson_id] = card
         grid.insert(card, -1)
+        card.get_parent().set_focusable(False)
     content_root.append(grid)
     missions = [m for m in catalog.get("missions", ()) if m.get("app") == "code" and m.get("title")]
     if missions:
@@ -1163,7 +1164,7 @@ def make_catalog(host, catalog):
             locked.set_sensitive(False)
             host.selection_training_cards[mission.get("id", title)] = locked
             archive_box.append(locked)
-        archive.set_child(archive_box)
+        expander_content(archive, archive_box)
         content_root.append(archive)
 
 

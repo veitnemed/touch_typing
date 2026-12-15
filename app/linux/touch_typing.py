@@ -35,7 +35,7 @@ from express_view import ExpressView
 from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
-from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
+from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint
 from typing_session import TypedKey, TypingSession
 from ui_scale import PERCENTAGES, UiScale
@@ -197,13 +197,6 @@ class TypingRecoveryView(Gtk.Box):
             return GLib.SOURCE_CONTINUE
         self.timer = 0
         return GLib.SOURCE_REMOVE
-
-
-def expander_content(expander, child):
-    # A collapsed GtkExpander unroots its child. GTK 4.22 can still visit
-    # that child during Tab navigation if it remains assigned to the expander.
-    expander.connect("notify::expanded", lambda widget, _: widget.set_child(
-        child if widget.get_expanded() else None))
 
 
 def card(*styles, gap=9):
