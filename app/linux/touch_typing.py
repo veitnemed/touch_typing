@@ -1896,10 +1896,14 @@ class Studio(Gtk.Application):
                 self.broadcast_button = button("", lambda: self.navigate("broadcast"),
                                                "broadcast-entry")
                 face = box(Gtk.Orientation.VERTICAL, 2)
-                add(face, text("Второе включение · 5 глав  →", "broadcast-entry-title"),
-                    text("Чикаго, 1984 · Вымышленная история", "broadcast-entry-detail"))
+                serial = catalog["serial"]
+                entry = serial.get("entry") or {}
+                name = entry.get("title") or serial["title"]
+                detail = entry.get("detail") or "Чикаго, 1984 · Вымышленная история"
+                add(face, text(name + "  →", "broadcast-entry-title"),
+                    text(detail, "broadcast-entry-detail", wrap=True))
                 self.broadcast_button.set_child(face)
-                bind_name(self.broadcast_button, "Второе включение. Чикаго, 1984. Вымышленная история в пяти главах")
+                bind_name(self.broadcast_button, name + ". " + detail)
                 entries.append(self.broadcast_button)
             self.aircheck_button = button("", self.open_aircheck, "aircheck-entry")
             entry = box(Gtk.Orientation.VERTICAL, 2)

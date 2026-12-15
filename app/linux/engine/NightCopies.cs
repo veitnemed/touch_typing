@@ -5,6 +5,10 @@ namespace TouchTypingStudio;
 
 internal static partial class FieldCatalog
 {
+    internal static readonly NightWork CopyWork = new("files",
+        s => $"«{s.Object}». Курьер принёс и копию, и оригинал.",
+        s => $"{s.Object} · копия в папке смены", NightCopies);
+
     // Signatures and times come from the intake book. The two sides stay
     // adjacent on name sort. Re-sorting never changes the receipt identities.
     private static string[] NightDocument(FieldPage folder, string path, string time, int size) =>
@@ -20,7 +24,7 @@ internal static partial class FieldCatalog
         var scans = FolderPage("Курьер", windows);
         var ledger = FolderPage("Вахта", windows);
         var plan = new FieldPlan(c.Title, c.Brief, "Shift+↓ · Ctrl+C · Ctrl+V · F2", desk,
-            story.Source.Receipt(2)) { Skill = c.Skill };
+            c.Work.Receipt(story.Source)) { Skill = c.Skill };
         if (rng.Next(2) == 1) plan.Pages.AddRange([ledger, scans]);
         else plan.Pages.AddRange([scans, ledger]);
         string[] cover = null, signed = null;

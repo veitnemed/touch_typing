@@ -79,27 +79,10 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
     internal const string ReturnId = "ST-002";
     internal const string ReturnCall = "Звонок из 614-й";
     internal const string ReturnQuote = "Если дом пустой, кто вам звонит из 614-й?";
-    internal static string ReturnTime => Broadcast.Chapters[0].Time(0);
+    internal static string ReturnTime => Broadcast.Call.Time(0);
 
     internal static NightSource For(int slot) => All[slot];
     internal string Quote => Statement.EndsWith('.') ? $"«{Statement[..^1]}»." : $"«{Statement}»";
-    internal string Line(int chapter) => chapter switch
-    {
-        1 => Reply,
-        2 => $"«{Object}». Курьер принёс и копию, и оригинал.",
-        3 => $"Первый звонок в {Call}. В сводке его нет.",
-        4 => Quote,
-        _ => "Второй пульт ждёт подписанные материалы."
-    };
-
-    internal string Receipt(int chapter) => chapter switch
-    {
-        1 => Reply,
-        2 => $"{Object} · копия в папке смены",
-        3 => $"Звонок в {Call} · снято с выпуска",
-        4 => $"«{Name}» · подпись без имени",
-        _ => $"«{Name}» · принято вторым пультом"
-    };
 
     internal static (string, string) Read(string site, string name, string stamp)
     {

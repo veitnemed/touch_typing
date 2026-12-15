@@ -5,6 +5,9 @@ namespace TouchTypingStudio;
 internal sealed partial class FieldTerminal
 {
     internal const int NightSteps = 5;
+    internal static readonly NightWork LineWork = new("terminal",
+        s => $"Первый звонок в {s.Call}. В сводке его нет.",
+        s => $"Звонок в {s.Call} · снято с выпуска", null);
 
     private void NightLine(BroadcastDeal story, Random rng)
     {

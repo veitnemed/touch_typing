@@ -6,6 +6,9 @@ namespace TouchTypingStudio;
 
 internal static partial class FieldCatalog
 {
+    internal static readonly NightWork CaptionWork = new("code", s => s.Quote,
+        s => $"«{s.Name}» · подпись без имени", (story, _, rng) => NightCaptions(story, rng));
+
     private static FieldPlan NightCaptions(BroadcastDeal story, Random rng)
     {
         var c = story.Chapter;
@@ -18,7 +21,7 @@ internal static partial class FieldCatalog
             $"Лист WP-{ticket} · {source.Name}", $"Звонок {source.Call} · возражение снято в {entry.WithdrawalTime}",
             "", "Имя и номер квартиры оставляем у дежурного.", "В эфир идёт прямая речь.", $"Памятку Нине подготовьте в {entry.CueFile}.");
         var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+P · Ctrl+Shift+K · Alt+↑ · Ctrl+S", desk,
-            source.Receipt(4)) { Skill = c.Skill };
+            c.Work.Receipt(source)) { Skill = c.Skill };
         string contact = $"Перезвонить: {source.Caller}", room = $"Квартира {source.Room}";
         string heading = entry.Heading;
         string words = entry.Quote;

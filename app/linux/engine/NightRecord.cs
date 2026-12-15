@@ -9,7 +9,7 @@ internal readonly record struct NightRecord(int Slot, int Number)
     internal NightSource Source => NightSource.For(Slot);
     internal string Tag => $"WP-{Number}";
     internal string WithdrawalTime => $"20:{53+Slot:00}";
-    internal string ReadyTime => Broadcast.Chapters[3].Time(Slot);
+    internal string ReadyTime => Broadcast.Captions.Time(Slot);
     internal string SignedFile => $"signed-{Number}.pdf";
     internal string Scan(int page) => $"scan-{Number}-{page:00}.jpg";
     internal int ScanCount => Source.Slug is "milk" or "courier" ? 3 : 2;

@@ -6,6 +6,10 @@ namespace TouchTypingStudio;
 
 internal static partial class FieldCatalog
 {
+    internal static readonly NightWork HandoffWork = new("workday",
+        _ => "Второй пульт ждёт подписанные материалы.",
+        s => $"«{s.Name}» · принято вторым пультом", NightHandoff);
+
     private static FieldPlan NightHandoff(BroadcastDeal story, bool windows, Random rng)
     {
         var c = story.Chapter;
@@ -23,7 +27,7 @@ internal static partial class FieldCatalog
         var mail = new FieldPage("Пульт", "Исходящие / Ночная смена", "workday", $"{source.Name} · WP-{ticket}",
             "Вложение", "Содержание", "Состояние") { Recipient = "night@north.test" };
         var plan = new FieldPlan(c.Title, c.Brief, "Alt+Tab · Ctrl+C · Ctrl+V · Ctrl+Enter", mail,
-            story.Slot == Broadcast.Required - 1 ? c.Result : source.Receipt(5)) { Skill = c.Skill, Envelope = envelope };
+            story.Slot == Broadcast.Required - 1 ? c.Result : c.Work.Receipt(source)) { Skill = c.Skill, Envelope = envelope };
         var cards = Edition("voice", "Второй пульт", "Голоса Уэст-Пайк", story, rng, out var quote);
         var files = FolderPage("К выпуску", windows);
         string[] publicCopy = null;

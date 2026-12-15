@@ -50,6 +50,24 @@ class NightShift(EditorCase):
             self.fail((s["task"], s["hint"]))
         return s
 
+    def test_home_card_uses_committed_materials_and_the_next_chapter_after_restart(self):
+        detail = "Чикаго, 1984 · Вымышленная история"
+        title = "Второе включение · Глава 1 из 5"
+        self.assertEqual({"title": title, "detail": detail}, self.serial()["entry"])
+        state = self.start_chapter(1)
+        self.exercise(state)
+        self.assertEqual(detail, self.serial()["entry"]["detail"])
+        for i in range(6):
+            self.complete(state)
+            saved = self.serial(engine=self.open())
+            number = 1 if i < 5 else 2
+            self.assertEqual(f"Второе включение · Глава {number} из 5", saved["entry"]["title"])
+            self.assertEqual(detail + f" · Собрано {(i+1) % 6}/6", saved["entry"]["detail"])
+            self.assertEqual(f"field-night-{number:02}", saved["current"])
+            state = self.start_chapter(1, seed=100+i)
+        self.complete(state)
+        self.assertEqual(saved["entry"], self.serial()["entry"])
+
     def test_entry_is_independent_locked_attempt_does_not_replace_editor(self):
         for desktop in ("ubuntu", "windows"):
             catalog = self.engine.call("lab-catalog", desktopProfile=desktop)
@@ -370,7 +388,9 @@ class NightShift(EditorCase):
                         self.assertEqual(i+1, s["story"]["collected"])
                         self.assertEqual(i==5, s["story"]["complete"])
                         self.assertTrue(s["story"]["receipt"])
-                        folder = self.serial(desktop)["folder"]
+                        catalog = self.serial(desktop)
+                        self.assertEqual(s["story"]["receipt"], catalog["chapters"][n - 1]["receipt"])
+                        folder = catalog["folder"]
                         self.assertEqual(len(ticket), len(folder["items"]))
                         self.assertEqual(n == 5 and i == 5, bool(folder["correction"]))
                         for k, item in enumerate(folder["items"]):
@@ -432,5 +452,7 @@ class NightShift(EditorCase):
             self.assertEqual(before, self.path.read_bytes())
             self.assertTrue(times[-1] < "22:58")
             self.assertIn("22:58", self.serial()["summary"])
+            self.assertEqual({"title": "Второе включение · Пройдено 5/5",
+                              "detail": "Чикаго, 1984 · Вымышленная история"}, after["entry"])
             self.assertEqual(len(set(ticket)), 6)
             self.assertEqual(6, len(ET.parse(self.path).findall(".//BroadcastFile")))

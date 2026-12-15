@@ -47,10 +47,11 @@ class NightFolder(CampaignTime):
     def exercise(self):
         self.ui_scale.set_percent(int(os.getenv("NIGHT_FOLDER_SCALE", "100")))
         self.focus_window()
-        self.navigate("home")
-        for _ in range(12):
-            yield
-        yield from self.activate(self.broadcast_button)
+        yield from self.chord("LAlt+1")
+        yield from self.until(lambda: self.mode == "home" and self.broadcast_button.get_mapped())
+        if os.getenv("NIGHT_FOLDER_STAGE", "first") == "first":
+            assert "Второе включение · Глава 1 из 5  →" in self.labels(self.broadcast_button)
+        yield from self.tab_to_card(self.broadcast_button)
         yield from self.until(lambda: self.mode == "broadcast" and self.broadcast_page.action.get_mapped())
         page = self.broadcast_page
         folder = page.serial.get("folder") or {}
@@ -131,9 +132,20 @@ class NightFolder(CampaignTime):
         assert page.stack.get_visible_child_name() == "folder"
         assert page.folder_entries[page.folder_index][0].has_focus()
         yield from QA.chord(self, "Esc")
+        yield from self.chord("Esc")
+        yield from self.until(lambda: self.mode == "home" and self.broadcast_button.has_focus())
+        labels = self.labels(self.broadcast_button)
+        if stage == "first":
+            assert "Второе включение · Глава 1 из 5  →" in labels, labels
+            assert "Чикаго, 1984 · Вымышленная история · Собрано 1/6" in labels, labels
+        yield from self.shot("home-with-progress")
+        yield from self.chord("Enter")
+        yield from self.until(lambda: self.mode == "broadcast" and self.broadcast_page.action.get_mapped())
+        assert self.broadcast_page.serial["folder"] == folder
+        assert self.broadcast_page.selected["id"] == self.broadcast_page.serial["current"]
+        yield from self.chord("Esc")
+        yield from self.until(lambda: self.mode == "home" and self.broadcast_button.has_focus())
         if os.getenv("NIGHT_FOLDER_ARCHIVE"):
-            yield from QA.chord(self, "Esc")
-            yield from self.until(lambda: self.mode == "home")
             yield from self.activate(self.aircheck_button)
             player = self.aircheck_window
             yield from self.until(lambda: player.get_mapped() and player.archive)

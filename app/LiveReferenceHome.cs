@@ -430,12 +430,15 @@ namespace TouchTypingStudio
                 var serialEntryContent = new DockPanel();
                 var serialArrow = ReferenceLabel("→", 20, ReferenceAccent, true); DockPanel.SetDock(serialArrow, Dock.Right); serialEntryContent.Children.Add(serialArrow);
                 var serialEntryText = new StackPanel();
-                serialEntryText.Children.Add(ReferenceLabel("Второе включение · 5 глав", 16, ReferenceText, true));
-                serialEntryText.Children.Add(ReferenceLabel("Чикаго, 1984 · Вымышленная история", 12, ReferenceMuted, false));
+                var serialCard = catalog.D("serial").D("entry");
+                string serialTitle = serialCard.S("title", SerialPage);
+                string serialDetail = serialCard.S("detail", "Чикаго, 1984 · Вымышленная история");
+                serialEntryText.Children.Add(ReferenceLabel(serialTitle, 16, ReferenceText, true));
+                serialEntryText.Children.Add(ReferenceLabel(serialDetail, 12, ReferenceMuted, false));
                 serialEntryContent.Children.Add(serialEntryText); serialEntry.Content = serialEntryContent;
                 AutomationProperties.SetAutomationId(serialEntry, "LiveSerial");
-                AutomationProperties.SetName(serialEntry, "Второе включение");
-                AutomationProperties.SetHelpText(serialEntry, "Вымышленная история в пяти главах · Чикаго, 1984");
+                AutomationProperties.SetName(serialEntry, serialTitle);
+                AutomationProperties.SetHelpText(serialEntry, serialDetail);
             }
             var grid = new Grid();
             pageContent.Children.Add(grid);

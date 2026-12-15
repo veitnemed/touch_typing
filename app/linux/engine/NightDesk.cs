@@ -6,14 +6,8 @@ namespace TouchTypingStudio;
 
 internal static partial class FieldCatalog
 {
-    internal static FieldPlan NightWork(BroadcastDeal story, bool windows, Random random) => story.Chapter.Index switch
-    {
-        1 => NightDesk(story, random),
-        2 => NightCopies(story, windows, random),
-        4 => NightCaptions(story, random),
-        5 => NightHandoff(story, windows, random),
-        _ => throw new ArgumentOutOfRangeException(nameof(story))
-    };
+    internal static readonly NightWork DeskWork = new("chrome", s => s.Reply, s => s.Reply,
+        (story, _, random) => NightDesk(story, random));
 
     private static FieldPage Edition(string domain, string title, string name, BroadcastDeal story, Random rng, out string[] chosen)
     {
@@ -51,7 +45,7 @@ internal static partial class FieldCatalog
     {
         var desk = Site("Лист смены", "shift", $"Уэст-Пайк · №{story.Ticket}", "Раздел", "Материал", "Проверка");
         var c = story.Chapter;
-        var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+F · Ctrl+L · Ctrl+Tab", desk, story.Source.Receipt(1)) { Skill = c.Skill, Dossier = WebDossier.Night(story) };
+        var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+F · Ctrl+L · Ctrl+Tab", desk, c.Work.Receipt(story.Source)) { Skill = c.Skill, Dossier = WebDossier.Night(story) };
         var calls = Edition("calls", "Телефон", "Журнал звонков", story, rng, out var call);
         var news = Edition("north", "Выпуски", "Заголовки новостей", story, rng, out var storyRow);
         var proof = Edition("proof", "Приёмная", "Доставка документов", story, rng, out var docket);
