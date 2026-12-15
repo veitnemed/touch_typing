@@ -8,6 +8,7 @@ from gi.repository import Gtk
 
 from app_update import newer, package_version
 from test_shortcut_catalog_native import ShortcutCatalogWindow, button_named
+from test_typing_visuals_x11 import Picture, contrast, out
 
 
 class PresetsWindow(ShortcutCatalogWindow):
@@ -93,7 +94,21 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert preset["title"] == title and [i["keys"] for i in preset["items"]] == [
             "RCtrl+LAlt+LShift+U", "RCtrl+S"], preset
         yield from self.activate_button(edit)
+        field = self.current_preset_editor.preset_title
+        assert field.get_text() == title and field.grab_focus()
+        yield from self.chord("Ctrl+A")
+        assert field.get_selection_bounds() == (0, len(title))
         yield from self.landmark("07-reopen-preset")
+        left, top, _, bottom = self.visible_control(field)
+        picture = Picture(out / "07-reopen-preset.png")
+        # Sample inside the selected text, avoiding the focus ring and caret.
+        center = (top + bottom + picture.height - self.window.get_height()) // 2
+        left += (picture.width - self.window.get_width()) // 2
+        pixels = Counter(rgb[:3] for rgb in picture.region(left + 25, center - 5, left + 290, center + 6))
+        background = pixels.most_common(1)[0][0]
+        readable = sum(n for rgb, n in pixels.items() if contrast(rgb, background) >= 4.5)
+        print("Selected preset title", background, "pixels with contrast >= 4.5", readable, flush=True)
+        assert readable > 70, pixels.most_common(5)
         self.visible_control(self.current_preset_editor.preset_save)
         yield from self.activate_button(button_named(self.page, "Удалить набор"))
         self.confirm()

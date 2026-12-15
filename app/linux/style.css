@@ -2354,6 +2354,11 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window .hotkey-theme .command-list row:focus-visible,
 .arcade-window .hotkey-theme entry:focus-within,
 .arcade-window .hotkey-theme spinbutton.preset-frequency:focus-within { outline-color: @hotkey_spot; }
+.arcade-window .hotkey-theme entry text selection,
+.arcade-window .hotkey-theme searchentry text selection,
+.arcade-window .hotkey-theme spinbutton text selection {
+  background-color: #834364; color: #ffffff;
+}
 .arcade-window .hotkey-theme .command-key-preview,
 .arcade-window:not(.reference-light) .hotkey-theme .lesson-timer {
   background: @hotkey_inset; color: #ffe5f1; border-color: @hotkey_edge;

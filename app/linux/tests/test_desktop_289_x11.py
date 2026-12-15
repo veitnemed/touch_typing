@@ -154,6 +154,15 @@ class DesktopWindow(NativeMixed):
                 first_width = name_width
             else:
                 assert name_width > first_width * 1.15
+            yield from self.chord("Alt+6")
+            assert self.mode == "shortcut-presets"
+            yield from self.activate(self.preset_cards["editing"][1])
+            yield from self.until(lambda: self.preset_editor.preset_save.get_width() > 0)
+            self.inside(self.preset_editor.preset_save)
+            self.inside(self.preset_editor.preset_search)
+            yield from self.landmark(f"preset-editor-{percent}")
+            yield from self.chord("Esc")
+            assert self.mode == "shortcut-presets"
             yield from self.choose_keyboard(marker, profile)
             self.capture_widget_png(out / f"keyboard-{percent}.png")
             yield from self.check_recovery(percent, lesson)
