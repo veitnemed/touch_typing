@@ -36,7 +36,7 @@ def reach(server, expected):
         choice = labels(current) if current else []
         role = current.getRoleName() if current else ""
         print("TAB", attempt, role, str(choice)[:110], flush=True)
-        if expected in choice:
+        if current is not None and current.name == expected:
             return
         press(server, "Tab")
     raise AssertionError("cannot focus " + expected)
