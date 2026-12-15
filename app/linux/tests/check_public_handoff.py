@@ -69,6 +69,21 @@ def focus(server, label):
     raise AssertionError("could not reach " + label)
 
 
+def legacy_card(server, caption):
+    # The old, composite button can have an empty name. Inspect the visible
+    # labels under the focused control before pressing Enter on the card.
+    from check_settings_diagnostics import focused, labels
+    for i in range(16):
+        accessible()
+        item = focused(pyatspi.Registry.getDesktop(0))
+        names = labels(item) if item is not None else []
+        print("LEGACY", i, names[:4], flush=True)
+        if caption in names:
+            return
+        press(server, "Tab")
+    raise AssertionError("Legacy card not reachable: " + caption)
+
+
 def window_for(server, expected):
     window = find_window(server)
     if not window:
@@ -136,6 +151,8 @@ def run(server, env, app, menu, desktop, proof, target, published):
     current = Path(env["XDG_DATA_HOME"]) / "nabirashka/updates/current.json"
     assert not current.exists()
     picture(window, proof / "01-first.png")
+    if old < (3, 2, 2):
+        legacy_card(server, "Печать")
     for key in ("Return", "F5", "x", "q", "z", "Escape", "F10"):
         press(server, key)
     picture(window, proof / "02-old-typing.png")
@@ -160,8 +177,11 @@ def run(server, env, app, menu, desktop, proof, target, published):
         home = picture(window, proof / "03-live.png", dashboard)
         saved_exercise(server, window, env, proof, "03-old", home, 0)
         press(server, "Alt_L", "0")
-    for _ in range(4 if live else 6):
-        press(server, "Tab")
+    if old < (3, 2, 2):
+        legacy_card(server, "Обновления")
+    else:
+        for _ in range(4 if live else 6):
+            press(server, "Tab")
     press(server, "Return")
     try:
         wait_for(lambda: name_present("Доступна версия " + target), "release not found in the updates card")
