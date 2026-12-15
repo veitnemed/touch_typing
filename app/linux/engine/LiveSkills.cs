@@ -24,7 +24,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     private PracticeAid aid;
     private long started;
     private readonly record struct Trial(LiveAbility Ability, string Context = "", PracticeAid Aid = PracticeAid.None,
-        int Milliseconds = 0, bool Corrected = false, int Errors = 0)
+        int Milliseconds = 0, bool Corrected = false, int Errors = 0, bool Transfer = false, bool Returning = false)
     {
         internal bool Help => Aid != PracticeAid.None;
     }
@@ -225,8 +225,11 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
                 row.LongestCleanRun = Math.Max(row.LongestCleanRun, ++row.CleanRun);
                 row.Priority = Math.Max(0, row.Priority - 1);
                 var prior = row.Lifetime;
-                if (Changed(prior, trial)) row.Transfer++;
-                if (Returned(prior)) row.Returning++;
+                // Freeze the evidence at the action. Another window may save
+                // between the action and our merge, or while a write is retried.
+                trial = trial with { Transfer = Changed(prior, trial), Returning = Returned(prior) };
+                if (trial.Transfer) row.Transfer++;
+                if (trial.Returning) row.Returning++;
                 if (ValidTime(trial.Milliseconds)) row.Times.Add(trial.Milliseconds);
             }
         }
@@ -257,8 +260,8 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         }
         r.Independent = Add(r.Independent);
         r.Streak = Add(r.Streak);
-        if (Changed(r, trial)) r.Transfers = Add(r.Transfers);
-        if (Returned(r)) r.Returns = Add(r.Returns);
+        if (trial.Transfer) r.Transfers = Add(r.Transfers);
+        if (trial.Returning) r.Returns = Add(r.Returns);
         r.LastCase = trial.Context;
         r.LastRun = run;
         if (!ValidTime(trial.Milliseconds)) return;
@@ -291,8 +294,22 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         // A worked example can suggest a follow-up on the result screen. Do
         // not turn automatic guidance into a persistent difficulty by itself.
         FieldCatalog.SaveReview(current, lesson, windows, difficulty?.LastDifficulty == "example" ? null : next,
-            id => rows.Values.Any(row => row.Ability.Id == id && row.Independent > 0 && row.Priority == 0 &&
-                pending.Any(trial => trial.Ability == row.Ability && trial.Errors == 0 && !trial.Corrected && !trial.Help)));
+            id => CanRetireReview(current, id));
+    }
+
+    private bool CanRetireReview(StudioProfile current, string id)
+    {
+        foreach (var trial in pending)
+        {
+            if (trial.Ability.Id != id || trial.Errors > 0 || trial.Corrected || trial.Help) continue;
+            var row = rows[trial.Ability];
+            if (row.Priority != 0) return false;
+            // The profile lock also sees difficulties reported by a different
+            // window since we started. Our older action cannot resolve those.
+            var saved = current.LiveSkills.Find(r => r?.Key == row.Lifetime.Key);
+            return saved != null && saved.Errors == row.Lifetime.Errors && saved.Assisted == row.Lifetime.Assisted;
+        }
+        return false;
     }
 
     private IEnumerable<Summary> Ranked => rows.Values.OrderByDescending(row => row.Priority)
