@@ -41,7 +41,18 @@ class NavigationSampler(EditorWindow):
             print("QUERY", layout, self.catalog_search.entry.get_text(), self.catalog_search.summary.get_text(),
                   "focus", self.selection_training_cards["field-code-11"].has_focus(), flush=True)
             yield from self.proof("query-" + layout.lower(), 125)
+            assert self.selection_training_cards["field-code-11"].has_focus()
+            assert self.layout == layout and self.catalog_search.entry.get_text() == ("а3" if layout == "RU" else "f3")
+            assert ("«f3»" in self.catalog_search.summary.get_text()) == (layout == "RU")
             yield from QA.chord(self, "Esc")
+            assert not self.catalog_search.entry.get_text()
+        yield from self.os_layout("RU")
+        for key in ("LCtrl+F", "F", "3", "Enter", "Enter"):
+            yield from QA.chord(self, key)
+        yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+        assert self.selection.state["lessonId"] == "field-code-11"
+        yield from self.proof("journal-from-ru", 125)
+        print("PASS RU keyboard opened field-code-11 with a literal Cyrillic query", flush=True)
 
 
 if __name__ == "__main__":
