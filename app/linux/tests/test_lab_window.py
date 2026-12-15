@@ -311,9 +311,25 @@ class LabWindowTest(Studio):
                         yield from chord('Ctrl+J')
                         assert self.lab.state['scene']['windows'][0]['panel']
                         yield from chord('Ctrl+J')
+                transitions = 0
                 for _ in range(100000 if '--timed' in sys.argv else 24):
                     lab=self.lab
-                    if not lab.active:break
+                    if not lab.active or lab.state.get('limitDecisionPending'):
+                        break
+                    if lab.state.get('transitionPending'):
+                        # The previous task is still shown while the episode
+                        # ends. Replaying its Esc would leave the lesson.
+                        solved = lab.state['solved']
+                        assert lab.transition_visible and lab.transition_next.has_focus()
+                        yield from chord('Enter')
+                        deadline = time.monotonic() + 5
+                        while lab.state['transitionPending']:
+                            assert time.monotonic() < deadline, ("episode did not advance", solved)
+                            yield
+                        yield from self.await_lesson_capture(chord)
+                        assert self.lab is lab and lab.state['solved'] == solved
+                        transitions += 1
+                        continue
                     task=lab.state['task']
                     old=lab.state['solved']
                     if task['keys']:
@@ -344,6 +360,8 @@ class LabWindowTest(Studio):
                     assert self.lab.state['solved']==old+1, (index,task,self.lab.state['status'],self.lab.state['scene'])
                 yield
                 if '--timed' in sys.argv:
+                    assert transitions > 0, "no episode boundary in the three-minute session"
+                    print("PASS timed episode transitions", transitions, flush=True)
                     assert self.lab.state.get('limitDecisionPending') and self.lab.state['seconds']==180
                     assert self.lab.state.get('limitReached') == 'timer'
                     self.lab.limit_actions[0].grab_focus()

@@ -1202,6 +1202,8 @@ class Studio(Gtk.Application):
                 self.dictionary_controls[layout][0].grab_focus()
 
     def build_settings(self):
+        from practice_widgets import reveal_setting
+
         self.page.add_css_class("studio-settings")
         content = box(Gtk.Orientation.VERTICAL, 14)
         content.set_halign(Gtk.Align.CENTER)
