@@ -1,0 +1,21 @@
+{
+  "repository": "veitnemed/touch_typing",
+  "version": "3.4.0",
+  "assets": [
+    {
+      "name": "touch-typing-v3.4.0-linux-x64.tar.gz",
+      "size": 54909180,
+      "sha256": "5316ea930fbd91dad9a6903e85895584ea05ab5d612df7989c90c99a321f7a98"
+    },
+    {
+      "name": "touch-typing-v3.4.0-windows-x64.zip",
+      "size": 55432843,
+      "sha256": "b17d66f8cad278202bcbf3c1204479dacf5d8c01a891b92e3b85d036f55c0475"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 205,
+      "sha256": "cbf2e15cac668a1d392b99fce9b70aa3a9f58d00b8e0dec9f87e3d0997eab6d9"
+    }
+  ]
+}
