@@ -59,6 +59,20 @@ class FileSelectionWindow(ControlWindow):
         sizes = [int(row[2].split()[0]) for row in self.live['rows']]
         assert sizes == sorted(sizes), sizes
         yield from self.proof(f'{desktop}-sorted-after-paste',scale)
+        if desktop == 'ubuntu' and os.getenv('GSETTINGS_BACKEND') == 'memory':
+            surface = self.selection.canvas.desktop
+            schema = surface._gnome_settings.get("org.gnome.desktop.interface")
+            if os.getenv("GITHUB_ACTIONS"):
+                assert schema and schema[0].has_key("color-scheme")
+            if schema and schema[0].has_key("color-scheme"):
+                for dark, theme in ((False, 'light'), (True, 'dark')):
+                    self.desktop_theme(dark)
+                    yield from self.until(lambda: surface._field_gnome_dark is dark)
+                    assert self.field_page['sort'] == 'size' and self.live['solved'] == 2
+                    assert sizes == [int(row[2].split()[0]) for row in self.live['rows']]
+                    yield from self.proof(f'ubuntu-selection-{theme}', scale)
+                    print('Selected files', theme, scale, sizes, flush=True)
+                self.desktop_theme(scale >= 125)
         yield from self.sequence('LCtrl+Z')
         print('SORT_UNDO', desktop, self.live['rows'], flush=True)
         assert len(self.live['rows']) == 1 and self.field_page['sort'] == 'size'
