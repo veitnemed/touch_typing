@@ -405,6 +405,9 @@ class LabWindowTest(Studio):
                     assert abs(bounds.get_x()+bounds.get_width()/2-self.window.get_width()/2)<18, bounds
                     capture_png(Path(os.environ.get('TOUCH_TYPING_QA_OUTPUT',str(Path(__file__).parent)))/'lab-result.png')
                     print('PASS full180s record',results['solved'],results['errors'],results['record'],flush=True)
+                    print(json.dumps(dict(seconds=self.lab.state['seconds'], episodes=transitions,
+                                          solved=results["solved"], errors=results["errors"],
+                                          record=results["record"])), flush=True)
                     break
                 if not self.lab.active:
                     # Finite missions show their result. Free editing and capture need a running scene.

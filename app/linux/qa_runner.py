@@ -93,12 +93,14 @@ def main():
             return 2
         with tempfile.TemporaryDirectory(prefix="typing-qa-") as temporary:
             isolated = Path(temporary)
-            environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1")
+            environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1", HOME=str(isolated))
+            environment.pop("NABIRASHKA_DEV_PROFILE", None)
             environment.pop("TOUCH_TYPING_QA_DATA_ROOT", None)
             for name in ("DISPLAY", "WAYLAND_DISPLAY", "SESSION_MANAGER", "DBUS_SESSION_BUS_ADDRESS"):
                 environment.pop(name, None)
             for variable, folder in (("XDG_RUNTIME_DIR", "runtime"), ("XDG_DATA_HOME", "data"),
-                                     ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache")):
+                                     ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
+                                     ("XDG_STATE_HOME", "state")):
                 directory = isolated / folder
                 directory.mkdir(mode=0o700)
                 environment[variable] = str(directory)
@@ -148,7 +150,7 @@ def run_checks(args):
         temporary = args.output / "report.json.tmp"
         temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         temporary.replace(args.output / "report.json")
-    def check(name, command, timeout=180):
+    def check(name, command, timeout=180, *, settings_backend=None):
         start = time.monotonic()
         destination = args.output / (name + ".log")
         print("Проверка " + name, flush=True)
@@ -158,6 +160,8 @@ def run_checks(args):
                 # command a fresh profile even if a preceding test failed.
                 with tempfile.TemporaryDirectory(prefix="typing-check-") as profile:
                     child = dict(environment, XDG_DATA_HOME=profile)
+                    if settings_backend:
+                        child["GSETTINGS_BACKEND"] = settings_backend
                     if "NABIRASHKA_DEV_PROFILE" in child:
                         child["NABIRASHKA_DEV_PROFILE"] = profile
                     completed = subprocess.run(command, env=child, stdout=output,
@@ -238,22 +242,10 @@ def run_checks(args):
             return 0 if ok else 1
         if args.reference_home:
             report["coverage"].append("GTK 1006x863 home reference capture")
-            with tempfile.TemporaryDirectory(prefix="typing-reference-home-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-reference-home", [sys.executable, str(tests / "capture_home_reference.py")])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-reference-home", [sys.executable, str(tests / "capture_home_reference.py")])
         if args.gallery:
             report["coverage"].append("GTK screenshots of all practice environments")
-            with tempfile.TemporaryDirectory(prefix="typing-gallery-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-gallery", [sys.executable, str(tests / "test_lab_window.py"), "--gallery"])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-gallery", [sys.executable, str(tests / "test_lab_window.py"), "--gallery"])
         if args.terminal_only:
             check("native-terminal", [sys.executable, str(tests / "test_lab_window.py"), "--terminal-only"])
             if args.save_retry:
@@ -261,81 +253,39 @@ def run_checks(args):
                 check("native-save-retry", [sys.executable, str(tests / "test_ui_controls.py"), "--small"])
         else:
             report["coverage"].append("GTK Live options keep the real GNOME shortcut capture")
-            with tempfile.TemporaryDirectory(prefix="typing-live-options-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-live-options", [sys.executable, str(tests / "test_live_options_wayland.py")])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-live-options", [sys.executable, str(tests / "test_live_options_wayland.py")])
             check("native-small", [sys.executable, str(tests / "test_lab_window.py"), "--small"])
             check("ui-controls", [sys.executable, str(tests / "test_ui_controls.py"), "--small"])
             check("capture-denied", [sys.executable, str(tests / "test_ui_controls.py"), "--small", "--deny-capture"])
             check("legacy-window", [sys.executable, str(tests / "test_wayland_window.py")])
             check("layout-picker", [sys.executable, str(tests / "test_lab_window.py"), "--layout-picker"])
             if args.timed:
+                report["coverage"].append("180 active seconds with episode changes and a saved result")
                 check("native-180-seconds", [sys.executable, str(tests / "test_lab_window.py"), "--timed"], timeout=300)
         if args.soft_limit:
             report["coverage"].append("GTK keeps the same lesson at the action cap, isolates keys, and saves one result")
-            with tempfile.TemporaryDirectory(prefix="typing-soft-limit-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-soft-limit", [sys.executable, str(tests / "test_lab_window.py"), "--soft-limit"])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-soft-limit", [sys.executable, str(tests / "test_lab_window.py"), "--soft-limit"])
         if args.daily_use:
             report["coverage"].append("Interactive symbol navigation, rename cancellation and GNOME restoration in live GTK")
-            with tempfile.TemporaryDirectory(prefix="typing-daily-use-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-daily-use", [sys.executable, str(tests / "test_lab_window.py"), "--daily-use"])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-daily-use", [sys.executable, str(tests / "test_lab_window.py"), "--daily-use"])
         if args.gnome_profile:
             report["coverage"].append("GTK GNOME workspaces, same-app selection, MateBook feedback; default and memory-only custom profile")
             for mode in ("gnome-profile", "gnome-profile-custom"):
-                with tempfile.TemporaryDirectory(prefix="typing-" + mode + "-") as folder:
-                    previous = (environment["XDG_DATA_HOME"], environment["GSETTINGS_BACKEND"])
-                    environment["XDG_DATA_HOME"] = folder
-                    if mode.endswith("-custom"):
-                        environment["GSETTINGS_BACKEND"] = "memory"
-                    try:
-                        check("native-" + mode, [sys.executable, str(tests / "test_lab_window.py"), "--" + mode])
-                    finally:
-                        environment["XDG_DATA_HOME"], environment["GSETTINGS_BACKEND"] = previous
+                check("native-" + mode, [sys.executable, str(tests / "test_lab_window.py"), "--" + mode],
+                      settings_backend="memory" if mode.endswith("-custom") else None)
         if args.debug_day:
             report["coverage"].append("two native debug missions with scoped terminal screenshot and verified report")
-            with tempfile.TemporaryDirectory(prefix="typing-debug-day-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-debug-day", [sys.executable, str(tests / "test_lab_window.py"), "--debug-day"], timeout=360)
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-debug-day", [sys.executable, str(tests / "test_lab_window.py"), "--debug-day"], timeout=360)
         if args.selection_render:
             report["coverage"].append("GTK editor row selection geometry with Cyrillic, emoji, LF and CRLF")
             check("native-selection-render", [sys.executable, str(tests / "test_native_selection_render.py"),
                                               str(args.output / "selection-render")])
         if args.reference_terminal:
             report["coverage"].append("GTK terminal native abcde, Home, Right, Right, Delete")
-            with tempfile.TemporaryDirectory(prefix="typing-reference-terminal-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-reference-terminal", [sys.executable, str(tests / "record_terminal_window.py")])
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-reference-terminal", [sys.executable, str(tests / "record_terminal_window.py")])
         if args.source_note:
             report["coverage"].append("native GTK Workday source-note: browser, clipboard, editor, files and terminal")
-            with tempfile.TemporaryDirectory(prefix="typing-source-note-") as folder:
-                previous = environment["XDG_DATA_HOME"]
-                environment["XDG_DATA_HOME"] = folder
-                try:
-                    check("native-source-note", [sys.executable, str(tests / "test_source_note_window.py")], timeout=360)
-                finally:
-                    environment["XDG_DATA_HOME"] = previous
+            check("native-source-note", [sys.executable, str(tests / "test_source_note_window.py")], timeout=360)
         report["status"] = "passed" if all(c["status"] == "passed" for c in report["checks"]) else "failed"
     except Exception as error:
         report["status"] = "failed"

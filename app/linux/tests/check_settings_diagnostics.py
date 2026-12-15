@@ -1,6 +1,7 @@
 """Open diagnostics via an ordinary installed copy, only on a disposable Xvfb."""
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -134,6 +135,12 @@ def run(archive, proof):
                     assert len(list(checks.glob("*/report.json"))) == 1
                     course, = [item for item in summary["checks"] if item["name"] == "live-course"]
                     assert course["summary"]["cards"] == 77 and course["summary"]["desktop"] == "ubuntu"
+                    timer, = [item for item in summary["checks"] if item["name"] == "native-180-seconds"]
+                    result = timer["summary"]
+                    print("TIMER", result, flush=True)
+                    assert result["seconds"] == 180 and result["episodes"] > 0 and timer["seconds"] >= 180
+                    assert result["record"] >= result["solved"] > 0
+                    shutil.copyfile(report.parent / "lab-result.png", proof / "timed-result.png")
                     print("PASS public course, isolated GNOME diagnostics, active status on return and final result", flush=True)
                 except Exception:
                     picture(window, proof / "interrupted.png")
