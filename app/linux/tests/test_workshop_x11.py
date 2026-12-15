@@ -96,9 +96,9 @@ class Workshop(EditorWindow):
                 if switch:
                     yield from self.os_layout("RU")
             assert view.state["solved"] == step + 1, (lesson, step, view.state["task"], view.state["feedback"])
-            assert sum(s.has_css_class("done") for s in view.segments) == step + 1
+            assert view.state["total"] == 20 and view.practice_status.get_text() == f"{step + 1}/20"
             if step < 19:
-                assert view.practice_status.get_mapped() and view.practice_status.get_text() == f"{step + 1}/20"
+                assert view.practice_status.get_mapped() and view.practice_status.is_ancestor(view.info_overlay)
             else:
                 assert not view.practice_status.get_mapped() and view.state["finished"]
             if (step + 1) % 4 == 0 and step < 19:

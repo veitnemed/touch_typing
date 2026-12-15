@@ -66,6 +66,7 @@ internal sealed class SelectionEditor : EditorProject
 
     private string Mismatch()
     {
+        if (clipboard is "\n" or "\r\n" or "\r") return "Только перенос строки ↵. Выделите текст";
         if (clipboard.Trim() == Target.Trim()) return "Проверьте пробелы и отступы по краям выделения";
         if (clipboard.Contains(Target, StringComparison.Ordinal)) return "Захвачен лишний текст. Сузьте выделение в source.py";
         if (Target.Contains(clipboard, StringComparison.Ordinal)) return "Скопирована только часть. Расширьте выделение в source.py";

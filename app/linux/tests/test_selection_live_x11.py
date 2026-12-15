@@ -279,7 +279,12 @@ class EditorWindow(DesktopWindow):
             yield from self.chord("End")
             yield from self.chord("RShift+Right")
             yield from self.chord("LCtrl+C")
-            assert view.state["clipboard"] == "\n" and "↵" in view.meta.get_label()
+            assert view.state["clipboard"] == "\n" and "перенос строки ↵" in view.editor_notice.get_label()
+            assert not view.state["wrong"] and not view.state["solved"] and not view.state["errors"]
+            yield from self.proof("copy-newline", scale)
+            assert view.editor_notice.get_mapped() and not view.editor_notice.get_layout().is_ellipsized()
+            self.inside(view.editor_notice)
+            self.check_editor_status(view.info_overlay, view.editor_row, view.task, view.pause_button, scale)
             yield from self.chord("LCtrl+Home")
             yield from self.chord("RShift+Right")
             yield from self.chord("LCtrl+C")
@@ -360,7 +365,9 @@ class EditorWindow(DesktopWindow):
                 assert text == ["QA clipboard " + layout], text
             yield from self.proof("result", scale)
             assert view.panel_scroll.get_vadjustment().get_value() == 0
-            assert len(view.segments) == 20 and all(s.has_css_class("done") for s in view.segments)
+            assert view.state["solved"] == view.state["total"] == 20
+            assert not view.info_overlay.get_mapped() and view.report_project_buttons[-1].get_mapped()
+            assert len(view.report_project_buttons) == len(report["projects"]) == 5
             assert [p["errors"] for p in report["projects"]] == [2, 0, 0, 0, 0]
             # Enter acts on the focused control, including projects and replay.
             yield from self.activate(view.report_project_buttons[0])

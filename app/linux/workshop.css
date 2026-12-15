@@ -1,15 +1,7 @@
 /* VS Code: a quiet workspace with violet guidance and amber achievements. */
 .selection-live { padding: 10px 20px 14px; }
-.selection-eyebrow { color: #b7a3d3; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-.selection-script-title { color: #bdb5c7; font-size: 15px; font-weight: 500; }
 .selection-task { color: #f7f5fa; font-size: 22px; font-weight: 700; }
-.selection-progress, .selection-muted { color: #bbb4c4; font-size: 12px; }
-.selection-segment { min-width: 13px; min-height: 7px; background: #403a48; border-radius: 3px; }
-.selection-segment.done { background: #c9acf1; }
-.selection-segment.current { background: #8c75aa; }
-.selection-segment-groups.selection-flash .selection-segment.done { background: #efddff; }
-.selection-meta, .selection-indicators { color: #bdb8c6; font-size: 12px; }
-.selection-indicators { color: #a9a0b7; }
+.selection-muted { color: #bbb4c4; font-size: 12px; }
 .selection-feedback { color: #e7c99a; font-size: 13px; }
 .selection-feedback.wrong { color: #f2a4a4; }
 .selection-feedback.success { color: #a6dfc3; font-weight: 700; }
@@ -144,8 +136,6 @@
 .live-demo-panel.live-demo-inline { background: #17212d; border: 0; border-top: 2px solid #445f79; border-radius: 0; padding: 8px 18px; }
 .live-demo-dock { background: #101923; border-top: 1px solid #364b5d; padding: 7px 14px; min-height: 57px; }
 .live-demo-dock-hint { color: #a9bfce; font-size: 11px; }
-.live-demo-title { color: #c8e8ff; font-size: 10px; font-weight: 700; }
-.live-demo-objective { color: #b7cbd9; font-size: 11px; }
 .live-demo-keys { color: #f7e3b1; background: #293d4e; border: 1px solid #58758b; border-radius: 5px; padding: 3px 7px; font-family: monospace; font-size: 14px; font-weight: 700; }
 .live-demo-action { color: #edf4f9; font-size: 14px; }
 .arcade-window button.live-demo-trigger { color: #d3e9f8; background: #294254; border: 1px solid #58768e; border-radius: 6px; padding: 4px 8px; font-size: 11px; }

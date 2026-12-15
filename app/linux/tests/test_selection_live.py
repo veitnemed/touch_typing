@@ -338,6 +338,18 @@ class SelectionTests(EditorCase):
         reference = {row["label"]: row["tasks"] for row in baseline["byShortcut"]}
         self.assertEqual(reference.get("Ctrl + Home", 0) + 1, rows["Ctrl + Home"]["tasks"])
 
+    def test_copying_only_the_line_ending_explains_the_empty_selection(self):
+        fresh = self.engine.call("selection-start", desktopProfile="ubuntu", id="selection-tabs",
+                                 seed=13, verifyClock=True)
+        for chord in ("LCtrl+Home", "End", "RShift+Right", "LCtrl+C"):
+            copied = self.tap(*chord.split("+"))
+        self.assertEqual("\n", copied["clipboard"])
+        self.assertFalse(copied["clipboardReady"] or copied["wrong"])
+        self.assertIn("перенос строки ↵", copied["editorNotice"])
+        self.assertEqual(copied["feedback"], copied["editorNotice"])
+        self.assertEqual((fresh["solved"], fresh["errors"]), (copied["solved"], copied["errors"]))
+        self.assertEqual("", self.tap("LCtrl", "Home")["editorNotice"])
+
     def test_neutral_status_error_and_previous_file_have_distinct_lifetimes(self):
         fresh = self.start()
         self.assertEqual("", fresh["editorNotice"])

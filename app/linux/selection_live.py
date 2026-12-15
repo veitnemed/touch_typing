@@ -601,14 +601,8 @@ class LiveDemonstration:
             self.panel.set_margin_end(14)
             self.panel.set_margin_bottom(12)
             self.panel.set_size_request(250, -1)
-        self.title = text("ПОКАЗ", "live-demo-title")
-        self.cue = LiveCue()
-        self.cue.set_hexpand(True)
+        self.panel.set_accessible_role(Gtk.AccessibleRole.GROUP)
         self.skip_button = owner.view_signals.button("Пропустить", lambda: self.stop(notify=True, notice=True), "live-demo-skip")
-        self.objective_label = text("", "live-demo-objective")
-        self.objective_label.set_hexpand(True)
-        self.objective_label.set_width_chars(1)
-        self.objective_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.keys = text("", "live-demo-keys", wrap=True)
         self.action = text("", "live-demo-action", wrap=True)
         self.action.set_max_width_chars(42)
@@ -748,16 +742,11 @@ class LiveDemonstration:
             return GLib.SOURCE_REMOVE
         step = self.steps[self.index]
         self.state = step["state"]
-        self.cue.update(self.state.get("cue"))
-        self.objective_label.set_visible(not self.cue.get_visible())
-        self.title.set_label(f"ПОКАЗ  ·  {self.index + 1} / {len(self.steps)}")
+        bind_name(self.panel, f"Показ, шаг {self.index + 1} из {len(self.steps)}")
         self.keys.set_label(str(step.get("keys") or ""))
         self.keys.set_visible(bool(step.get("keys")))
         action = str(step.get("action") or self.objective)
         self.action.set_label(action)
-        objective = self.objective if self.objective.strip().casefold() != action.strip().casefold() else ""
-        self.objective_label.set_label(objective)
-        self.objective_label.set_tooltip_text(objective or None)
         self.action.set_tooltip_text(action or None)
         self.frame_revealer.set_reveal_child(True)
         self.present(self.state)
@@ -1524,42 +1513,19 @@ class SelectionLive(Gtk.Box):
         self.report_list = None
         self.report_preview = None
         self.report_project_buttons = []
-        self.last_solved = None
         self.last_practice_notice = ""
         self.practice_notice_timer = 0
-        self.flash_timer = None
         self.preview_signature = None
         self.layout_size = None
         self.layout_timer = None
         self.surface = None
         self.surface_handlers = []
         self.add_css_class("selection-live")
-        self.script_title = text("", "selection-script-title")
-        self.eyebrow = text("VS CODE", "selection-eyebrow")
-        self.cue = LiveCue()
         self.task = text("", "selection-task", wrap=True)
         self.pause_button = self.view_signals.button("Пауза  Esc", self.pause, "workbench-pause")
-        self.demo_button = self.view_signals.button("Показать · F7", self.toggle_demo, "live-demo-trigger")
-        self.demo_button.set_valign(Gtk.Align.START)
-        self.demo_button.set_visible(False)
         self.practice_status = text("", "live-practice-status")
         self.practice_status.set_visible(False)
-        self.progress = text("", "selection-progress")
-        self.segments = []
-        self.segment_groups = row(9, "selection-segment-groups")
-        for _ in range(5):
-            group = row(3, "selection-segment-group")
-            for _ in range(4):
-                segment = box(Gtk.Orientation.HORIZONTAL, 0, "selection-segment")
-                group.append(segment)
-                self.segments.append(segment)
-            self.segment_groups.append(group)
-        self.meta = text("", "selection-meta", wrap=True)
-        self.meta.set_lines(2)
-        self.meta.set_max_width_chars(70)
-        self.meta.set_ellipsize(Pango.EllipsizeMode.END)
         self.feedback = text("", "selection-feedback", wrap=True)
-        self.indicators = text("", "selection-indicators")
         self.hint = text("", "workbench-note", wrap=True)
         self.workspace = box(Gtk.Orientation.VERTICAL, 0, "selection-workspace")
         menu = text("  ◇   File   Edit   Selection   View   Go   Run   Terminal   Help", "selection-vscode-menu")
@@ -1760,15 +1726,12 @@ class SelectionLive(Gtk.Box):
     def demo_active(self):
         return bool(getattr(self, "demo", None) and self.demo.active)
 
-    def toggle_demo(self):
-        self.demo.toggle()
-
     def set_demo_hud_visible(self, visible):
         self.info_overlay.demonstration(visible)
 
     def show_demo_frame(self, state):
         real = self.state
-        saved_best, saved_solved = self.previous_best, self.last_solved
+        saved_best = self.previous_best
         self.demo_state = state
         self.hint.set_visible(False)
         self._rendering_demo = True
@@ -1776,7 +1739,7 @@ class SelectionLive(Gtk.Box):
             self.render(state)
         finally:
             self.state = real
-            self.previous_best, self.last_solved = saved_best, saved_solved
+            self.previous_best = saved_best
             self._rendering_demo = False
 
     def restore_demo_frame(self):
@@ -1831,12 +1794,6 @@ class SelectionLive(Gtk.Box):
         GLib.timeout_add(50, self.scroll_preview_to_target)
         return GLib.SOURCE_REMOVE
 
-    def show_script_title(self, state):
-        cue = state.get("cue") or {}
-        title = str(state.get("scriptTitle") or "").strip().casefold()
-        label = str(cue.get("label") or "").strip().casefold() if isinstance(cue, dict) else ""
-        return bool(title) and title != label and not (label and self.get_width() < 1000)
-
     def update_artifact_layout(self):
         state = self.state or {}
         artifact = state.get("artifact")
@@ -1849,7 +1806,6 @@ class SelectionLive(Gtk.Box):
             self.artifact_name.set_visible(False)
             self.artifact_art.set_visible(False)
             self.terminal_output.set_label(str(state.get("output", "") or ""))
-            self.script_title.set_visible(self.show_script_title(state))
             return
         # Show actual changing output in a restrained editor footer, without
         # a permanently empty/decorative side panel.
@@ -1868,7 +1824,6 @@ class SelectionLive(Gtk.Box):
         self.artifact_name.set_visible(False)
         self.artifact_art.set_visible(False)
         self.terminal_output.set_label(output)
-        self.script_title.set_visible(self.show_script_title(state))
 
     def on_map(self, *_):
         root = self.get_root()
@@ -2147,73 +2102,6 @@ class SelectionLive(Gtk.Box):
                 self.task.add_css_class("selection-wrong")
             else:
                 self.task.remove_css_class("selection-wrong")
-            solved = state.get("solved", 0)
-            if not getattr(self, "_rendering_demo", False) and self.last_solved is not None and solved > self.last_solved:
-                self.segment_groups.add_css_class("selection-flash")
-                if self.flash_timer:
-                    GLib.source_remove(self.flash_timer)
-                self.flash_timer = GLib.timeout_add(650, self.end_flash)
-            self.last_solved = solved
-            total = max(1, state.get("total", 20))
-            number = state.get("scriptNumber", 1)
-            count = state.get("scriptCount", 5)
-            part = state.get("part", 1)
-            parts = state.get("parts", 4)
-            title = state.get("scriptTitle", "Python проект")
-            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Перенос фрагментов").upper())
-            self.cue.update(state.get("cue"), bool(finished or complete))
-            self.script_title.set_label(title)
-            self.script_title.set_visible(self.show_script_title(state))
-            label = state.get("progressLabel", "вставок")
-            cue = state.get("cue") or {}
-            project_prefix = "" if isinstance(cue, dict) and cue.get("phase") else f"ПРОЕКТ {number} / {count}    ·    "
-            self.progress.set_label(f"{project_prefix}ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")
-            for index, segment in enumerate(self.segments):
-                if index < solved:
-                    segment.add_css_class("done")
-                else:
-                    segment.remove_css_class("done")
-                if index == solved and solved < total:
-                    segment.add_css_class("current")
-                else:
-                    segment.remove_css_class("current")
-            clip = state.get("clipboard", "") or ""
-            # Preserve line breaks while keeping long copied fragments compact.
-            clip_lines = clip.split("\n") if clip else []
-            if clip.endswith("\n"):
-                clip_lines.pop()  # The separator already represents the final line break.
-            def preview_line(line):
-                if not line:
-                    return "↵"
-                if not line.strip():
-                    line = line.replace(" ", "·").replace("\t", "→")
-                return line[:48] + ("…" if len(line) > 48 else "")
-            preview = "\n".join(preview_line(line) for line in clip_lines[:2])
-            if len(clip_lines) > 2:
-                preview += "\n…"
-            clip_text = ("Буфер готов: " + preview) if state.get("clipboardReady") else ("Буфер: " + preview if preview else "Буфер пуст")
-            objective = state.get("objective", "")
-            milestone = state.get("milestone", "")
-            artifact_on_side = (bool(state.get("artifact")) and self.get_width() >= 1120
-                                and self.get_height() >= 560)
-            if self.lesson_id == "run-cells" and state.get("chart"):
-                details = [objective.split(" · ", 1)[0]]
-            elif artifact_on_side:
-                details = [objective]
-            else:
-                details = [objective, milestone]
-            if self.lesson_id == "selection-tabs" and clip:
-                details.append(clip_text)
-            complete = state.get("stageComplete", False)
-            if complete:
-                details = [clip_text] if clip else []
-            meta = "  ·  ".join(filter(None, details))
-            if not meta and not complete and not objective:
-                meta = clip_text
-            self.meta.set_label(meta)
-            self.meta.set_visible(bool(meta) and not paused and not finished)
-            self.indicators.set_label("F1  ·  подсказка")
-            self.indicators.set_visible(not complete and not paused and not finished)
             self.terminal_output.set_label(str(state.get("output", "") or ""))
             correction = state.get("feedback", "") if state.get("wrong") else ""
             self.feedback.set_label(correction or "")
@@ -2544,11 +2432,6 @@ class SelectionLive(Gtk.Box):
                 elif bounds.get_y() + bounds.get_height() > value + page:
                     value = bounds.get_y() + bounds.get_height() - page
                 adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper() - page)))
-        return GLib.SOURCE_REMOVE
-
-    def end_flash(self):
-        self.segment_groups.remove_css_class("selection-flash")
-        self.flash_timer = None
         return GLib.SOURCE_REMOVE
 
     def update_editor_width(self):

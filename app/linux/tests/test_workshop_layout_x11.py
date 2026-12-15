@@ -24,7 +24,8 @@ class CompactWorkshop(EditorWindow):
         assert ok and bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= self.window.get_width() + 1
         assert bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= self.window.get_height() + 1
         assert abs(self.top(view) - expected_y) <= 1, (expected_y, self.top(view), view.state["task"])
-        assert not view.script_title.get_mapped()
+        assert view.workspace.get_first_child().has_css_class("selection-vscode-titlebar")
+        assert view.workspace.get_last_child() is view.info_overlay
         assert view.task.get_mapped() and view.task.get_label()
         assert not view.task.get_layout().is_ellipsized()
         tabs = list(view.tabs)
@@ -51,7 +52,7 @@ class CompactWorkshop(EditorWindow):
                 yield
             initial = self.top(view)
             yield from self.check_layout(view, initial)
-            assert not view.indicators.get_mapped()
+            assert view.practice_status.get_mapped() and view.practice_status.get_text() == "0/20"
             assert not view.hint.get_visible()
             yield from self.proof("compact-start", scale)
             target = int(next(gestures(view.state, "ubuntu"))[-1]) - 1
@@ -67,7 +68,7 @@ class CompactWorkshop(EditorWindow):
             yield from self.chord("F1")
             for solved in range(20):
                 if solved and solved % 4 == 0:
-                    assert view.state["completedProject"] and not view.indicators.get_mapped()
+                    assert view.state["completedProject"] and view.practice_status.get_text() == f"{solved}/20"
                     assert view.state["scriptNumber"] == 1 + solved // 4
                     assert "Enter" not in view.feedback.get_label()
                 for combo in gestures(view.state, "ubuntu"):

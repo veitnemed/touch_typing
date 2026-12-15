@@ -199,6 +199,10 @@ class RouteLifetime(Dashboard):
             if cycle in (1, 3, 6, 9, 12):
                 yield from self.measure(cycle)
         assert self.checkpoints == 12 and not self.engine.disconnected and not self.engine.storage_error
+        retired = {"editor." + name for name in ("segment_groups", "eyebrow", "meta", "indicators",
+                                                   "script_title", "progress", "demo_button", "cue")}
+        retired.update({"demo.title", "demo.cue", "demo.objective_label"})
+        assert all(retired.isdisjoint(roots) for roots in self.detached), self.detached
         totals = [sum(roots.values()) for roots in self.detached]
         print("Editor detached", json.dumps(dict(first=self.detached[0], counts=totals), sort_keys=True), flush=True)
         report = dict(samples=self.snapshots, calls=self.calls, detached=self.detached, transitions={
