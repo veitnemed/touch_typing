@@ -54,6 +54,29 @@ class Dashboard(DesktopWindow):
         assert self.workout == "typing"
         yield from self.go_home()
 
+    def keyboard_return(self, label):
+        # Start where the program left the focus. Record empty stops too, so
+        # the same run can measure the effect of changes to the GTK wrappers.
+        stops = []
+        for _ in range(36):
+            focus = self.window.get_focus()
+            key = next((k for k, widget in self.dashboard_cards.items() if focus is widget), None)
+            stops.append(key or type(focus).__name__)
+            if key == "settings":
+                break
+            yield from QA.chord(self, "Tab")
+        assert stops[-1] == "settings", stops
+        for _ in range(5):
+            yield
+        self.capture_widget_png(out / f"settings-focus-{label}.png")
+        yield from self.keyboard("Enter", "settings")
+        yield from self.until(lambda: self.page.get_mapped() and self.page.get_width() > 0)
+        yield from self.keyboard("Esc", "dashboard")
+        yield from self.ready()
+        self.capture_widget_png(out / f"settings-return-{label}.png")
+        print("Dashboard keyboard", label, "stops", stops, "returned to settings",
+              self.dashboard_cards["settings"].has_focus(), "scale", self.ui_scale.factor, flush=True)
+
     def exercise(self):
         self.focus_window()
         assert self.mode == "dashboard"
@@ -68,6 +91,7 @@ class Dashboard(DesktopWindow):
                 assert len({round(b.get_height()) for b in group}) == 1
                 for a, b in zip(group, group[1:]):
                     assert a.get_x() + a.get_width() <= b.get_x()
+            yield from self.keyboard_return(scale)
             for destination in self.sections:
                 yield from self.click_card(self.dashboard_cards[destination])
                 yield from self.until(lambda: self.mode == destination)
@@ -109,6 +133,10 @@ class Dashboard(DesktopWindow):
             yield from self.open_navigation("progress")
             assert self.typing_progress_view.guide.board.get_mapped()
             yield from self.go_home()
+        self.ui_scale.set_percent(100)
+        yield from self.shrink_to_compact()
+        yield from self.ready()
+        yield from self.keyboard_return("compact")
         print("PASS: seven dashboard routes and returns, brand, keyboard, menu, lazy panes at 100/125%.", flush=True)
 
 

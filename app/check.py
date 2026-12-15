@@ -1,5 +1,6 @@
 """Run the same desktop checks locally and in CI against an explicit build."""
 import argparse
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import platform
@@ -12,7 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
-    "test_launcher", "test_linux_installer", "test_release_manifest", "test_publish_desktop", "test_windows_archive", "test_profile_upgrade", "test_check_groups", "test_engine_menu_transport", "test_active_keyboard_layout",
+    "test_launcher", "test_linux_installer", "test_packaged_checks", "test_release_manifest", "test_publish_desktop", "test_windows_archive", "test_profile_upgrade", "test_check_groups", "test_engine_menu_transport", "test_active_keyboard_layout",
     "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_settings_commit", "test_paint_settings", "test_learning_journey", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
@@ -49,13 +50,38 @@ def dependency(executable, setting=None):
     return path
 
 
+def require_linux_bundle(bundle):
+    # Use the checkout as the list of expected files only. A partial bundle must
+    # fail before the test interpreter can import a missing module from source.
+    manifest = "runtime-files.txt"
+    expected = (ROOT / "app/linux" / manifest).read_text(encoding="utf-8").splitlines()
+    packed = bundle / manifest
+    if (packed.is_symlink() or not packed.is_file() or
+            packed.read_text(encoding="utf-8").splitlines() != expected):
+        raise ValueError(f"Список {packed} отсутствует или не совпадает с проверяемой версией.")
+    for row in expected:
+        mode, name = row.split(maxsplit=1)
+        target = bundle / name
+        if target.is_symlink() or not target.is_file():
+            raise ValueError(f"В сборке отсутствует обычный файл {target}.")
+        if mode == "755" and not os.access(target, os.X_OK):
+            raise ValueError(f"Файл {target} нельзя запустить.")
+
+
 def test_environment(bundle):
-    runtime = "TouchTyping.Engine.exe" if platform.system() == "Windows" else "TouchTyping.Engine"
+    windows = platform.system() == "Windows"
+    runtime = "TouchTyping.Engine.exe" if windows else "TouchTyping.Engine"
     engine = bundle / "engine" / runtime
     if not engine.is_file():
         raise ValueError(f"Не найден движок {engine}. Укажите распакованную сборку.")
-    return os.environ | {"TOUCH_TYPING_ENGINE": str(engine),
-        "PYTHONPATH": os.pathsep.join(map(str, (ROOT, bundle, ROOT / "app/linux", TESTS)))}
+    env = os.environ | {"TOUCH_TYPING_ENGINE": str(engine)}
+    if windows:
+        return env
+    if engine.is_symlink() or engine.parent.is_symlink() or not os.access(engine, os.X_OK):
+        raise ValueError(f"Нужен исполняемый файл движка в самой сборке {engine}.")
+    require_linux_bundle(bundle)
+    return env | {"PYTHONNOUSERSITE": "1", "PYTHONSAFEPATH": "1",
+                  "PYTHONPATH": os.pathsep.join(map(str, (bundle, TESTS, ROOT)))}
 
 
 def check_engine(bundle):
@@ -66,15 +92,15 @@ def check_engine(bundle):
             subprocess.run([dotnet, "run", "--project", str(TESTS / (regression + ".csproj")), "-c", "Release"],
                            cwd=ROOT, env=env, check=True)
         return
-    if not env.get("TOUCH_TYPING_BASELINE_DIR"):
-        with tempfile.TemporaryDirectory(prefix="nabirashka-baselines-") as root:
+    with ExitStack() as cleanup:
+        if not env.get("TOUCH_TYPING_BASELINE_DIR"):
+            root = cleanup.enter_context(tempfile.TemporaryDirectory(prefix="nabirashka-baselines-"))
             version = (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip().partition("-")[0]
             subprocess.run([sys.executable, ".github/fetch_desktop_baselines.py", "linux", root, "--before", version],
                            cwd=ROOT, check=True)
             env["TOUCH_TYPING_BASELINE_DIR"] = root
-            subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
-        return
-    subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
+        subprocess.run([sys.executable, "-B", "-m", "run_engine_suites", *ENGINE_SUITES],
+                       cwd=ROOT, env=env, check=True)
 
 
 def gtk_partition(part):
