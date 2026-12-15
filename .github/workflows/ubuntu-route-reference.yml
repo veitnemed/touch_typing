@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        route: [profile]
+        route: [records]
     env:
       PRODUCT_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       PRODUCT_VERSION: 3.4.0
@@ -54,384 +54,95 @@ jobs:
           test "$(tar -xOzf "$published" touch-typing-linux-x64/BUILD_SHA)" = "$PRODUCT_SHA"
           test "$(tar -xOzf "$published" touch-typing-linux-x64/VERSION)" = "$PRODUCT_VERSION"
           case "$CHECK" in
-            handoff|carry) previous="3.3.15" ;;
-            profile) previous="3.3.14" ;;
-            from-*) previous="${CHECK#from-}" ;;
+            records) previous="3.3.15" ;;
             *) previous="" ;;
           esac
           if [[ -n "$previous" ]]; then
             name="touch-typing-v$previous-linux-x64.tar.gz"
             pin="$(awk -v file="$name" '$2 == file {print $1}' "$GITHUB_WORKSPACE/.github/desktop-baselines.sha256")"
-            if [[ "$previous" == "3.3.6" ]]; then pin="5456e8c0c5e94e238dc56c567520de031a934c1e7f1bf78fe6e6ca0bec85688d"; fi
             [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
             download "$previous" "$pin"
             older="$RUNNER_TEMP/$name"
           fi
           cd "$GITHUB_WORKSPACE"
-          if [[ "$CHECK" == clock || "$CHECK" == pairs ]]; then
-            tar -xzf "$published" -C "$RUNNER_TEMP"
-            root="$RUNNER_TEMP/touch-typing-linux-x64"
-            export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
-            export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine" NABIRASHKA_UPDATE_OFFLINE=1
-            if [[ "$CHECK" == clock ]]; then
-              /usr/bin/python3 -B app/linux/tests/measure_timed_practice.py --minutes 30 | tee "$proof/timed.csv"
-              echo "PASS 1800 seconds and persisted skills after reopening with the published engine"
-            else
-              /usr/bin/python3 -B app/linux/tests/measure_delivery_routes.py "$proof/pairs" | tee "$proof/route.log"
-              diff -ur app/qa/precision/pairs-3.4.0 "$proof/pairs"
-              echo "PASS 96 pairs, 96 draft controls and two adaptation series match the candidate"
-            fi
-            exit 0
-          fi
-          if [[ "$CHECK" == "catalog" ]]; then
-            export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
-            xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-              /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
-          """Walk every Live catalog with key input and public AT-SPI labels, outside the client."""
-          import csv
-          import os
-          from pathlib import Path
-          import re
-          import sys
-          from tempfile import TemporaryDirectory
-          from time import monotonic, sleep
-
-          import pyatspi
-          from Xlib import display
-          from check_installed_launch import installed_home, install, launch, picture, press, sample, wait_for
-          from check_public_handoff import accessible, name_present
-
-
-          def current():
-              return [n for n, active in accessible() if active]
-
-
-          def page():
-              return [n for n, active in accessible()]
-
-
-          def home():
-              return [n for n in page() if n.endswith("Открыть практику.") and
-                      re.search(r"(Тренировки 0/1[01]|С нуля 0/10)", n)]
-
-
-          def buttons(pattern):
-              # GtkFlowBoxChild also reports the accessible name of its child button.
-              accessible()
-              result = []
-
-              def visit(node):
-                  if node is None:
-                      return
-                  if pattern.match(node.name or "") and node.getRole() == pyatspi.ROLE_PUSH_BUTTON:
-                      result.append(node.name)
-                  for index in range(node.childCount):
-                      visit(node[index])
-
-              visit(pyatspi.Registry.getDesktop(0))
-              return result
-
-
-          def walk(server, window, out):
-              start = monotonic()
-              count = 0
-
-              def key(k):
-                  nonlocal count
-                  press(server, k)
-                  count += 1
-
-              def reach(name):
-                  for n in range(42):
-                      if name in current():
-                          return n
-                      key("Tab")
-                  raise AssertionError(("unreachable", name[:90], current()))
-
-              def visit(group, item, idx, card, output):
-                  nonlocal visited, count
-                  turns = reach(card)
-                  assert (window.get_geometry().width, window.get_geometry().height) == (960, 600)
-                  step = count
-                  key("Return")
-                  wait_for(lambda: not name_present("Одно задание"), "still in catalog")
-                  if idx == 1 or (group == "VS Code" and item == "Тренировка" and idx == 11):
-                      picture(window, out / f"group-{visited + 1}-start.png")
-                  key("F1")
-                  key("F7")
-                  wait_for(lambda: name_present("Пропустить"), "F7 preview missing")
-                  key("F7")
-                  wait_for(lambda: not name_present("Пропустить"), "F7 kept playing")
-                  if group == "VS Code" and item == "Тренировка" and idx == 1:
-                      # Night Express draws its pause controls on a canvas. Check the
-                      # actual frame, selection change and exact keyboard return.
-                      key("Escape")
-                      def snapshot(name):
-                          # The dark pause screen has only a title and four controls.
-                          # The ordinary sparse brightness guard misses their labels.
-                          # Inspect the full BGRx frame for the selected fill instead.
-                          _, surface = sample(window)
-                          surface.write_to_png(str(out / ("pause-" + name + ".png")))
-                          data = bytes(surface.get_data())
-                          fill = bytes.fromhex("684724")
-                          offsets = [m.start() for m in re.finditer(re.escape(fill), data) if not m.start() % 4]
-                          assert len(offsets) > 1500, (name, len(offsets))
-                          xs = [offset % surface.get_stride() // 4 for offset in offsets]
-                          return data, (min(xs), max(xs))
-
-                      first, left = snapshot("first")
-                      key("Tab")
-                      second, right = snapshot("second")
-                      assert first != second and left[1] < right[0], (left, right)
-                      press(server, "Shift_L", "Tab")
-                      count += 1
-                      third, back = snapshot("restored")
-                      assert first == third and back == left, "selected pause action changed"
-                      print("CANVAS", left, right, back, flush=True)
-                  else:
-                      for _ in range(3):
-                          key("F9" if group == "terminal" else "Escape")
-                          if name_present("В каталог"):
-                              break
-                          assert not name_present("Одно задание"), "returned before confirming pause"
-                      assert name_present("В каталог") and name_present("Продолжить"), page()[:14]
-                  key("Escape")
-                  wait_for(lambda: card in current(), "did not return to " + card[:60])
-                  visited += 1
-                  output.writerow([group, item, idx, card.split(". ")[1], turns, count - step, True])
-                  print("VISIT", visited, group, item, card[:62], flush=True)
-
-              for k in ("Tab", "Tab", "Return"):
-                  key(k)
-              modules = wait_for(lambda: home() or None, "missing catalog")
-              print("MODULES", modules, flush=True)
-              assert len(set(modules)) == len(modules) == 6
-              visited = 0
-              with (out / "installed.csv").open("w", encoding="utf-8", newline="") as report:
-                  output = csv.writer(report, lineterminator="\n")
-                  output.writerow(["module", "section", "number", "title", "tabs", "actions", "returned"])
-                  for module in modules:
-                      reach(module)
-                      key("Return")
-                      wait_for(lambda: name_present("Одно задание"), "no lesson choice")
-                      reach("Одно задание")
-                      key("Return")
-                      group = module.split(". ")[0]
-                      sections = [("Тренировка", 10)]
-                      if "С нуля 0/10" in module:
-                          group = "terminal"
-                          sections = [("Урок", 10), ("Миссия", 10)]
-                      elif "Навыки 0/6" in module:
-                          sections = [("Тренировка", 11), ("Урок", 6)]
-                      for item, amount in sections:
-                          if item == "Миссия":
-                              reach("Практика")
-                              key("Return")
-                          pattern = re.compile(r"^" + item + r" (\d+)\. ")
-                          cards = buttons(pattern)
-                          numbers = [int(pattern.match(n)[1]) for n in cards]
-                          print("CATALOG", group, item, numbers, flush=True)
-                          assert numbers == list(range(1, amount + 1)), cards[:1]
-                          for idx, card in enumerate(cards, 1):
-                              visit(group, item, idx, card, output)
-                              report.flush()
-                      key("Escape")
-                      wait_for(lambda: module in current(), "module did not retain focus")
-                  assert home() == modules
-                  assert visited == 77
-                  key("Escape")
-                  print("PASS installed cards", visited, count, round(monotonic() - start, 2), flush=True)
-              return modules
-
-
-          def compact(server, window):
-              window.configure(width=960, height=600)
-              server.sync()
-              wait_for(lambda: (window.get_geometry().width, window.get_geometry().height) == (960, 600),
-                       "compact window missing")
-              sleep(.6)
-              assert (window.get_geometry().width, window.get_geometry().height) == (960, 600)
-
-
-          def main(archive, out):
-              assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
-              server = display.Display()
-              try:
-                  with TemporaryDirectory(prefix="Учебный каталог ") as root:
-                      folder = Path(root) / "profile"
-                      env = installed_home(folder)
-                      env["GTK_A11Y"] = "atspi"
-                      app, menu, desktop = install(archive, folder, env)
-                      assert (app.parent / "BUILD_SHA").read_bytes() == (out / "SOURCE-SHA.txt").read_bytes()
-                      with launch(server, menu, env, app) as window:
-                          try:
-                              compact(server, window)
-                              modules = walk(server, window, out)
-                          except Exception:
-                              print("FAILED", current(), [(n[:110], f) for n, f in accessible()][:20], flush=True)
-                              sample(window)[1].write_to_png(str(out / "interrupted.png"))
-                              raise
-                      with launch(server, desktop, env, app) as reopened:
-                          compact(server, reopened)
-                          for k in ("Tab", "Tab", "Return"):
-                              press(server, k)
-                          wait_for(lambda: home() == modules, "preview changed a completion count")
-                          picture(reopened, out / "reopened.png")
-                          print("PASS no completion credits after 77 previews and restart", flush=True)
-              finally:
-                  server.close()
-
-
-          if __name__ == "__main__":
-              main(*map(Path, sys.argv[1:]))
-          PY
-            exit 0
-          fi
-          if [[ "$CHECK" == "profile" ]]; then
-            export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
-            xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-              /usr/bin/python3 -B - "$older" "$published" "$proof" <<'PY' | tee "$proof/route.log"
-          """Move an actual user-selected setting and typed text through the public Ubuntu updater."""
-          import hashlib
+          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B - "$older" "$published" "$proof" <<'PY' | tee "$proof/route.log"
+          """Complete two different VS Code lessons on either side of an actual Ubuntu update."""
+          from hashlib import sha256
           import json
           import os
           from pathlib import Path
           import subprocess
           import sys
           from tempfile import TemporaryDirectory
-          from xml.etree import ElementTree
 
           from Xlib import display
 
-          from check_installed_classic import next_char, reach, stream
-          from check_installed_launch import install, installed_home, launch, picture, press, wait_for
-          from check_known_lesson import write
-          from check_public_handoff import apply_update, close_home, name_present, window_for
+          from check_installed_journal import explore, reach, score, snapshot, workbook
+          from check_installed_launch import install, installed_home, launch, press, wait_for
+          from check_public_handoff import apply_update, close_home, window_for
 
 
-          BODY = "desk line " * 39 + "first page"
-          OPTION = "Клавиатура в печати и сочетаниях"
-
-
-          def choose(server, label):
-              reach(server, label)
-              press(server, "Return")
-
-
-          def profile(path, completed=False):
-              root = ElementTree.parse(path)
-              assert root.findtext("ShowKeys") == "true"
-              personal, = root.findall("PracticeSets/PracticeSet")
-              assert personal.findtext("Name") == "retained"
-              assert personal.findtext("Content") == BODY and personal.findtext("Id")
-              assert not root.findtext("ClassicTypingDraft")
-              results = root.findall("Results/TypingResult")
-              if completed:
-                  row, = results
-                  assert [row.findtext(k) for k in ("Count", "Errors", "Completed")] == ["400", "0", "true"]
-              else:
-                  assert not results
-              return personal.findtext("Id")
+          def card(server, window, proof, count, name):
+              for key in ("Tab", "Tab", "Return"):
+                  press(server, key)
+              assert reach(server, f"VS Code. Тренировки {count}/11 · Навыки 0/6.") == 2
+              snapshot(window, proof, name)
 
 
           def run(older, published, proof, server, home):
               env = installed_home(home)
               env["GTK_A11Y"] = "atspi"
               del env["NABIRASHKA_UPDATE_OFFLINE"]
-              path = home / "data/TouchTypingStudio/progress.xml"
               app, menu, desktop = install(older, home, env)
-              build = (app.parent / "VERSION").read_text().strip()
-              assert build == "3.3.14" and len(BODY) == 400
+              assert (app.parent / "VERSION").read_text().strip() == "3.3.15"
               original = menu.read_bytes()
-              current = home / "data/nabirashka/updates/current.json"
-              assert not current.exists()
+              pointer = home / "data/nabirashka/updates/current.json"
               with launch(server, menu, env, app) as window:
-                  choose(server, "Настройки")
-                  reach(server, OPTION)
-                  picture(window, proof / "01-disabled.png")
-                  assert not path.is_file() or ElementTree.parse(path).findtext("ShowKeys") != "true"
-                  press(server, "space")
-                  wait_for(lambda: path.is_file() and ElementTree.parse(path).findtext("ShowKeys") == "true",
-                           "keyboard setting was not saved")
-                  picture(window, proof / "02-enabled.png")
-                  press(server, "Alt_L", "0")
-                  choose(server, "Редактор упражнений")
-                  choose(server, "Тексты и символы")
-                  reach(server, "Название набора печати")
-                  write(server, "retained")
-                  reach(server, "Содержимое набора печати")
-                  write(server, BODY)
-                  press(server, "Control_L", "Tab")
-                  choose(server, "Сохранить набор")
-                  wait_for(lambda: name_present("Начать печать"), "old editor did not save the set")
-                  picture(window, proof / "03-original.png")
-              before = profile(path)
-              print("PASS original setting and 400 typed characters saved in the old UI", flush=True)
+                  explore(server, window, proof)
+              first = score(env, "field-code-11", 3)
+              with launch(server, desktop, env, app) as window:
+                  card(server, window, proof, 1, "before-update")
+              assert score(env, "field-code-11", 3) == first and not pointer.exists()
+              print("PASS old release saved a journal record and reopened at 1/11", flush=True)
 
               subprocess.run(["gio", "launch", menu], env=env, cwd=home, check=True, timeout=10)
-              window, pid = wait_for(lambda: window_for(server, app), "old menu did not launch")
-              choose(server, "Обновления")
-              updated, window, child = apply_update(server, window, pid, (3, 3, 14), current, "3.4.0", published, proof)
+              window, pid = wait_for(lambda: window_for(server, app), "original launcher failed")
+              reach(server, "Обновления")
+              press(server, "Return")
+              updated, window, child = apply_update(server, window, pid, (3, 3, 15), pointer, "3.4.0", published, proof)
               close_home(server, window, child)
-              assert desktop.read_bytes() == menu.read_bytes() == original
-              assert profile(path) == before
+              assert menu.read_bytes() == desktop.read_bytes() == original
+              assert score(env, "field-code-11", 3) == first
+
               with launch(server, desktop, env, updated) as window:
-                  choose(server, "Настройки")
-                  reach(server, OPTION)
-                  picture(window, proof / "07-restored.png")
-                  press(server, "Alt_L", "0")
-                  choose(server, "Редактор упражнений")
-                  choose(server, "Тексты и символы")
-                  reach(server, "Найти в библиотеке")
-                  press(server, "Tab")
-                  press(server, "Return")
-                  wait_for(lambda: name_present("Начать печать"), "personal set missing")
-                  picture(window, proof / "08-migrated.png")
-                  # Tab is literal in GtkTextView. Use the editor's keyboard route
-                  # to leave the field without modifying the restored text.
-                  reach(server, "Содержимое набора печати")
-                  press(server, "Control_L", "Tab")
-                  reach(server, "Сохранить набор")
-                  choose(server, "Начать печать")
-                  assert wait_for(stream, "migrated set did not start")[:3] == (0, 400, "d")
-                  picture(window, proof / "09-exercise.png")
-                  for index, character in enumerate(BODY):
-                      assert next_char(server, index, 400, text=BODY) == character
-                  wait_for(lambda: name_present("Результат"), "final result missing")
-                  picture(window, proof / "10-completed.png")
+                  card(server, window, proof, 1, "after-update")
+                  assert score(env, "field-code-11", 3) == first
+                  workbook(server, window, proof)
+              second = score(env, "field-code-02", 7)
               with launch(server, menu, env, updated) as window:
-                  picture(window, proof / "11-reopened.png")
-                  assert profile(path, completed=True) == before
-              assert profile(path, completed=True) == before
-              report = dict(previous=build, target="3.4.0", showKeys=True, setIdentityPreserved=True,
-                            originalLaunchers=True, textSha256=hashlib.sha256(BODY.encode()).hexdigest(),
-                            completed=400, errors=0, results=1)
-              (proof / "settings.json").write_text(json.dumps(report, indent=2) + "\n")
-              print("PASS original shortcuts, keyboard setting and identical personal text after update and restart", flush=True)
+                  card(server, window, proof, 2, "both-after-update")
+              assert menu.read_bytes() == desktop.read_bytes() == original
+              current = score(env, "field-code-11", 3)
+              assert first == current and score(env, "field-code-02", 7) == second
+              results = dict(previous="3.3.15", target="3.4.0", originalLaunchers=True,
+                             completed=[1, 1, 2], catalog=11, correct=[3, 7], errors=[0, 0],
+                             journalBefore=sha256(first).hexdigest(), journalAfter=sha256(current).hexdigest(),
+                             workbook=sha256(second).hexdigest())
+              (proof / "records.json").write_text(json.dumps(results, indent=2) + "\n")
+              print("PASS original journal best unchanged after upgrade, workbook and relaunch at 2/11", flush=True)
 
 
           if __name__ == "__main__":
               assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
               server = display.Display()
               try:
-                  with TemporaryDirectory(prefix="Настройки и тексты ") as root:
+                  with TemporaryDirectory(prefix="Два задания ") as root:
                       run(*map(Path, sys.argv[1:]), server, Path(root) / "profile")
               finally:
                   server.close()
           PY
-            exit 0
-          fi
-          case "$CHECK" in
-            handoff|from-*) args=(public_handoff "$older" "$published" "$PRODUCT_VERSION" "$proof") ;;
-            carry) args=(classic_upgrade "$older" "$published" "$proof" --published) ;;
-            classic|files|journal|tour) args=("installed_$CHECK" "$published" "$proof") ;;
-            edited) args=(known_lesson "$published" "$proof" --edit-between-launches) ;;
-            direct) args=(edited_start "$published" "$proof") ;;
-            known) args=(known_lesson "$published" "$proof") ;;
-            *) exit 1 ;;
-          esac
-          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B "app/linux/tests/check_${args[0]}.py" "${args[@]:1}" | tee "$proof/route.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
