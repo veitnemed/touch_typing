@@ -11,15 +11,7 @@ internal sealed partial class DiagnosticProject
         selected = live.selected;
         ProblemsFocused = live.ProblemsFocused;
         live.expanded.CopyTo(expanded, 0);
-        for (int i = 0; i < Files.Length; i++)
-        {
-            var original = live.Files[i];
-            var document = new AssemblyDocument(original.Name, original.Text);
-            document.Place(original.Anchor);
-            document.Place(original.Caret, true);
-            document.Mark(original.FocusStart, original.FocusEnd);
-            Files[i] = document;
-        }
+        Files = Array.ConvertAll(live.Files, file => file.Snapshot());
         CopyConfirmedSteps(live);
     }
 

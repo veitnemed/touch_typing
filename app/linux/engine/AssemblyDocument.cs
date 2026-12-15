@@ -19,6 +19,14 @@ internal sealed class AssemblyDocument(string name, string text)
     internal bool AtSlot => FocusStart >= 0 && Left == FocusStart && Right == FocusEnd;
     internal object View => new { Name, Text, Anchor, Caret, FocusStart, FocusEnd };
 
+    // A preview owns its selection, mark and preferred vertical column.
+    // The only shared data are immutable strings.
+    internal AssemblyDocument Snapshot() => new(Name, Text)
+    {
+        Anchor = this.Anchor, Caret = this.Caret, FocusStart = this.FocusStart,
+        FocusEnd = this.FocusEnd, column = this.column
+    };
+
     internal void Mark(int start, int end)
     {
         FocusStart = start;
