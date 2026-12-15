@@ -164,6 +164,14 @@ class DesktopWindow(NativeMixed):
             if not self.library["showHands"]:
                 yield from self.chord("F7")
             yield from self.check_aids(f"typing-ansi-{percent}")
+            if percent == 100:
+                yield from self.shrink_to_compact()
+                yield from self.until(lambda: self.guide.compact and self.guide.get_width() > 0)
+                yield from self.check_aids("typing-ansi-full-compact")
+                xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+                assert x.XResizeWindow(ptr, xid, *self.window_size)
+                x.XSync(ptr, False)
+                yield from self.until(lambda: self.window.get_width() > 1600 and not self.guide.compact)
             if percent == 125:
                 yield from self.shrink_to_compact()
                 yield from self.until(lambda: self.guide.compact and self.guide.get_width() > 0)

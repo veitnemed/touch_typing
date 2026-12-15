@@ -4424,7 +4424,7 @@ class Studio(Gtk.Application):
         self.typing_tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
         self.typing_tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
         self.typing_progress.set_visible(False)
-        self.guide = LessonGuide(self.library["keyboard"], function_row=False)
+        self.guide = LessonGuide(self.library["keyboard"], function_row=False, fit_viewport=True)
         self.guide.reflow(self.window.get_width() or self.window_size[0])
         self.pause_button.set_visible(False)
         self.finish_button.set_visible(False)

@@ -11,7 +11,7 @@ gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Pango, PangoCairo
 from visuals import CodePracticeView, PracticeLine
-from typing_keyboard import typing_area_width
+from typing_keyboard import _GuideFit, typing_area_width
 
 
 class TypingGeometry(unittest.TestCase):
@@ -24,6 +24,26 @@ class TypingGeometry(unittest.TestCase):
             self.assertLess(viewport - width * scale, scale)
         self.assertEqual(960, typing_area_width(960, 1632, 1.25))
         self.assertEqual(960, typing_area_width(960, 0, 1))
+
+    def test_guide_uses_uniform_scale_only_if_the_grid_minimum_would_push_out_text(self):
+        class Row:
+            def get_first_child(self): return self
+            def measure(self, orientation, size): return self.minimum, 1100, -1, -1
+            def allocate(self, w, h, baseline, transform):
+                self.size = (w, h)
+                self.transform = transform
+
+        row = Row()
+        for row.minimum, viewport in product((666, 836, 981, 1024), (906, 955, 997, 1317)):
+            _GuideFit.do_allocate(None, row, viewport, 196, -1)
+            self.assertEqual(row.size, (max(viewport, row.minimum), 196))
+            if viewport >= row.minimum:
+                self.assertIsNone(row.transform)
+            else:
+                xx, yx, xy, yy, dx, dy = row.transform.to_2d()
+                self.assertAlmostEqual(xx * row.minimum, viewport, places=3)
+                self.assertEqual(xx, yy)
+                self.assertEqual((yx, xy, dx, dy), (0, 0, 0, 0))
 
     def test_completion_keeps_selected_variant_and_current_line_visible(self):
         for height, stride, row, selected in product((124, 144, 195, 268, 295), (24, 28, 34), range(4), range(7)):

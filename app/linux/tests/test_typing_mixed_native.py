@@ -191,6 +191,10 @@ class NativeMixed(TypingCycles):
         if self.library["showHands"]:
             widgets.extend(self.guide.hands.values())
         edges = []
+        print("Typing width", name, "body", self.body.get_width(), "page", self.page.get_width(),
+              "guide", self.guide.guide_width, "panel minimum",
+              self.guide.panel.measure(Gtk.Orientation.HORIZONTAL, -1)[0], "panel viewport",
+              self.guide.panel.get_parent().get_width(), "layout", self._layout_signature, flush=True)
         for widget in widgets:
             found, box = widget.compute_bounds(self.window)
             x, y = box.get_x(), box.get_y()

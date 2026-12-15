@@ -1,6 +1,6 @@
 """GTK keyboard guidance shared by lessons, exercise editing, and progress."""
 
-from gi.repository import Gdk, Gtk, Pango
+from gi.repository import Gdk, Gsk, Gtk, Pango
 
 from platform_linux import key_label
 from studio_widgets import add, bind_name, box, button, row, text
@@ -188,8 +188,30 @@ class KeyboardView(Gtk.Box):
                     cell.remove_css_class(name)
 
 
+class _GuideFit(Gtk.LayoutManager):
+    """Keep the keys and both hands inside the line's allocation during resize."""
+
+    def do_measure(self, widget, orientation, for_size):
+        # Quarter-key grids have their own intrinsic minimum, independent
+        # of the preferred width that reflow() requests. Do not let it
+        # widen the surrounding text, clock and controls.
+        measure = widget.get_first_child().measure(orientation, -1)
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return min(300, measure[0]), measure[1], -1, -1
+        return measure
+
+    def do_allocate(self, widget, width, height, baseline):
+        child = widget.get_first_child()
+        minimum = child.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+        if 0 < width < minimum:
+            factor = width / minimum
+            child.allocate(minimum, height, -1, Gsk.Transform.new().scale(factor, factor))
+        else:
+            child.allocate(width, height, -1, None)
+
+
 class LessonGuide(Gtk.Box):
-    def __init__(self, rows, function_row=True, *, monochrome=False):
+    def __init__(self, rows, function_row=True, *, monochrome=False, fit_viewport=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.add_css_class("lesson-guide")
         self.rows, self.function_row = rows, function_row
@@ -205,7 +227,13 @@ class LessonGuide(Gtk.Box):
         self.label = text("", "dim", "finger-caption")
         self.label.set_ellipsize(Pango.EllipsizeMode.END)
         self.label.set_xalign(.5)
-        self.append(self.panel)
+        if fit_viewport:
+            viewport = Gtk.Box()
+            viewport.append(self.panel)
+            viewport.set_layout_manager(_GuideFit())
+            self.append(viewport)
+        else:
+            self.append(self.panel)
         self.append(self.label)
         self.guide_width = 0
         self.compact = False
