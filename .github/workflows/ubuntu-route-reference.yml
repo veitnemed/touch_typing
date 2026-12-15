@@ -67,7 +67,7 @@ jobs:
 
           import pyatspi
           from Xlib import display
-          from check_installed_launch import installed_home, install, launch, picture, press, wait_for
+          from check_installed_launch import difference, installed_home, install, launch, picture, press, wait_for
           from check_public_handoff import accessible, name_present
 
 
@@ -118,7 +118,7 @@ jobs:
                   raise AssertionError(("unreachable", name[:90], current()))
 
               def visit(group, item, idx, card, output):
-                  nonlocal visited
+                  nonlocal visited, count
                   turns = reach(card)
                   step = count
                   key("Return")
@@ -130,11 +130,26 @@ jobs:
                   wait_for(lambda: name_present("Пропустить"), "F7 preview missing")
                   key("F7")
                   wait_for(lambda: not name_present("Пропустить"), "F7 kept playing")
-                  for _ in range(3):
-                      key("F9" if group == "terminal" else "Escape")
-                      if name_present("В каталог"):
-                          break
-                  assert name_present("В каталог") and name_present("Продолжить"), page()[:14]
+                  if group == "VS Code" and item == "Тренировка" and idx == 1:
+                      # Night Express draws its pause controls on a canvas. Check the
+                      # actual frame, selection change and exact keyboard return.
+                      key("Escape")
+                      first = picture(window, out / "pause-first.png")
+                      print("CANVAS", current(), page()[:14], flush=True)
+                      key("Tab")
+                      second = picture(window, out / "pause-second.png")
+                      assert difference(first, second) > .0002
+                      press(server, "Shift_L", "Tab")
+                      count += 1
+                      third = picture(window, out / "pause-restored.png")
+                      assert first == third, "selected pause action changed"
+                  else:
+                      for _ in range(3):
+                          key("F9" if group == "terminal" else "Escape")
+                          if name_present("В каталог"):
+                              break
+                          assert not name_present("Одно задание"), "returned before confirming pause"
+                      assert name_present("В каталог") and name_present("Продолжить"), page()[:14]
                   key("Escape")
                   wait_for(lambda: card in current(), "did not return to " + card[:60])
                   visited += 1
