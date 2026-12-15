@@ -75,10 +75,23 @@ class ThemeTransition(NativeMixed):
         assert self.result_kind == "typing" and self.state["examFailureReason"] == "errors"
         self.moving(False)
         yield from self.midpoint()
+        # The old palette fades below the dimmer. The result itself must
+        # already be opaque before the background transition has finished.
+        assert self.theme_crossfade.previous.get_parent() is self.result_overlay
+        assert self.theme_crossfade.previous.get_next_sibling() is self.page
         leaving = self.sample("leaving")
         yield from self.settle()
         result = self.sample("result")
-        assert result + 15 < leaving < light - 15, (result, leaving, light)
+        assert result < leaving < light - 15, (result, leaving, light)
+        assert self.theme_crossfade.previous.get_parent() is self.theme_crossfade
+        early = Picture(out / "theme-leaving.png")
+        settled = Picture(out / "theme-result.png")
+        # Compare the central rectangle of the result card, excluding the
+        # translucent edge and any animation of the underlying canvas.
+        mx, my = early.width // 2, early.height // 2
+        def center(frame):
+            return list(frame.region(mx-125, my-55, mx+125, my+55))
+        assert center(early) == center(settled), "stale typing line covers focused results"
 
         yield from self.chord("Esc")
         settings.set_property("gtk-enable-animations", False)

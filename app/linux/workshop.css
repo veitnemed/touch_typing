@@ -274,6 +274,7 @@
 .live-practice-metrics { margin: 4px 0 6px; }
 .live-practice-accuracy { color: #f6f1ff; font-size: 46px; font-weight: 700; }
 .live-practice-metric-label { color: #c4b8db; font-size: 14px; }
+.live-practice-saved { color: #a7d4be; font-size: 13px; }
 .live-practice-facts { margin-top: 12px; }
 .live-practice-empty { color: #f0ecfa; font-size: 19px; font-weight: 600; }
 .live-practice-result-skill { color: #f1ecfa; font-size: 16px; font-weight: 700; }

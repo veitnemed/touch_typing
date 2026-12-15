@@ -15,7 +15,9 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         assert self.result_kind == "shortcuts"
         assert self.correction_button.get_label() == "Работа над ошибками · 40 заданий"
         yield from self.landmark("shortcut-review-offer")
-        yield from self.activate_button(self.correction_button)
+        assert self.correction_button.has_focus() and self.correction_button.has_css_class("reference-primary")
+        assert not self.result_again.has_css_class("reference-primary")
+        yield from self.chord("Enter")
         assert self.workout == "shortcuts" and self.state["limit"] == 40
         yield from self.chord("RCtrl+C")
         yield from self.chord("Esc")

@@ -272,8 +272,12 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     }
 
     internal bool Pending => pending.Count > 0 || adaptation?.Pending == true;
+    internal bool Recorded { get; private set; }
     internal void Commit()
     {
+        // Only invoked after a successful profile write. A preview or a
+        // scheduling update alone does not create a skill observation.
+        Recorded |= pending.Count > 0;
         pending.Clear();
         adaptation?.Commit();
     }

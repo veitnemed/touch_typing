@@ -1,12 +1,14 @@
 """Real engine result scenarios rendered in isolated GTK/X11 windows."""
+import ctypes as C
 import os
 import subprocess
 from pathlib import Path
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+gi.require_version("GdkX11", "4.0")
+from gi.repository import GdkX11, Gtk
 from selection_live import practice_result_widget
-from test_preview2_native import QA
+from test_preview2_native import QA, ptr, x
 from test_field_live_x11 import FieldWindow
 
 
@@ -32,11 +34,33 @@ class Outcomes(FieldWindow):
         print('CAPTURE', name, scale, 'actual', round(factor,3), flush=True)
         size='small' if os.getenv('OUTCOME_SMALL') else 'large'
         self.capture_widget_png(Path(os.environ['TOUCH_TYPING_QA_OUTPUT']) / f'{name}-{size}-{scale}.png')
-    def start_result(self, scenario):
-        self.navigate('home'); self.open_reference_module('code'); self.live_practice_seconds=600
-        self.navigate('selection-live',selection_id='diagnostics')
+    def resize_result(self, width, height):
+        self.window.unmaximize()
+        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+        x.XResizeWindow.argtypes = [C.c_void_p, C.c_ulong, C.c_uint, C.c_uint]
+        assert x.XResizeWindow(ptr, xid, width, height)
+        x.XSync(ptr, False)
+        yield from self.until(lambda: width-16 <= self.window.get_width() <= width
+                              and height-16 <= self.window.get_height() <= height)
         for _ in range(12): yield
-        self.focus_window(); view=self.selection
+
+    def start_result(self, scenario):
+        self.focus_window()
+        if self.mode not in ('dashboard', 'home', 'selection-catalog'):
+            yield from QA.chord(self, 'Alt+0')
+            yield from self.until(lambda: self.mode == 'dashboard')
+        if self.mode == 'dashboard':
+            yield from self.tab_to_card(self.dashboard_cards["home"])
+            yield from self.until(lambda: self.mode == 'home')
+        if self.mode == 'home':
+            yield from self.tab_to_card(self.home_cards["code"])
+            yield from self.until(lambda: self.mode == 'selection-catalog')
+        assert self.mode == 'selection-catalog' and self.live_practice_seconds == 600
+        yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
+        yield from self.until(lambda: self.mode == 'selection-live' and self.selection.state)
+        view=self.selection
+        assert view.state['lessonId'] == 'diagnostics'
+        for _ in range(12): yield
         if scenario == 'hint': yield from self.chord('F1')
         if scenario in ('demo', 'demo-only'): yield from self.chord('F7'); yield from self.chord('F7')
         if scenario in ('error', 'error-only'): yield from self.chord(',')
@@ -85,6 +109,10 @@ class Outcomes(FieldWindow):
                 p=view.state['practice']; controls=view.practice_result_controls
                 text=' | '.join(labels(view.panel))
                 assert 'Уверенно' not in text
+                assert ('Статистика навыков сохранена' in text) == (scenario not in ('empty','demo-only')), (scenario,p,text)
+                assert ('Вы открыли показ.' in text) == (scenario == 'demo-only'), (scenario,p,text)
+                assert ('Точность · с помощью' in text) == (p['solved'] > 0 and any(s['assisted'] for s in p['skills']))
+                if p['errors']: assert f"Ошибок: {p['errors']}" in text, text
                 if scenario in ('empty','demo-only','error-only'):
                     assert p['solved']==0 and 'Пока нет выполненных шагов' in text and '0%' not in text
                 else:
@@ -108,15 +136,32 @@ class Outcomes(FieldWindow):
                 assert expected.has_focus(), self.window.get_focus()
                 print('TAKEAWAY', scenario, repr(p.get('takeaway')), flush=True)
                 yield from self.capture(scenario,scale)
+                compact = scale == 125 and scenario == 'hint' and not os.getenv('OUTCOME_SMALL')
+                if compact:
+                    yield from self.resize_result(960, 600)
+                    yield from self.capture('hint-compact', scale)
                 if 'details' in controls:
-                    controls['details'].grab_focus(); yield from self.chord('Enter')
+                    yield from self.chord('LShift+Tab')
+                    assert controls['details'].has_focus()
+                    yield from self.chord('Enter')
                     assert controls['details'].get_expanded()
                     yield from self.capture(scenario+'-details',scale)
+                    yield from self.chord('Tab')
+                    yield from self.until(lambda: expected.has_focus())
+                if compact:
+                    for _ in range(12): yield
+                    measured, area = expected.compute_bounds(self.window)
+                    assert measured and 0 <= area.get_y() and area.get_y()+area.get_height() <= self.window.get_height()+1
+                    yield from self.capture('hint-compact-resume', scale)
                 if controls.get('extend'):
                     before=view.state['session']
-                    controls['extend'].grab_focus(); yield from self.chord('Enter')
+                    assert controls['extend'].has_focus()
+                    yield from self.chord('Enter')
                     assert view.state['session'] == before and not view.state['finished']
+                if compact:
+                    yield from self.resize_result(*self.window_size)
                 self.navigate('selection-catalog')
+                yield from self.until(lambda: self.selection_training_cards['diagnostics'].get_mapped())
                 print('PASS',scenario,scale,flush=True)
         # Synthetic precision edge, isolated from the real scenario screenshots.
         synthetic, _ = practice_result_widget({'solved': 2500, 'errors': 1, 'accuracy': 99.96},

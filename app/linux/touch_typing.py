@@ -551,12 +551,25 @@ class ThemeCrossfade(Gtk.Overlay):
         self.previous.set_visible(True)
         self.tick_id = self.add_tick_callback(self.animate)
 
+    def place_over(self, layer):
+        # The palette belongs to the backdrop. A newly focused result must
+        # never be painted underneath a snapshot of the previous exercise.
+        current = self.previous.get_parent()
+        if current is layer:
+            return
+        if current is not None:
+            current.remove_overlay(self.previous)
+        layer.add_overlay(self.previous)
+        layer.set_measure_overlay(self.previous, False)
+        layer.set_clip_overlay(self.previous, True)
+
     def finish(self):
         if self.tick_id:
             self.remove_tick_callback(self.tick_id)
             self.tick_id = 0
         self.previous.set_visible(False)
         self.previous.set_paintable(None)
+        self.place_over(self)
 
     def animate(self, _widget, clock):
         progress = (clock.get_frame_time() - self.started_at) / self.DURATION_US
@@ -6064,6 +6077,8 @@ class Studio(Gtk.Application):
             backdrop.set_sensitive(False)
         self.result_overlay = Gtk.Overlay()
         self.result_overlay.set_child(backdrop or box())
+        if self.theme_crossfade.tick_id:
+            self.theme_crossfade.place_over(self.result_overlay)
         self.page = box(Gtk.Orientation.VERTICAL, 0, "lab-modal-layer")
         self.page.set_halign(Gtk.Align.FILL)
         self.page.set_valign(Gtk.Align.FILL)
@@ -6248,10 +6263,17 @@ class Studio(Gtk.Application):
             self.correction_button.set_tooltip_text("Три этапа по сочетаниям с промахами в этой тренировке")
             panel.append(self.correction_button)
         staged_exam = kind == "typing" and (self.result_typing_mode or "").startswith("exam:")
-        destination = ("К экзаменам" if staged_exam else "К прогрессу" if self.typing_origin and self.typing_origin[0] == "progress"
-                       else "К урокам" if review
-                       else "К наборам" if kind == "shortcuts" and self.shortcut_preset else "Завершить")
-        finish_primary = kind == "typing" and not exam_state.get("examFailed") and not (staged_exam and (review or self.correction_button))
+        origin = self.typing_origin[0] if self.typing_origin else None
+        if kind == "shortcuts":
+            destination = "К наборам" if self.shortcut_preset else "К сочетаниям"
+        elif staged_exam:
+            destination = "К экзаменам"
+        elif origin == "progress":
+            destination = "К прогрессу"
+        elif origin in ("editor", "editor-true-type"):
+            destination = "В редактор"
+        else:
+            destination = "К урокам"
         if staged_exam and review:
             offset = self.typing_origin[2] if self.typing_origin and self.typing_origin[0] == "card" else 0
             self.typing_origin = ("card", self.result_typing_mode, offset)
@@ -6260,22 +6282,27 @@ class Studio(Gtk.Application):
         finish = button(destination,
                         self.return_from_typing if kind == "typing" else
                         lambda: self.navigate(self.practice_page(kind)),
-                        "reference-primary" if finish_primary else "reference-quiet")
+                        "reference-quiet")
         actions.append(finish)
         again = None
         if not read_only or staged_exam and review:
             retry = self.start_shortcut_review if kind == "shortcuts" and result.get("shortcutReview") else (
                 lambda: self.replay_result(kind, settings, self.result_typing_mode if staged_exam else None))
             again = button("Пересдать" if staged_exam else "Начать сначала", retry,
-                           "reference-quiet" if finish_primary or self.correction_button else "reference-primary")
+                           "reference-quiet")
             actions.append(again)
         self.result_again = again
         panel.append(actions)
-        self.result_default = finish if finish_primary or next_round else again or finish
-        if staged_exam:
-            self.result_default = self.correction_button or (again if review else finish if exam_state.get("examPassed") else again) or finish
-        elif kind == "typing" and not (finish_primary or next_round) and self.correction_button:
-            self.result_default = self.correction_button
+        retry = kind == "shortcuts" or (staged_exam and (review or not exam_state.get("examPassed")))
+        self.result_default = self.correction_button or (again if retry else finish) or finish
+        if kind == "shortcuts" and exam and again:
+            self.result_default = again
+        for action in (self.correction_button, again, finish):
+            if action is None:
+                continue
+            primary = action is self.result_default
+            action.remove_css_class("reference-quiet" if primary else "reference-primary")
+            action.add_css_class("reference-primary" if primary else "reference-quiet")
         scroller = scroll(panel)
         scroller.set_halign(Gtk.Align.CENTER)
         scroller.set_vexpand(True)

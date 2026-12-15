@@ -273,20 +273,19 @@ namespace TouchTypingStudio
             }
             var choose = ReferenceResultAction(catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
                 practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" : "К урокам",
-                chooseAction, prefix + "Choose", retryExam ? 0 : 2, true);
+                chooseAction, prefix + "Choose", corrective == null && !retryExam && !shortcuts ? 2 : 0, true);
             actions.Children.Add(choose);
             Button repeat = null;
             if (!corrected || catalogExam && score.B("isReview"))
             {
                 Action retry = catalogExam ? (Action)delegate { StartTypingExam(sourceMode); } : RepeatStudioPractice;
                 repeat = ReferenceResultAction(catalogExam ? "Пересдать" : "Начать сначала", retry, prefix + "Repeat",
-                    retryExam && corrective == null || shortcuts && !offered ? 2 : 0, true);
+                    corrective == null && (retryExam || shortcuts) ? 2 : 0, true);
                 actions.Children.Add(repeat);
             }
             actions.Columns = actions.Children.Count;
             card.Children.Add(actions);
-            var primary = catalogExam ? corrective ?? (retryExam ? repeat : choose) ?? choose :
-                shortcuts ? corrective ?? repeat ?? choose : choose;
+            var primary = corrective ?? (retryExam || shortcuts ? repeat : choose) ?? choose;
             beginControl = primary;
             var scroll = new ScrollViewer { Content = ArcadeCardPanel(card, new Thickness(20), 12, WarmPanel, WarmEdge),
                 MaxWidth = 735, Margin = new Thickness(16), VerticalAlignment = VerticalAlignment.Center,

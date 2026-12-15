@@ -230,15 +230,20 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         elapsed = max(0, int(practice.get("seconds", 0) or 0)) * 1000
     duration = ("Меньше секунды" if 0 < elapsed < 1000 else
                 f"{elapsed // 60000:02d}:{(elapsed // 1000) % 60:02d}" if elapsed else "")
+    observations = [item for item in (practice.get("skills") or []) if isinstance(item, dict)]
+    error = str(save_error or practice.get("saveError") or "")
     if solved:
         metrics = row(28, "live-practice-metrics")
         accuracy = box(Gtk.Orientation.VERTICAL, 0)
         accuracy_value = float(practice.get("accuracy", 0) or 0)
         accuracy_text = "< 100%" if errors and accuracy_value >= 99.95 else format_accuracy(accuracy_value)
         accuracy.append(text(accuracy_text, "live-practice-accuracy"))
-        accuracy.append(text("Точность", "live-practice-metric-label"))
+        assisted = any(item.get("assisted", 0) for item in observations)
+        accuracy.append(text("Точность · с помощью" if assisted else "Точность", "live-practice-metric-label"))
         facts = box(Gtk.Orientation.VERTICAL, 4, "live-practice-facts")
-        facts.append(text(f"Выполнено шагов: {solved}", "live-practice-result-copy"))
+        volume = f"Выполнено шагов: {solved}"
+        if errors: volume += f"  ·  Ошибок: {errors}"
+        facts.append(text(volume, "live-practice-result-copy"))
         if duration: facts.append(text("Время: " + duration, "live-practice-result-copy"))
         metrics.append(accuracy); metrics.append(facts)
         content.append(metrics)
@@ -246,8 +251,12 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         content.append(text("Пока нет выполненных шагов", "live-practice-empty", wrap=True))
         if errors: content.append(text(f"Ошибок: {errors}", "live-practice-result-copy"))
         if duration: content.append(text("Время: " + duration, "live-practice-result-copy"))
-    skills = [item for item in (practice.get("skills") or [])
-              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0))]
+        if not errors and any(item.get("demos", 0) for item in observations):
+            content.append(text("Вы открыли показ. Просмотр не засчитывается как шаг.",
+                                "live-practice-result-copy", wrap=True))
+    if not error and practice.get("skillsSaved"):
+        content.append(text("Статистика навыков сохранена", "live-practice-saved"))
+    skills = [item for item in observations if item.get("solved", 0) or item.get("errors", 0)]
     suggestion = practice.get("suggestion")
     suggestion = suggestion if isinstance(suggestion, dict) and suggestion.get("id") and suggestion.get("title") else None
     takeaway = practice.get("takeaway")
@@ -280,7 +289,6 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         details.set_child(skill_list)
         controls["details"] = details
         content.append(details)
-    error = str(save_error or practice.get("saveError") or "")
     if error:
         content.append(text("Не удалось сохранить результат: " + error, "live-practice-result-error", wrap=True))
         controls["save"] = button("Повторить сохранение", save, "live-practice-secondary")

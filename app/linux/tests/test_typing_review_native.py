@@ -107,16 +107,23 @@ class ReviewWindow(TypingCycles):
             assert near > far + 150, (near, far)
         assert any(label.startswith("Медленно: s ") for label in visible_labels(self.window)), list(visible_labels(self.window))
         print("PASS GTK: 391 correct + 8 errors shows 97,99% plus correction, not 98%.", flush=True)
+        choices = [w for w in self.visible_widgets(self.page) if isinstance(w, Gtk.Button)
+                   and w.has_css_class("reference-primary")]
+        assert choices == [self.correction_button] and self.correction_button.has_focus()
         yield from self.landmark("review-01-source-result")
         details = next(item for item in self.visible_widgets(self.window)
                        if isinstance(item, Gtk.Expander) and item.get_label() == "Разбор попытки")
-        details.set_expanded(True)
-        yield
+        yield from self.chord("LShift+Tab")
+        assert details.has_focus()
+        yield from self.chord("Enter")
+        assert details.get_expanded()
         assert "EN · s → x · ×4" in set(visible_labels(self.window))
         yield from self.landmark("review-01b-substitutions")
-        details.set_expanded(False)
+        yield from self.chord("Enter")
+        assert not details.get_expanded()
         self.save_typing_error_pause(1)
-        self.correction_button.grab_focus()
+        yield from self.chord("Tab")
+        assert self.correction_button.has_focus()
         yield from self.chord("Enter")
         for _ in range(60):
             if self.workout == "typing":

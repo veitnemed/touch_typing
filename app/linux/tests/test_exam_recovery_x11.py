@@ -27,7 +27,15 @@ class RecoveryWindow(DesktopWindow):
                 yield from self.accept_character()
                 yield from self.chord("1")
             assert self.result_kind == "typing" and self.state["examFailed"]
+            fade = self.theme_crossfade
+            if fade.tick_id:
+                assert fade.previous.get_parent() is self.result_overlay
+                assert fade.previous.get_next_sibling() is self.page
+            assert self.correction_button.has_focus() and self.correction_button.has_css_class("reference-primary")
             self.capture_widget_png(out / f"exam-failed-{scale}.png")
+            yield from self.until(lambda: not fade.tick_id)
+            assert fade.previous.get_parent() is fade and fade.previous.get_paintable() is None
+            self.capture_widget_png(out / f"exam-settled-{scale}.png")
             if scale == 125:
                 for stage in (1, 2):
                     assert self.correction_button and self.result_default is self.correction_button

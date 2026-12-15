@@ -418,11 +418,12 @@ namespace TouchTypingStudio
         // The text peer exposes one complete summary; the visual treatment keeps
         // accuracy distinct from volume and elapsed time.
         private FrameworkElement OutcomeMetrics(int solved, int errors, double accuracy, double milliseconds,
-            string automationId, out TextBlock summaryPeer)
+            string automationId, out TextBlock summaryPeer, bool assisted = false)
         {
             var row = new WrapPanel { Margin = new Thickness(0, 18, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             string time = PracticeTime(milliseconds, solved > 0);
             string accessible = solved > 0 ? "Точность " + OutcomeAccuracy(accuracy) + " · Шаги  " + solved : "Пока нет выполненных шагов";
+            if (assisted && solved > 0) accessible += " · с помощью";
             if (errors > 0) accessible += " · Ошибок " + errors;
             if (time.Length > 0) accessible += " · Время " + time;
             if (solved > 0)
@@ -432,7 +433,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(summaryPeer, automationId);
                 AutomationProperties.SetName(summaryPeer, accessible);
                 focus.Children.Add(summaryPeer);
-                focus.Children.Add(ReferenceLabel("Точность", 13, ReferenceMuted, false)); row.Children.Add(focus);
+                focus.Children.Add(ReferenceLabel(assisted ? "Точность · с помощью" : "Точность", 13, ReferenceMuted, false)); row.Children.Add(focus);
                 var volume = new StackPanel { Margin = new Thickness(0, 5, 28, 8), VerticalAlignment = VerticalAlignment.Center };
                 volume.Children.Add(ReferenceLabel(solved.ToString(), 20, ReferenceText, true));
                 volume.Children.Add(ReferenceLabel("Выполнено шагов", 13, ReferenceMuted, false)); row.Children.Add(volume);
@@ -549,7 +550,20 @@ namespace TouchTypingStudio
             int solved = Math.Max(0, practice.I("solved")), errors = Math.Max(0, practice.I("errors"));
             double milliseconds = practice.D("activeMilliseconds").Exists ? Math.Max(0, practice.N("activeMilliseconds")) : Math.Max(0, practice.N("seconds")*1000);
             TextBlock metrics;
-            root.Children.Add(OutcomeMetrics(solved, errors, practice.N("accuracy"), milliseconds, "LivePracticeMetrics", out metrics));
+            bool assisted = practice.Items("skills").Any(item => item.I("assisted") > 0);
+            root.Children.Add(OutcomeMetrics(solved, errors, practice.N("accuracy"), milliseconds, "LivePracticeMetrics", out metrics, assisted));
+            if (solved == 0 && errors == 0 && practice.Items("skills").Any(item => item.I("demos") > 0))
+            {
+                var viewed = ReferenceLabel("Вы открыли показ. Просмотр не засчитывается как шаг.", 14, ReferenceMuted, false);
+                viewed.TextWrapping = TextWrapping.Wrap;
+                root.Children.Add(viewed);
+            }
+            if (!unsaved && practice.B("skillsSaved"))
+            {
+                var saved = ReferenceLabel("Статистика навыков сохранена", 13, ReferenceMuted, false);
+                AutomationProperties.SetAutomationId(saved, "LivePracticeSkillsSaved");
+                root.Children.Add(saved);
+            }
             selectionPracticeError = ReferenceLabel("", 14, Error, true);
             selectionPracticeError.TextWrapping = TextWrapping.Wrap; selectionPracticeError.Margin = new Thickness(0, 12, 0, 0);
             selectionPracticeError.Visibility = Visibility.Collapsed;

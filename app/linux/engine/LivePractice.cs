@@ -138,6 +138,7 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
             accuracy = SelectionTraining.Accuracy(all, misses), independent,
             @checked = Math.Max(0, Completed - (recall ? 0 : 1)), lastResult, done = Done,
             canExtend = CanExtend, saveError = saveError == null ? "" : "проверьте доступ к папке профиля и повторите сохранение.",
+            skillsSaved = Done && saveError == null && Skills.Recorded,
             skills = Done ? Skills.View() : [], reflection.Takeaway, reflection.Suggestion
         };
     }
