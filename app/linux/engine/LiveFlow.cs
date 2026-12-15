@@ -38,13 +38,13 @@ internal sealed partial class PracticeService
         bool story = Broadcast.Owns(id);
         var entry = !story && id.StartsWith("field-", StringComparison.Ordinal) ? FieldCatalog.Find(id, windows) : null;
         if (story) Broadcast.Require(id, store.Read());
-        else if (entry == null && id != NightExpressSession.Id) EditorLesson.Find(id);
+        var workshop = !story && entry == null && id != NightExpressSession.Id ? EditorLesson.Find(id) : null;
         RememberLiveAdaptation();
         profile = store.Read();
         LiveAdaptation adaptation = null;
         if (duration != 0 && entry != null)
             adaptation = new(id, windows, profile, entry.Basics ? TerminalCourse.Variants : FieldCatalog.MaterialCount);
-        else if (duration != 0 && id == EditorLesson.Diagnostics)
+        else if (duration != 0 && workshop?.Drill.Exercise == EditorExercise.Diagnostics)
             adaptation = new(id, windows, profile, DiagnosticProject.Bank.Length);
         practiceId = id;
         practiceWindows = windows;

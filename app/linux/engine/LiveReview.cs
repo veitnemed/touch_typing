@@ -51,8 +51,8 @@ internal static partial class FieldCatalog
         }
         foreach (var card in EditorLesson.Training)
         {
-            var skills = new List<LiveAbility> { LiveSkillMap.Editor(card.Id, 0), LiveSkillMap.Editor(card.Id, 1) };
-            if (card.Id == EditorLesson.Assembly)
+            var skills = new List<LiveAbility> { card.Drill.First, card.Drill.Second };
+            if (card.Drill.Exercise == EditorExercise.Assembly)
                 skills.AddRange([LiveSkillMap.Select, LiveSkillMap.Copy, LiveSkillMap.Tabs]);
             yield return new("code", card, skills.ToArray());
         }

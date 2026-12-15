@@ -10,48 +10,33 @@ Only the temporary engine has a sixth chapter. No private profile is opened.
 from pathlib import Path
 import json
 import os
-import shutil
-import subprocess
 import tempfile
 from time import monotonic
 from unittest.mock import patch
 
+from disposable_engine import build_copy
 from platform_linux import EngineError
 from test_live_broadcast import NightShift
 
-ROOT = Path(__file__).resolve().parents[3]
-PROJECT = Path("app/linux/engine/TouchTyping.Engine.csproj")
 EXTRA = '''[Call, Copies, Line, Captions, Handoff,
         new(6, "Повторная сверка", 23*60+8, FieldCatalog.CopyWork,
             "Отбор версий и копирование", "Сверьте подписанные экземпляры.",
             "Контрольная сверка завершена", "Проверка завершена.")];'''
 
 
-def build_copy(destination):
-    project = destination / PROJECT
-    project.parent.mkdir(parents=True)
-    shutil.copy(ROOT / "VERSION", destination)
-    for path in (ROOT / PROJECT.parent).iterdir():
-        if path.suffix in {".cs", ".csproj", ".json"}:
-            shutil.copy(path, project.parent)
-    for path in (ROOT / "app").glob("*.cs"):
-        shutil.copy(path, destination / "app")
-    chapters = project.with_name("Broadcast.cs")
+def append_chapter(folder):
+    chapters = folder / "Broadcast.cs"
     original = chapters.read_text()
     anchor = "[Call, Copies, Line, Captions, Handoff];"
     if original.count(anchor) != 1:
         raise ValueError("update the disposable example for the current chapter list")
     chapters.write_text(original.replace(anchor, EXTRA))
-    badges = project.with_name("live-badges.json")
+    badges = folder / "live-badges.json"
     icons = json.loads(badges.read_text())
     if "field-night-06" in icons:
         raise ValueError("the sixth slot is no longer disposable")
     icons["field-night-06"] = icons["field-night-02"]
     badges.write_text(json.dumps(icons, ensure_ascii=False))
-    target = destination / "bin"
-    subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", target, "--verbosity", "quiet"],
-                   cwd=destination, check=True)
-    return target / "TouchTyping.Engine"
 
 
 def demonstrate(test, extended):
@@ -114,7 +99,7 @@ def demonstrate(test, extended):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         started = monotonic()
-        engine = build_copy(Path(directory))
+        engine = build_copy(Path(directory), append_chapter)
         print(f"Disposable engine build_s={monotonic()-started:.3f}")
         case = NightShift()
         try:

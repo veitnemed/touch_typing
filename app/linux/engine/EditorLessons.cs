@@ -4,6 +4,13 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
+internal enum EditorExercise { Assembly, Cells, Definitions, Comments, Diagnostics, Search }
+
+internal sealed record EditorDrill(EditorExercise Exercise, string Skill, LiveAbility First, LiveAbility Second)
+{
+    internal LiveAbility At(int solved) => solved % 2 == 0 ? First : Second;
+}
+
 internal sealed record EditorLesson(string Id, string Title, string Description, string Shortcuts,
                                      int Steps = EditorProject.Total, string Headline = "", string Outcome = "")
 {
@@ -16,20 +23,34 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     internal static string BackKey(bool windows) => windows ? "Alt+←" : "Ctrl+Alt+−";
 
+    // Field cards also use EditorLesson for scoring. Only the standalone
+    // workshops have a deck and a pair of alternating practice operations.
+    internal EditorDrill Drill { get; private init; }
+
+    private static EditorLesson Workshop(string id, string title, string description, string shortcuts,
+                                        string headline, string outcome, EditorDrill drill) =>
+        new(id, title, description, shortcuts, Headline: headline, Outcome: outcome) { Drill = drill };
+
     private static readonly EditorLesson[] All =
     [
-        new(Assembly, "Перенос фрагментов", "Переносите строки и блоки между вкладками. Соберите рабочий файл из проверенного исходника.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
-            Headline: "Фрагменты перенесены", Outcome: "Исходные файлы сохранены. Готовые программы можно открыть в результатах."),
-        new(Cells, "Запуск ячеек", "Запускайте нужные ячейки в блокнотах. Сведите две серии замеров на одном графике.", CellProject.Shortcuts,
-            Headline: "Графики готовы", Outcome: "Для каждого проекта на графике собраны обе серии измерений."),
-        new(Definitions, "Переход к определению", "Открывайте реализацию из строки вызова и возвращайтесь к ней. Сверьте, какие значения попадут в рабочий результат.", "F12 · " + BackKey(false),
-            Headline: "Значения сверены", Outcome: "Оба значения в каждом проекте проверены по исходному модулю."),
-        new(Comments, "Комментарии в коде", "Включайте и отключайте строки, сохраняя текст. Переключите временное поведение на рабочее.", "Ctrl+L · Ctrl+/",
-            Headline: "Рабочие блоки включены", Outcome: "Временные строки остались в файлах как комментарии. При запуске отработают рабочие блоки."),
-        new(Diagnostics, "Переход к ошибке", "Найдите запись в панели «Проблемы» или перейдите к ней из редактора. Исправьте знаки в рабочих настройках.", "Ctrl+Shift+M · F8 · Shift+F8",
-            Headline: "Ошибки исправлены", Outcome: "Проверьте значения из обоих исправленных файлов."),
-        new(Search, "Поиск файла по имени", "Открывайте нужный файл среди похожих имён. Найдите оба рабочих источника проекта.", "Ctrl+P · Enter",
-            Headline: "Нужные файлы открыты", Outcome: "В результатах можно сверить имена файлов и найденные в них строки.")
+        Workshop(Assembly, "Перенос фрагментов", "Переносите строки и блоки между вкладками. Соберите рабочий файл из проверенного исходника.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
+            "Фрагменты перенесены", "Исходные файлы сохранены. Готовые программы можно открыть в результатах.",
+            new(EditorExercise.Assembly, "Выделение и перенос строк", LiveSkillMap.Text, LiveSkillMap.Text)),
+        Workshop(Cells, "Запуск ячеек", "Запускайте нужные ячейки в блокнотах. Сведите две серии замеров на одном графике.", CellProject.Shortcuts,
+            "Графики готовы", "Для каждого проекта на графике собраны обе серии измерений.",
+            new(EditorExercise.Cells, "Вкладки и запуск ячеек", LiveSkillMap.Tabs, LiveSkillMap.Execute)),
+        Workshop(Definitions, "Переход к определению", "Открывайте реализацию из строки вызова и возвращайтесь к ней. Сверьте, какие значения попадут в рабочий результат.", "F12 · " + BackKey(false),
+            "Значения сверены", "Оба значения в каждом проекте проверены по исходному модулю.",
+            new(EditorExercise.Definitions, "К определению и обратно", LiveSkillMap.Definition, LiveSkillMap.Back)),
+        Workshop(Comments, "Комментарии в коде", "Включайте и отключайте строки, сохраняя текст. Переключите временное поведение на рабочее.", "Ctrl+L · Ctrl+/",
+            "Рабочие блоки включены", "Временные строки остались в файлах как комментарии. При запуске отработают рабочие блоки.",
+            new(EditorExercise.Comments, "Блочные комментарии", LiveSkillMap.Select, LiveSkillMap.Comment)),
+        Workshop(Diagnostics, "Переход к ошибке", "Найдите запись в панели «Проблемы» или перейдите к ней из редактора. Исправьте знаки в рабочих настройках.", "Ctrl+Shift+M · F8 · Shift+F8",
+            "Ошибки исправлены", "Проверьте значения из обоих исправленных файлов.",
+            new(EditorExercise.Diagnostics, "Переход между ошибками", LiveSkillMap.Issue, LiveSkillMap.FixMark)),
+        Workshop(Search, "Поиск файла по имени", "Открывайте нужный файл среди похожих имён. Найдите оба рабочих источника проекта.", "Ctrl+P · Enter",
+            "Нужные файлы открыты", "В результатах можно сверить имена файлов и найденные в них строки.",
+            new(EditorExercise.Search, "Открытие файла по имени", LiveSkillMap.QuickFile, new("open-match", "Открытие из результатов"))),
     ];
 
     internal static IEnumerable<EditorLesson> Training => All;
@@ -40,8 +61,8 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     internal static object Catalog(StudioProfile profile, string environment) =>
         All.Select(lesson => new {
             lesson.Id, lesson.Title, lesson.Description, icon = LiveBadges.For(lesson.Id), available = true, total = EditorProject.Total,
-            skill = LiveCue.EditorSkill(lesson.Id),
-            shortcuts = lesson.Id == Definitions ? "F12 · " + BackKey(environment == "windows") : lesson.Shortcuts,
+            skill = lesson.Drill.Skill,
+            shortcuts = lesson.Drill.Exercise == EditorExercise.Definitions ? "F12 · " + BackKey(environment == "windows") : lesson.Shortcuts,
             best = SelectionTraining.Record(lesson.Best(profile))
         });
 
@@ -147,46 +168,47 @@ internal sealed class EditorDeck(Random random)
 
     internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation)
     {
-        if (lesson.Id == EditorLesson.Assembly)
+        var exercise = lesson.Drill.Exercise;
+        if (exercise == EditorExercise.Assembly)
         {
             var pieces = scripts.Deal();
             return () => Array.ConvertAll(pieces, p => (EditorProject)new SelectionEditor(p));
         }
 
-        int bankSize = lesson.Id switch
+        int bankSize = exercise switch
         {
-            EditorLesson.Cells => CellProject.Bank.Length,
-            EditorLesson.Definitions => DefinitionProject.Bank.Length,
-            EditorLesson.Comments => CommentProject.Bank.Length,
-            EditorLesson.Diagnostics => DiagnosticProject.Bank.Length,
-            EditorLesson.Search => FileSearchProject.Bank.Length,
+            EditorExercise.Cells => CellProject.Bank.Length,
+            EditorExercise.Definitions => DefinitionProject.Bank.Length,
+            EditorExercise.Comments => CommentProject.Bank.Length,
+            EditorExercise.Diagnostics => DiagnosticProject.Bank.Length,
+            EditorExercise.Search => FileSearchProject.Bank.Length,
             _ => throw new InvalidOperationException("Урок недоступен.")
         };
         if (!bags.TryGetValue(lesson.Id, out var bag)) bags[lesson.Id] = bag = new(bankSize);
         int[] indices = bag.Take(random);
-        int[] tabs = lesson.Id == EditorLesson.Cells ? CellProject.TabOrder(random) : null;
+        int[] tabs = exercise == EditorExercise.Cells ? CellProject.TabOrder(random) : null;
         // The player and the demonstration have the same cards, tab order and
         // values but separate documents. A replay must not draw another hand.
-        var review = lesson.Id == EditorLesson.Diagnostics && adaptation != null
+        var review = exercise == EditorExercise.Diagnostics && adaptation != null
             ? DiagnosticProject.PlanReview(indices, adaptation) : default;
-        int? opening = lesson.Id == EditorLesson.Diagnostics ? DiagnosticOpening(indices[0], continuing) : null;
+        int? opening = exercise == EditorExercise.Diagnostics ? DiagnosticOpening(indices[0], continuing) : null;
         int seed = random.Next();
-        return () => Create(lesson.Id, windows, indices, tabs, opening, review, new Random(seed));
+        return () => Create(exercise, windows, indices, tabs, opening, review, new Random(seed));
     }
 
-    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, int? opening, (int Slot, char? Sign) review, Random random)
+    private static EditorProject[] Create(EditorExercise exercise, bool windows, int[] indices, int[] tabs, int? opening, (int Slot, char? Sign) review, Random random)
     {
         var result = new EditorProject[EditorProject.Count];
         for (int i = 0; i < result.Length; i++)
         {
             int index = indices[i];
-            result[i] = id switch
+            result[i] = exercise switch
             {
-                EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
-                EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows, i, random.Next(2) != 0),
-                EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i, random.Next(2) != 0),
-                EditorLesson.Diagnostics => new DiagnosticProject(index, i, random, opening, i == review.Slot ? review.Sign : null),
-                EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
+                EditorExercise.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
+                EditorExercise.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows, i, random.Next(2) != 0),
+                EditorExercise.Comments => new CommentProject(CommentProject.Bank[index], i, random.Next(2) != 0),
+                EditorExercise.Diagnostics => new DiagnosticProject(index, i, random, opening, i == review.Slot ? review.Sign : null),
+                EditorExercise.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")
             };
         }

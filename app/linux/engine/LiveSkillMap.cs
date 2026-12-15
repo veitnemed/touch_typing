@@ -12,11 +12,11 @@ internal readonly record struct LiveTarget(LiveAbility Ability, string Context, 
 
 internal static class LiveSkillMap
 {
-    private static readonly LiveAbility Comment = new("comment", "Переключение комментария");
-    private static readonly LiveAbility Definition = new("definition", "Переход к определению");
-    private static readonly LiveAbility Back = new("back", "Возврат к вызову");
-    private static readonly LiveAbility Issue = new("issue", "Переход к ошибке");
-    private static readonly LiveAbility FixMark = new("fix", "Исправление опечатки");
+    internal static readonly LiveAbility Comment = new("comment", "Переключение комментария");
+    internal static readonly LiveAbility Definition = new("definition", "Переход к определению");
+    internal static readonly LiveAbility Back = new("back", "Возврат к вызову");
+    internal static readonly LiveAbility Issue = new("issue", "Переход к ошибке");
+    internal static readonly LiveAbility FixMark = new("fix", "Исправление опечатки");
     internal static readonly LiveAbility Select = new("select", "Выделение текста");
     internal static readonly LiveAbility Tabs = new("switch", "Переход между вкладками");
     internal static readonly LiveAbility Windows = new("window", "Переключение окон");
@@ -62,22 +62,6 @@ internal static class LiveSkillMap
         FieldOp.FindTab => new("tab-search", "Поиск открытой вкладки"),
         FieldOp.InHistory => new("history", "Поиск в истории"),
         _ => throw new ArgumentOutOfRangeException(nameof(g))
-    };
-
-    internal static LiveAbility Editor(string lesson, int solved) => (lesson, solved % 2 == 0) switch
-    {
-        (EditorLesson.Assembly, _) => Text,
-        (EditorLesson.Cells, true) => Tabs,
-        (EditorLesson.Cells, false) => Execute,
-        (EditorLesson.Definitions, true) => Definition,
-        (EditorLesson.Definitions, false) => Back,
-        (EditorLesson.Diagnostics, true) => Issue,
-        (EditorLesson.Diagnostics, false) => FixMark,
-        (EditorLesson.Comments, true) => Select,
-        (EditorLesson.Comments, false) => Comment,
-        (EditorLesson.Search, true) => QuickFile,
-        (EditorLesson.Search, false) => new("open-match", "Открытие из результатов"),
-        _ => throw new ArgumentOutOfRangeException(nameof(lesson))
     };
 
     internal static IEnumerable<LiveAbility> ShellOperations(string line, bool windows, int skipped = 0)
@@ -174,7 +158,7 @@ internal static class LiveSkillMap
 internal sealed partial class SelectionTraining
 {
     internal override LiveTarget Target =>
-        new(LiveSkillMap.Editor(lesson.Id, Project.Solved), Project.Title, ShowHint,
+        new(lesson.Drill.At(Project.Solved), Project.Title, ShowHint,
             Practice?.Adaptation != null && Project is DiagnosticProject diagnostic ? diagnostic.RepairOpportunity : null);
 }
 

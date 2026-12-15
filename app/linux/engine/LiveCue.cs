@@ -9,18 +9,6 @@ internal sealed record LiveCue(string Icon, int Phase, int Phases, string Label,
 {
     internal static LiveCue For(string id, int phase, int phases, string label, string focus, string skill) =>
         new(LiveBadges.For(id), phase, phases, label, focus, skill);
-
-    internal static string EditorSkill(string id) => id switch
-    {
-        EditorLesson.Assembly => "Выделение и перенос строк",
-        EditorLesson.Cells => "Вкладки и запуск ячеек",
-        EditorLesson.Definitions => "К определению и обратно",
-        EditorLesson.Comments => "Блочные комментарии",
-        EditorLesson.Diagnostics => "Переход между ошибками",
-        EditorLesson.Search => "Открытие файла по имени",
-        NightExpressSession.Id => "Поиск и перенос диапазонов",
-        _ => throw new ArgumentOutOfRangeException(nameof(id))
-    };
 }
 
 internal sealed partial class SelectionTraining
@@ -35,7 +23,7 @@ internal sealed partial class SelectionTraining
             DiagnosticProject diagnostic => diagnostic.TargetName,
             _ => Project.Files[Project.Active].Name
         };
-        return LiveCue.For(lesson.Id, index + 1, projectsDeck.Length, Project.Title, focus, LiveCue.EditorSkill(lesson.Id));
+        return LiveCue.For(lesson.Id, index + 1, projectsDeck.Length, Project.Title, focus, lesson.Drill.Skill);
     }
 }
 

@@ -7,13 +7,14 @@ namespace TouchTypingStudio;
 internal sealed partial class NightExpressSession : EditorSession
 {
     internal const string Id = "night-express";
+    private const string Skill = "Поиск и перенос диапазонов";
     private const int Total = ExpressNotebook.Total;
     private static readonly EditorLesson Mission = new(Id, "Ночной экспресс",
         "Находите и переносите строки из таблиц в блокнот. Оформите две партии посылок на поезда, где хватает мест.", "Ctrl+F · Ctrl+L · Ctrl+Tab · Ctrl+Enter", Total);
     internal static EditorLesson Card => Mission;
     internal static object Catalog(StudioProfile profile) => new
     {
-        Mission.Id, Mission.Title, Mission.Description, Mission.Shortcuts, skill = LiveCue.EditorSkill(Id), icon = LiveBadges.For(Id), available = true, total = Total,
+        Mission.Id, Mission.Title, Mission.Description, Mission.Shortcuts, skill = Skill, icon = LiveBadges.For(Id), available = true, total = Total,
         best = SelectionTraining.Record(Mission.Best(profile), Total)
     };
 
@@ -282,7 +283,7 @@ internal sealed partial class NightExpressSession : EditorSession
             _ => Finished ? "Обе партии в пути" : "Поезд для второй партии"
         };
         int target = book.Pending || ClipboardReady ? 0 : book.Source;
-        return LiveCue.For(Id, phase, 3, label, Finished ? "" : files[target].Name, LiveCue.EditorSkill(Id));
+        return LiveCue.For(Id, phase, 3, label, Finished ? "" : files[target].Name, Skill);
     }
 
     internal override object State(long now) => NotebookFrame(now, false);
