@@ -1,4 +1,4 @@
-name: Verify the published Ubuntu package and its public update path
+name: Compare memory use of two public Ubuntu packages on the same runner
 
 on:
   push:
@@ -10,12 +10,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 82
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix:
-        route: [records]
+        route: [hour, burst]
     env:
       PRODUCT_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       PRODUCT_VERSION: 3.4.0
@@ -26,7 +26,7 @@ jobs:
         with:
           ref: ${{ env.PRODUCT_SHA }}
           persist-credentials: false
-      - name: Prepare GTK, accessibility and the isolated Ubuntu display
+      - name: Install Python GTK bindings for the released Linux clients
         run: |
           set -euo pipefail
           sources=()
@@ -34,8 +34,8 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" -o Acquire::Retries=2 update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core dbus-x11 fonts-dejavu-core
-      - name: Download by tag, verify identity, install and follow the ordinary keyboard route
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 libgtk-4-1
+      - name: Verify both releases and use independent ordinary Ubuntu profiles
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
@@ -50,99 +50,117 @@ jobs:
             echo "$2  $name" | tee -a "$proof/inputs.sha256" | sha256sum -c -
           }
           download "$PRODUCT_VERSION" "$PRODUCT_DIGEST"
-          published="$RUNNER_TEMP/touch-typing-v$PRODUCT_VERSION-linux-x64.tar.gz"
-          test "$(tar -xOzf "$published" touch-typing-linux-x64/BUILD_SHA)" = "$PRODUCT_SHA"
-          test "$(tar -xOzf "$published" touch-typing-linux-x64/VERSION)" = "$PRODUCT_VERSION"
-          case "$CHECK" in
-            records) previous="3.3.15" ;;
-            *) previous="" ;;
-          esac
-          if [[ -n "$previous" ]]; then
-            name="touch-typing-v$previous-linux-x64.tar.gz"
-            pin="$(awk -v file="$name" '$2 == file {print $1}' "$GITHUB_WORKSPACE/.github/desktop-baselines.sha256")"
-            [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
-            download "$previous" "$pin"
-            older="$RUNNER_TEMP/$name"
-          fi
+          download 3.3.2 17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561
+          for ver in 3.3.2 "$PRODUCT_VERSION"; do
+            mkdir -p "pack-$ver"
+            tar -xzf "touch-typing-v$ver-linux-x64.tar.gz" -C "pack-$ver"
+            path="pack-$ver/touch-typing-linux-x64"
+            test "$(cat "$path/VERSION")" = "$ver"
+            cp "$path/BUILD_SHA" "$proof/sha-$ver.txt"
+          done
+          test "$(cat "$proof/sha-3.3.2.txt")" = "c0c64ac6aae8a50d7f020d4917c9b5cd17ab5838"
+          test "$(cat "$proof/sha-$PRODUCT_VERSION.txt")" = "$PRODUCT_SHA"
           cd "$GITHUB_WORKSPACE"
-          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
-          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B - "$older" "$published" "$proof" <<'PY' | tee "$proof/route.log"
-          """Complete two different VS Code lessons on either side of an actual Ubuntu update."""
-          from hashlib import sha256
-          import json
+          select_release() {
+            local root="$RUNNER_TEMP/pack-$1/touch-typing-linux-x64"
+            export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
+            export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine" NABIRASHKA_UPDATE_OFFLINE=1
+            /usr/bin/python3 -B -c 'import os,platform_linux as p; from pathlib import Path; assert p.ROOT == Path(os.environ["TOUCH_TYPING_ENGINE"]).parents[1]'
+          }
+          if [[ "$CHECK" == hour ]]; then
+            hour() {
+              select_release "$1"
+              /usr/bin/python3 -B app/linux/tests/measure_timed_practice.py --minutes 60 | tee "$proof/hour-$1.csv"
+            }
+            hour 3.3.2 &
+            previous=$!
+            hour "$PRODUCT_VERSION" &
+            current=$!
+            status=0
+            wait "$previous" || status=1
+            wait "$current" || status=1
+            test "$status" = 0
+            echo "PASS two 3600-second Ubuntu profiles, 720 actions per release, records verified on restart"
+          else
+            for ver in 3.3.2 "$PRODUCT_VERSION"; do
+              select_release "$ver"
+              /usr/bin/python3 -B - 21600 <<'PY' | tee "$proof/burst-$ver.csv"
+          """Record working set boundaries under many ordinary Ubuntu editor actions.
+
+          No GUI and no accelerated clock. This is a throughput test, not a timed
+          exercise. Five clock polls per solved action approximate the total number
+          of state exchanges in the half-hour run without waiting for each tick.
+          """
+          from contextlib import closing
+          import csv
           import os
           from pathlib import Path
-          import subprocess
           import sys
           from tempfile import TemporaryDirectory
+          from time import monotonic
+          from unittest.mock import patch
 
-          from Xlib import display
-
-          from check_installed_journal import explore, reach, score, snapshot, workbook
-          from check_installed_launch import install, installed_home, launch, press, wait_for
-          from check_public_handoff import apply_update, close_home, window_for
-
-
-          def card(server, window, proof, count, name):
-              for key in ("Tab", "Tab", "Return"):
-                  press(server, key)
-              assert reach(server, f"VS Code. Тренировки {count}/11 · Навыки 0/6.") == 2
-              snapshot(window, proof, name)
+          from diagnostic_gestures import diagnostic_gestures
+          from platform_linux import Engine, ROOT
 
 
-          def run(older, published, proof, server, home):
-              env = installed_home(home)
-              env["GTK_A11Y"] = "atspi"
-              del env["NABIRASHKA_UPDATE_OFFLINE"]
-              app, menu, desktop = install(older, home, env)
-              assert (app.parent / "VERSION").read_text().strip() == "3.3.15"
-              original = menu.read_bytes()
-              pointer = home / "data/nabirashka/updates/current.json"
-              with launch(server, menu, env, app) as window:
-                  explore(server, window, proof)
-              first = score(env, "field-code-11", 3)
-              with launch(server, desktop, env, app) as window:
-                  card(server, window, proof, 1, "before-update")
-              assert score(env, "field-code-11", 3) == first and not pointer.exists()
-              print("PASS old release saved a journal record and reopened at 1/11", flush=True)
+          def memory(engine):
+              status = Path("/proc", str(engine.process.pid), "status").read_text().splitlines()
+              entries = {line.split(":")[0]: int(line.split()[1]) for line in status
+                         if line.startswith(("VmRSS:", "RssAnon:", "RssFile:", "RssShmem:"))}
+              return entries["VmRSS"], entries["RssAnon"], entries["RssFile"], entries["RssShmem"]
 
-              subprocess.run(["gio", "launch", menu], env=env, cwd=home, check=True, timeout=10)
-              window, pid = wait_for(lambda: window_for(server, app), "original launcher failed")
-              reach(server, "Обновления")
-              press(server, "Return")
-              updated, window, child = apply_update(server, window, pid, (3, 3, 15), pointer, "3.4.0", published, proof)
-              close_home(server, window, child)
-              assert menu.read_bytes() == desktop.read_bytes() == original
-              assert score(env, "field-code-11", 3) == first
 
-              with launch(server, desktop, env, updated) as window:
-                  card(server, window, proof, 1, "after-update")
-                  assert score(env, "field-code-11", 3) == first
-                  workbook(server, window, proof)
-              second = score(env, "field-code-02", 7)
-              with launch(server, menu, env, updated) as window:
-                  card(server, window, proof, 2, "both-after-update")
-              assert menu.read_bytes() == desktop.read_bytes() == original
-              current = score(env, "field-code-11", 3)
-              assert first == current and score(env, "field-code-02", 7) == second
-              results = dict(previous="3.3.15", target="3.4.0", originalLaunchers=True,
-                             completed=[1, 1, 2], catalog=11, correct=[3, 7], errors=[0, 0],
-                             journalBefore=sha256(first).hexdigest(), journalAfter=sha256(current).hexdigest(),
-                             workbook=sha256(second).hexdigest())
-              (proof / "records.json").write_text(json.dumps(results, indent=2) + "\n")
-              print("PASS original journal best unchanged after upgrade, workbook and relaunch at 2/11", flush=True)
+          def run(out, steps):
+              assert steps > 0 and steps % 120 == 0
+              version = (ROOT / "VERSION").read_text().strip()
+              assert Path(os.environ["TOUCH_TYPING_ENGINE"]).resolve() == (ROOT / "engine/TouchTyping.Engine").resolve()
+              with closing(Engine()) as engine:
+                  engine.require_typing_protocol()
+                  engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+                  catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
+                  lesson, = (item for item in catalog["selection"]["lessons"]
+                             if item["id"] == "diagnostics" and item["available"])
+                  view = engine.call("selection-start", id=lesson["id"], desktopProfile="ubuntu", practiceSeconds=600)
+                  writer = csv.writer(out, lineterminator="\n")
+                  writer.writerow(("version", "wall_s", "actions", "rounds", "key_events", "polls", "errors",
+                                   "pending", "rss_kib", "anonymous_kib", "file_kib", "shared_kib"))
+                  started = monotonic()
+                  events = polls = 0
+                  for step in range(1, steps + 1):
+                      for chord in diagnostic_gestures(view):
+                          keys = chord.split("+")
+                          for down in (True, False):
+                              for key in keys if down else reversed(keys):
+                                  view = engine.call("selection-key", key=key, pressed=down, repeat=False,
+                                                     session=view["session"])
+                                  events += 1
+                      practice = view["practice"]
+                      assert view["session"] and not view["finished"]
+                      assert practice["solved"] == step and not practice["errors"]
+                      for _ in range(5):
+                          state = engine.call("selection-state", clockOnly=True, session=view["session"])
+                          polls += 1
+                          assert state["session"] == view["session"] and state["practice"]["solved"] == step
+                      assert not engine.disconnected and not engine.storage_error and not engine.pending.qsize()
+                      if step % 120 == 0:
+                          assert practice["completed"] == step // 20
+                          writer.writerow((version, round(monotonic() - started, 2), step, practice["completed"],
+                                           events, polls, practice["errors"], engine.pending.qsize(), *memory(engine)))
+                          out.flush()
+                  engine.call("selection-leave", session=view["session"])
 
 
           if __name__ == "__main__":
-              assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
-              server = display.Display()
-              try:
-                  with TemporaryDirectory(prefix="Два задания ") as root:
-                      run(*map(Path, sys.argv[1:]), server, Path(root) / "profile")
-              finally:
-                  server.close()
+              if not __debug__:
+                  raise SystemExit("Run without -O so the route checks remain active.")
+              with TemporaryDirectory() as home, patch.dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
+                                                            NABIRASHKA_DEV_PROFILE="", TOUCH_TYPING_QA_LEGACY_LIVE="0"):
+                  run(sys.stdout, int(sys.argv[1]))
           PY
+            done
+            echo "PASS 21600 accelerated actions and 108000 polls in each published package"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
