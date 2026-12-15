@@ -7,7 +7,7 @@ from gi.repository import Gdk, GLib, Gtk
 from night_express import ExpressCanvas
 from selection_live import (LiveCue, LiveDemonstration, PracticePoller, practice_label,
                             same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus,
-                            practice_result_widget, cycle_practice_focus, start_recall)
+                            practice_result_widget, cycle_practice_focus, start_recall, workspace_request)
 
 
 class ExpressView(Gtk.Box):
@@ -171,7 +171,7 @@ class ExpressView(Gtk.Box):
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         self.state = None
         self.story_was_complete = False
-        self.render(self.host.call("selection-start", **payload))
+        self.render(workspace_request(self, "selection-start", **payload))
         story = ((self.state or {}).get("story") or {})
         self.story_was_complete = bool(story.get("replay", story.get("complete")))
         return self.state
@@ -199,7 +199,7 @@ class ExpressView(Gtk.Box):
         if self.demo.active and operation == "selection-pointer":
             self.demo.stop(notify=True)
             return None
-        state = self.host.call(operation, **payload)
+        state = workspace_request(self, operation, **payload)
         if state:
             # F1 also toggles a client-side visibility flag. The engine may
             # return an otherwise identical snapshot, which still needs paint.
@@ -515,8 +515,9 @@ class ExpressView(Gtk.Box):
 
     def leave(self):
         if not getattr(self, "_live_discarded", False):
-            if self.host.call("selection-leave") is not True:
+            if workspace_request(self, "selection-leave") is not True:
                 return False
+        self._workspace_closed = True
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False, restore=False)

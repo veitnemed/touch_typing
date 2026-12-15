@@ -79,8 +79,26 @@ internal sealed partial class PracticeService
 
     private LiveAccess Access => new(LegacyTraining, profile);
 
+    // An event belongs to the workspace that emitted it. In particular an
+    // old release, poll or result must not end a demonstration or finalize a
+    // timer in a newly dealt project. Older clients omit the field entirely.
+    private bool StaleWorkspace(JsonElement message) =>
+        message.TryGetProperty("session", out var source) &&
+        (selection == null || source.ValueKind != JsonValueKind.String ||
+         !string.Equals(source.GetString(), selection.session, StringComparison.Ordinal));
+
     private object SelectionCommand(JsonElement message, string command)
     {
+        if (StaleWorkspace(message))
+        {
+            // Pointer and demonstration consumers expect a snapshot or a
+            // missing preview. Commands that navigate or save must not report
+            // success to a stale screen.
+            if (command == "selection-demo") return new { };
+            if (command is "selection-pointer" or "selection-demo-end" && selection != null)
+                return selection.State(SelectionNow);
+            throw new InvalidOperationException("Занятие уже сменилось.");
+        }
         // A failed full round and a failed early finish keep different
         // pending data. Neither may be replaced by an old Enter or by a
         // late navigation event from the previous result screen.
@@ -128,8 +146,7 @@ internal sealed partial class PracticeService
         }
         if (command == "selection-demo")
         {
-            string requested = Text(message, "session");
-            if (selection.Finished || selection.Paused || requested.Length > 0 && requested != selection.session)
+            if (selection.Finished || selection.Paused)
                 return new { };
             bool opening = previewStart == null;
             previewStart ??= RawSelectionTime;

@@ -1,0 +1,17 @@
+version,late_event,status,same_session,solved,paused,finished,profile_written
+3.0.0,selection-key,reply,True,1,False,False,False
+3.0.0,selection-pause,reply,True,0,True,False,False
+3.0.0,selection-resume,reply,True,0,False,False,False
+3.0.0,selection-finish,reply,True,1,False,True,True
+3.0.0,selection-leave,reply,False,,,,False
+3.0.0,selection-demo,reply,True,0,False,False,False
+3.0.0,selection-result,rejected,True,0,False,False,False
+3.0.0,selection-start,reply,False,0,False,False,False
+3.1.1,selection-key,rejected,True,0,False,False,False
+3.1.1,selection-pause,rejected,True,0,False,False,False
+3.1.1,selection-resume,rejected,True,0,True,False,False
+3.1.1,selection-finish,rejected,True,1,False,False,False
+3.1.1,selection-leave,rejected,True,1,False,False,False
+3.1.1,selection-demo,reply,True,0,False,False,False
+3.1.1,selection-result,rejected,True,0,False,False,False
+3.1.1,selection-start,rejected,True,0,False,False,False

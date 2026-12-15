@@ -289,6 +289,17 @@ class PracticePoller:
         return GLib.SOURCE_CONTINUE
 
 
+def workspace_request(view, operation, **payload):
+    """Keep the identity of the emitting view, including deferred GTK events."""
+    active = getattr(view.host, "selection", view)
+    if getattr(view, "_workspace_closed", False) or (active is not None and active is not view):
+        return None
+    session = (view.state or {}).get("session")
+    if session and operation != "selection-start":
+        payload.setdefault("session", session)
+    return view.host.call(operation, **payload)
+
+
 def start_recall(host, ident):
     """Use the same no-example entry from the saved review and the result."""
     host.live_practice_seconds = 600
@@ -531,15 +542,15 @@ class LiveDemonstration:
             return False
         if self.active:
             self.stop(notify=True, notice=True)
-        data = self.owner.host.call("selection-demo",
-                                    windowFallback=getattr(self.owner, "shortcut_access", "inactive") != "captured") or {}
+        data = workspace_request(self.owner, "selection-demo",
+                                 windowFallback=getattr(self.owner, "shortcut_access", "inactive") != "captured") or {}
         raw_steps = data.get("steps") if isinstance(data, dict) else None
         steps = [step for step in raw_steps
                  if isinstance(step, dict) and isinstance(step.get("state"), dict)] if isinstance(raw_steps, list) else []
         if not steps:
             # The engine may have started its preview clock even when no
             # renderable frames were returned. Resume the real session now.
-            self.owner.host.call("selection-demo-end", session=(self.owner.state or {}).get("session", ""))
+            workspace_request(self.owner, "selection-demo-end", session=(self.owner.state or {}).get("session", ""))
             return False
         self._clear_timers()
         if hasattr(self.owner, "begin_demo_view"):
@@ -650,7 +661,7 @@ class LiveDemonstration:
         if was_active and hasattr(self.owner, "end_demo_view"):
             self.owner.end_demo_view(restore)
         if was_active and notify:
-            self.owner.host.call("selection-demo-end", session=self.session)
+            workspace_request(self.owner, "selection-demo-end", session=self.session)
         if was_active and restore:
             self.restore()
         released, self.released_keys = self.released_keys, []
@@ -1516,7 +1527,7 @@ class SelectionLive(Gtk.Box):
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         if self.desktop_profile is not None:
             payload.update(id=self.lesson_id, desktopProfile=self.desktop_profile)
-        return self.host.call("selection-start", **payload)
+        return workspace_request(self, "selection-start", **payload)
 
     @staticmethod
     def update_chart(picture, values):
@@ -1645,7 +1656,7 @@ class SelectionLive(Gtk.Box):
         self.send("selection-pointer", **payload)
 
     def send(self, operation, **payload):
-        state = self.host.call(operation, **payload)
+        state = workspace_request(self, operation, **payload)
         if state:
             # Release events and modifiers often change only the internal
             # keyboard state or clock. Neither needs a GTK reconstruction.
@@ -1661,8 +1672,9 @@ class SelectionLive(Gtk.Box):
 
     def leave(self):
         if not getattr(self, "_live_discarded", False):
-            if self.host.call("selection-leave") is not True:
+            if workspace_request(self, "selection-leave") is not True:
                 return False
+        self._workspace_closed = True
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False, restore=False)

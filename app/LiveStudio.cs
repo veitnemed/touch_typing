@@ -369,6 +369,16 @@ namespace TouchTypingStudio
 
         private object[] EngineFields(string command, params object[] fields)
         {
+            // Keep explicit owners for notebook pointers, F7 and discard.
+            // All other events carry the workspace visible at dispatch time.
+            if (command.StartsWith("selection-", StringComparison.Ordinal) && command != "selection-start" &&
+                selectionState.Exists && !String.IsNullOrEmpty(selectionState.S("session")))
+            {
+                bool supplied = false;
+                for (int i = 0; i + 1 < fields.Length; i += 2)
+                    if (String.Equals(fields[i] as string, "session", StringComparison.Ordinal)) { supplied = true; break; }
+                if (!supplied) fields = fields.Concat(new object[] { "session", selectionState.S("session") }).ToArray();
+            }
             bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start" ||
                 command == "typing-key-review-start";
             bool shortcutStart = command == "shortcut-start" || command == "shortcut-review-start";
