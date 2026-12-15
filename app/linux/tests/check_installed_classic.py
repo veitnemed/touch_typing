@@ -118,7 +118,7 @@ def next_char(server, done, total, until_second=False):
             if until_second and state[3] == '2':
                 return None
             char = state[2]
-            assert char in "dfjk ", state
+            assert char == " " or char.isascii() and char.islower(), state
             code = server.keysym_to_keycode(XK.string_to_keysym("space" if char == " " else char))
             assert code
             xtest.fake_input(server, X.KeyPress, code)
@@ -285,16 +285,19 @@ def reject(server, window, cancel, proof):
     server.sync()
 
 
-def run(server, app, menu, desktop, env, proof):
+def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
     path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
     assert not path.exists()
     subprocess.run(["gio", "launch", menu], env=env, cwd=env["HOME"], check=True, timeout=10)
     window, pid = wait_for(lambda: window_for(server, app), "menu did not launch")
-    two_cycles(server, window, proof)
+    source = start(server, window, proof)
     done, total, _, cycle = wait_for(stream, "No next character")
     assert done == 0 and 700 <= total <= 1100
     entered = ""
     assert cycle == "1", cycle
+    if source:
+        assert sum(map(len, source)) == total
+        print("KNOWN source", [len(part) for part in source], flush=True)
     for index in range(551):
         char = next_char(server, index, total, until_second=True)
         if char is None:
@@ -325,6 +328,8 @@ def run(server, app, menu, desktop, env, proof):
     assert checkpoint["cycles"] == checkpoint["cycle"] == len(cycles) == 2
     first, second = map("".join, cycles)
     original = first + second
+    if source:
+        assert source == (first, second), "the draft changed the original passages or their order"
     assert len(original) == total == checkpoint["total"]
     assert original.startswith(entered)
     assert len(first) + 7 == len(entered) == checkpoint["done"]
@@ -389,14 +394,15 @@ def run(server, app, menu, desktop, env, proof):
         picture(reopened, proof / "13-forgotten.png")
     assert completed() == stamp
     print("PASS closing without saving, cancelling and confirming the separate removal", flush=True)
-    report = dict(replacementRetried=True, discardConfirmed=True, tapeSha256=tape, cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
+    report = dict(knownSource=bool(source), replacementRetried=True, discardConfirmed=True, tapeSha256=tape,
+                  cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
     (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS exact text, position, remaining input, original identity and one result", report, flush=True)
 
 
-def main(archive, proof):
+def main(archive, proof, *, start=two_cycles):
     assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
     proof = Path(proof)
     server = display.Display()
@@ -408,7 +414,7 @@ def main(archive, proof):
             app, menu, desktop = install(archive, home, env)
             assert (app.parent / "BUILD_SHA").read_text().strip() == (proof / "SOURCE-SHA.txt").read_text().strip()
             try:
-                run(server, app, menu, desktop, env, proof)
+                run(server, app, menu, desktop, env, proof, start=start)
             except Exception:
                 print("LABELS", [s[:75] for s, f in accessible()][:25], flush=True)
                 if (window := find_window(server)) is not None:
