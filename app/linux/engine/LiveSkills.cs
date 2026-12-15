@@ -286,26 +286,39 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             Apply(record, trial);
         }
         adaptation?.Merge(current);
+        if (pending.Count == 0) return;
+        var (difficulty, next) = Recommendation();
+        // A worked example can suggest a follow-up on the result screen. Do
+        // not turn automatic guidance into a persistent difficulty by itself.
+        FieldCatalog.SaveReview(current, lesson, windows, difficulty?.LastDifficulty == "example" ? null : next,
+            id => rows.Values.Any(row => row.Ability.Id == id && row.Independent > 0 && row.Priority == 0 &&
+                pending.Any(trial => trial.Ability == row.Ability && trial.Errors == 0 && !trial.Corrected && !trial.Help)));
     }
 
     private IEnumerable<Summary> Ranked => rows.Values.OrderByDescending(row => row.Priority)
         .ThenBy(row => row.Accuracy).ThenByDescending(row => row.Solved);
     internal object[] View() => Ranked.Select(row => row.View()).ToArray();
-    // The observation and its optional destination refer to the same ability.
-    // The caller must not total counts across abilities: one task can involve
-    // both tab navigation and copying, for example.
-    internal (object Takeaway, object Suggestion) Reflection()
+    private (Summary Difficulty, FieldCatalog.ReviewOption Next) Recommendation()
     {
         Summary difficulty = null;
         foreach (var row in Ranked.Where(r => r.Priority > 0 && (r.Solved > 0 || r.Errors > 0)))
         {
             difficulty ??= row;
-            var next = FieldCatalog.Review(lesson, windows, row.Ability);
-            if (next != null)
-                return (Observation(row, row.LastDifficulty),
-                    new { next.Id, next.Title, skill = row.Ability.Title, ability = row.Ability.Id, reason = row.LastDifficulty });
+            var next = FieldCatalog.Review(lesson, windows, row.Ability.Id);
+            if (next != null) return (row, next);
         }
-        if (difficulty != null) return (Observation(difficulty, difficulty.LastDifficulty), null);
+        return (difficulty, null);
+    }
+
+    // The observation and its optional destination refer to the same ability.
+    // The caller must not total counts across abilities: one task can involve
+    // both tab navigation and copying, for example.
+    internal (object Takeaway, object Suggestion) Reflection()
+    {
+        var (difficulty, next) = Recommendation();
+        if (difficulty != null)
+            return (Observation(difficulty, difficulty.LastDifficulty), next == null ? null :
+                new { next.Id, next.Title, skill = difficulty.Ability.Title, ability = difficulty.Ability.Id, reason = difficulty.LastDifficulty });
         // A single correct answer already has its accuracy at the top. Do
         // not turn it into a claim of mastery or repeat the same number.
         var clean = rows.Values.Where(row => row.LongestCleanRun > 1)

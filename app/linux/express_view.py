@@ -7,7 +7,7 @@ from gi.repository import Gdk, GLib, Gtk
 from night_express import ExpressCanvas
 from selection_live import (LiveCue, LiveDemonstration, PracticePoller, practice_label,
                             same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus,
-                            practice_result_widget, cycle_practice_focus)
+                            practice_result_widget, cycle_practice_focus, start_recall)
 
 
 class ExpressView(Gtk.Box):
@@ -290,12 +290,7 @@ class ExpressView(Gtk.Box):
             self.canvas.grab_focus()
 
     def recommend_practice(self, ident):
-        self.host.live_practice_seconds = 600
-        self.host.live_recall_next = True
-        try:
-            self.host.navigate("selection-live", selection_id=ident)
-        finally:
-            self.host.live_recall_next = False
+        start_recall(self.host, ident)
 
     def show_practice_result(self, practice):
         from studio_widgets import clear

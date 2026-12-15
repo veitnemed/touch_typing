@@ -14,6 +14,8 @@ internal sealed class LiveAccess(bool archive, StudioProfile profile)
     internal bool Module(string app) => archive || Array.IndexOf(LabCatalog.Apps, app) >= 0 || app == "circle";
     internal object Assignments(string app, string environment, bool basics = false) =>
         FieldCatalog.Assignments(app, environment == "windows", profile, basics);
+    internal object Review(string app, string environment) =>
+        archive ? null : FieldCatalog.Recall(profile, app, environment == "windows");
     internal object Best => SelectionTraining.Record(profile?.AssemblyBest);
     internal object Mission => NightExpressSession.Catalog(profile);
     internal object Lessons(string environment) => EditorLesson.Catalog(profile, environment);

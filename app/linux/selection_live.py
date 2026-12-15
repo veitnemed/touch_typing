@@ -289,6 +289,45 @@ class PracticePoller:
         return GLib.SOURCE_CONTINUE
 
 
+def start_recall(host, ident):
+    """Use the same no-example entry from the saved review and the result."""
+    host.live_practice_seconds = 600
+    host.live_recall_next = True
+    try:
+        host.navigate("selection-live", selection_id=ident)
+    finally:
+        host.live_recall_next = False
+
+
+def add_catalog_review(host, parent, module, course, selected):
+    host.selection_review_card = None
+    review = course.get("review") or {}
+    if not review or review.get("app") != module:
+        return
+    ident, skill = review.get("id"), review.get("skill")
+    choices = list(course.get("assignments") or []) + list(course.get("terminalLessons") or [])
+    if module == "code":
+        choices.extend(selected.get("lessons") or [])
+    target = next((item for item in choices if item.get("available") and item.get("id") == ident), None)
+    if not target or not skill or not target.get("title"):
+        return
+    caption = f'Закрепить навык «{skill}»  ·  {target["title"]}'
+    card = button("", lambda: start_recall(host, ident), "live-practice-secondary")
+    label = text(caption, wrap=True)
+    label.set_width_chars(1)
+    label.set_hexpand(True)
+    label.set_xalign(0)
+    card.set_child(label)
+    bind_name(card, caption + ". 10 минут. Начать без образца")
+    card.set_tooltip_text("Начать без образца. Подсказки по F1 и F7 останутся доступны.")
+    card.connect("notify::has-focus", reveal_catalog_card)
+    ten = host.live_duration_controls["ten"]
+    ten.connect("toggled", lambda control: card.set_visible(control.get_active()))
+    card.set_visible(ten.get_active())
+    parent.append(card)
+    host.selection_review_card = card
+
+
 def duration_switch(host):
     if not hasattr(host, "live_practice_seconds"): host.live_practice_seconds = 600
     controls = {}; host.live_duration_controls = controls
@@ -1010,6 +1049,7 @@ def make_catalog(host, catalog):
     course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
     content_root.append(catalog_heading(course.get("title", "VS Code"), back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet")))
     content_root.append(duration_switch(host))
+    add_catalog_review(host, content_root, module, course, selected)
     if module == "terminal" and "terminalLessons" in course:
         make_terminal_catalog(host, content_root, course)
         return
@@ -2383,12 +2423,7 @@ class SelectionLive(Gtk.Box):
             self.input_widget().grab_focus()
 
     def recommend_practice(self, ident):
-        self.host.live_practice_seconds = 600
-        self.host.live_recall_next = True
-        try:
-            self.host.navigate("selection-live", selection_id=ident)
-        finally:
-            self.host.live_recall_next = False
+        start_recall(self.host, ident)
 
     def render_practice_report(self, practice):
         content, self.practice_result_controls = practice_result_widget(

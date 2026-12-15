@@ -56,6 +56,15 @@ namespace TouchTypingStudio
         [XmlAttribute] public int Priority;
     }
 
+    // Stable catalog IDs only. Display labels are always resolved from the
+    // installed course, never from profile data or the contents of a file.
+    public sealed class LiveReviewRecord
+    {
+        [XmlAttribute] public string Key;
+        [XmlAttribute] public string Source;
+        [XmlAttribute] public string Ability;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -163,6 +172,9 @@ namespace TouchTypingStudio
             Drafts.RemoveAll(d => d.Lesson == id);
             if (draft != null) Drafts.Add(draft);
         }
+
+        public List<LiveReviewRecord> LiveReviews = new List<LiveReviewRecord>();
+        public bool ShouldSerializeLiveReviews() { return LiveReviews != null && LiveReviews.Count > 0; }
 
         public List<LiveAdaptiveFocus> LiveAdaptive = new List<LiveAdaptiveFocus>();
         public bool ShouldSerializeLiveAdaptive() { return LiveAdaptive != null && LiveAdaptive.Count > 0; }

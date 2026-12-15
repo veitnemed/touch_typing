@@ -1,0 +1,95 @@
+"""Two ordinary GTK launches, one disposable profile, real keyboard events."""
+import os
+import subprocess
+import sys
+
+from test_preview2_native import QA
+from test_selection_live_x11 import EditorWindow
+
+
+class ReviewRoute(EditorWindow):
+    def __init__(self):
+        super().__init__()
+        self.window_size = (1640, 900) if os.environ["REVIEW_VISIT"] == "first" else (960, 600)
+
+    def finish(self, view):
+        for _ in range(3):
+            if view.state.get("paused"):
+                break
+            yield from QA.chord(self, "Esc")
+        assert view.state["paused"]
+        yield from QA.chord(self, "Tab")
+        yield from QA.chord(self, "Enter")
+        yield from self.until(lambda: view.state["finished"] and view.state["practice"]["done"])
+        assert not view.state["practice"]["saveError"]
+
+    def exercise(self):
+        first = os.environ["REVIEW_VISIT"] == "first"
+        scale = 125 if first else 100
+        self.ui_scale.set_percent(scale)
+        self.focus_window()
+        yield from self.os_layout("EN")
+        assert self.mode == "dashboard" and self.smoke is None
+        yield from self.tab_to_card(self.dashboard_cards["home"])
+        yield from self.until(lambda: self.mode == "home" and self.home_cards["code"].get_mapped())
+        yield from self.tab_to_card(self.home_cards["code"])
+        yield from self.until(lambda: self.mode == "selection-catalog")
+        assert self.lab_desktop_profile() == "ubuntu" and len(self.selection_training_cards) == 16
+        if first:
+            assert self.selection_review_card is None
+            yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
+            yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+            view = self.selection
+            for chord in (",", "F8", ",", "F8"):
+                yield from self.chord(chord)
+            assert (view.state["solved"], view.state["errors"]) == (3, 1)
+            yield from self.finish(view)
+            assert view.state["practice"]["suggestion"]["id"] == "field-code-07"
+            yield from self.proof("result", scale)
+            yield from self.tab_to_card(view.practice_result_controls["catalog"])
+            yield from self.until(lambda: self.mode == "selection-catalog" and self.selection_review_card)
+            yield from self.proof("code-catalog", scale)
+            print("PASS result saved on the first launch", flush=True)
+            return
+
+        card = self.selection_review_card
+        assert card is not None and "Переход между ошибками" in card.get_child().get_label()
+        yield from self.choose_one_assignment()
+        assert not card.get_visible()
+        yield from self.tab_to_card(self.live_duration_controls["ten"])
+        assert card.get_visible() and self.live_practice_seconds == 600
+        yield from self.proof("reopened", scale)
+        yield from self.tab_to_card(card)
+        yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+        view = self.selection
+        assert view.state["lessonId"] == "field-code-07" and not view.state.get("hint")
+        assert not view.demo_active
+        for _ in range(4):
+            yield from self.chord("F8")
+            if view.state["solved"] == 1:
+                break
+        assert view.state["solved"] == 1 and not view.state["errors"]
+        yield from self.proof("another-document", scale)
+        fix = {"Вставьте запятую (,)": ",", "Вставьте двоеточие (:)": "LShift+;",
+               "Вставьте закрывающую скобку «)»": "LShift+0"}
+        yield from self.chord(fix[view.state["task"]])
+        assert view.state["solved"] == 2 and view.state["scene"]["diagnosticProblemCount"] == 3
+        yield from self.finish(view)
+        skill = next(row for row in view.state["practice"]["skills"] if row["id"] == "issue")
+        assert skill["independent"] == skill["returning"] == 1
+        yield from self.proof("transferred", scale)
+        yield from self.tab_to_card(view.practice_result_controls["catalog"])
+        yield from self.until(lambda: self.mode == "selection-catalog")
+        assert self.selection_review_card is None and len(self.selection_training_cards) == 16
+        print("PASS restarted via dashboard and VS Code, selected review, fixed another file, returned to all 16 cards", flush=True)
+
+
+if __name__ == "__main__":
+    if "REVIEW_VISIT" not in os.environ:
+        for visit in ("first", "second"):
+            subprocess.run([sys.executable, "-B", __file__], env=dict(os.environ, REVIEW_VISIT=visit), check=True)
+    else:
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+        app = ReviewRoute()
+        status = app.run([])
+        raise SystemExit(1 if app.smoke_failure else status)

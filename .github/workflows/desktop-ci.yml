@@ -126,23 +126,12 @@ jobs:
           python3 .github/fetch_desktop_baselines.py linux "$TOUCH_TYPING_BASELINE_DIR" --before "$version_core"
           python3 app/check.py release "$archive" --baseline-dir "$TOUCH_TYPING_BASELINE_DIR"
           /usr/bin/python3 -B app/check.py engine "$root"
-      - name: Exercise the packaged GTK window and Linux shortcut
-        shell: bash
+      - name: Install and launch the desktop shortcut in a clean profile
         env:
-          GDK_BACKEND: x11
-          GSK_RENDERER: cairo
-          GTK_A11Y: none
-          GSETTINGS_BACKEND: memory
           NABIRASHKA_UPDATE_OFFLINE: '1'
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/touch-typing-linux-x64"
-          export PYTHONPATH="$root:$PWD/app/linux/tests"
-          export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine"
-          output="$RUNNER_TEMP/desktop-linux-proof"
-          mkdir -p "$output"
-          cp "$RUNNER_TEMP/desktop-archives/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
-          /usr/bin/python3 -B app/check.py ui "$root" --output "$output"
           profile="$(mktemp -d)"
           export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_RUNTIME_DIR="$profile/runtime"
           mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
@@ -157,10 +146,64 @@ jobs:
           actual = subprocess.check_output([*command, "--app-update-probe"], text=True).strip()
           assert actual == sys.argv[2], actual
           PY
+
+  linux-x11:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    needs: build
+    env:
+      PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.archive_artifact }}
+          path: ${{ runner.temp }}/desktop-archives
+      - name: Install native GTK test dependencies
+        run: |
+          # Both GTK test environments use only the Ubuntu archive. A runner's
+          # preinstalled vendor repositories should not gate native tests.
+          sources=()
+          if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6
+      - name: Exercise the packaged GTK window with real X11 keys
+        shell: bash
+        env:
+          GDK_BACKEND: x11
+          GSK_RENDERER: cairo
+          GTK_A11Y: none
+          GSETTINGS_BACKEND: memory
+          NABIRASHKA_UPDATE_OFFLINE: '1'
+        run: |
+          set -euo pipefail
+          artifacts="$RUNNER_TEMP/desktop-archives"
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
+          (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)
+          version="$(cat "$artifacts/VERSION")"
+          tar -xzf "$artifacts/touch-typing-v$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+          root="$RUNNER_TEMP/touch-typing-linux-x64"
+          test "$(cat "$root/BUILD_SHA")" = "$PRODUCT_SHA"
+          export PYTHONPATH="$root:$PWD/app/linux/tests"
+          export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine"
+          output="$RUNNER_TEMP/desktop-linux-proof"
+          mkdir -p "$output"
+          cp "$RUNNER_TEMP/desktop-archives/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
+          /usr/bin/python3 -B app/check.py ui "$root" --output "$output" --gtk-part "${{ matrix.part }}/${{ strategy.job-total }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-linux-proof-${{ github.run_attempt }}
+          name: desktop-linux-proof-${{ matrix.part }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-linux-proof/
           if-no-files-found: ignore
 
@@ -300,7 +343,7 @@ jobs:
       github.event_name == 'push' && github.repository == 'veitnemed/touch_typing' &&
       (github.ref_type == 'tag' ||
         (github.event.created && startsWith(github.ref, 'refs/heads/release/verified-v')))
-    needs: [build, linux, linux-wayland]
+    needs: [build, linux, linux-x11, linux-wayland]
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: ubuntu-24.04

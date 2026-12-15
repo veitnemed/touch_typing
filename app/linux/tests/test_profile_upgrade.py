@@ -29,6 +29,14 @@ class ProfileUpgrade(unittest.TestCase):
                               members=(entry for entry in bundle if entry.name.startswith(engine + "/")))
         return directory / engine / "TouchTyping.Engine"
 
+    def ordinary_courses(self, engine):
+        catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
+        self.assertFalse(catalog["legacyTraining"])
+        cards = {(course["id"], group): [item["id"] for item in course.get(group, []) if item["available"]]
+                 for course in catalog["classes"] for group in ("assignments", "terminalLessons")}
+        cards[("code", "workshops")] = [item["id"] for item in catalog["selection"]["lessons"] if item["available"]]
+        return cards
+
     def catalog_record(self, engine):
         catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
         lessons = catalog["selection"]["lessons"]
@@ -54,6 +62,8 @@ class ProfileUpgrade(unittest.TestCase):
                     ElementTree.parse(profile).findall("./LiveSkills/LiveSkillRecord")}
 
         with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root))), closing(Engine()) as old:
+            original = self.ordinary_courses(old)
+            self.assertEqual(76, sum(map(len, original.values())))
             old.call("settings", keys=False)
             preset = old.call("shortcut-preset-save", id="", title="Работа с буфером",
                               items=[dict(id="edit-copy", weight=2), dict(id="edit-paste", weight=1)])["selectedId"]
@@ -76,6 +86,9 @@ class ProfileUpgrade(unittest.TestCase):
         self.assertEqual((10, 10), (prior["ubuntu/issue"], prior["ubuntu/fix"]))
 
         def check_profile(engine):
+            active = self.ordinary_courses(engine)
+            for group, cards in original.items():
+                self.assertEqual(cards, [card for card in active[group] if card in cards], group)
             self.assertEqual(best, self.catalog_record(engine))
             library = engine.call("library")
             self.assertFalse(library["showKeys"])

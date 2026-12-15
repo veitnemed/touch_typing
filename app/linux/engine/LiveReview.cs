@@ -52,11 +52,50 @@ internal static partial class FieldCatalog
              LiveSkillMap.Search, LiveSkillMap.Execute]);
     }
 
-    internal static EditorLesson Review(string id, bool windows, LiveAbility skill)
+    internal sealed record ReviewOption(string App, string Id, string Title, string Ability, string Skill);
+
+    private static string ReviewKey(string app, bool windows) => (windows ? "windows/" : "ubuntu/") + app;
+
+    internal static ReviewOption Review(string id, bool windows, string ability)
     {
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(ability)) return null;
         var plans = (windows ? WindowsReview : LinuxReview).Value;
         var app = Array.Find(plans, p => p.Card.Id == id)?.App;
-        return plans.Where(p => p.App == app && p.Card.Id != id && p.Skills.Contains(skill))
-            .OrderByDescending(p => p.Skills.Count(s => s == skill)).Select(p => p.Card).FirstOrDefault();
+        if (app == null) return null;
+        var next = plans.Where(p => p.App == app && p.Card.Id != id && p.Skills.Any(s => s.Id == ability))
+            .OrderByDescending(p => p.Skills.Count(s => s.Id == ability)).FirstOrDefault();
+        if (next == null) return null;
+        var skill = next.Skills.First(s => s.Id == ability);
+        return new(app, next.Card.Id, next.Card.Title, skill.Id, skill.Title);
+    }
+
+    internal static ReviewOption Recall(StudioProfile profile, string app, bool windows)
+    {
+        string key = ReviewKey(app, windows);
+        var row = profile?.LiveReviews?.Find(item => item?.Key == key);
+        if (row == null) return null;
+        // Ignore retired IDs, links to other modules and invalid profile data.
+        var next = Review(row.Source, windows, row.Ability);
+        return next?.App == app ? next : null;
+    }
+
+    internal static void SaveReview(StudioProfile profile, string lesson, bool windows,
+        ReviewOption suggestion, Func<string, bool> independent)
+    {
+        if (suggestion == null && !(profile.LiveReviews?.Count > 0)) return;
+        var app = suggestion?.App ?? Array.Find((windows ? WindowsReview : LinuxReview).Value,
+            plan => plan.Card.Id == lesson)?.App;
+        if (app == null) return;
+        string key = ReviewKey(app, windows);
+        profile.LiveReviews ??= [];
+        if (suggestion == null)
+        {
+            // Opening a card, asking for help and practising another ability
+            // cannot dismiss an unresolved review. Merge under the profile lock.
+            profile.LiveReviews.RemoveAll(row => row?.Key == key && independent(row.Ability));
+            return;
+        }
+        profile.LiveReviews.RemoveAll(row => row?.Key == key);
+        profile.LiveReviews.Add(new() { Key = key, Source = lesson, Ability = suggestion.Ability });
     }
 }

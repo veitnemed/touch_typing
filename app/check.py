@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
@@ -20,11 +21,12 @@ ENGINE_SUITES = (
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
     "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_night_express",
     "test_field_assignments", "test_live_broadcast", "test_field_chrome_protocol", "test_web_documents", "test_web_dossier", "test_field_desktop", "test_live_tab_scope", "test_field_file_state", "test_field_folders", "test_field_terminal", "test_field_terminal_source_proof", "test_field_terminal_ids", "test_terminal_search_course", "test_field_powershell_input", "test_field_powershell_streams",
-    "test_terminal_basics", "test_field_terminal_results", "test_shell_reuse", "test_field_previews", "test_live_visual_fields", "test_editor_workshop", "test_cell_notebook_workflow", "test_editor_context_routes", "test_diagnostic_panel", "test_diagnostic_adaptation",
+    "test_terminal_basics", "test_field_terminal_results", "test_shell_reuse", "test_field_previews", "test_live_visual_fields", "test_editor_workshop", "test_cell_notebook_workflow", "test_editor_context_routes", "test_diagnostic_panel", "test_diagnostic_adaptation", "test_catalog_review",
     "test_x11_physical_keyboard", "test_live_practice_flow", "test_live_adaptation", "test_terminal_adaptation", "test_live_skill_evidence", "test_live_source_search", "test_precision_navigation", "test_field_editor_navigation_evidence", "test_live_notebook_protocol",
     "test_signal_badges", "test_signal_files", "test_signal_shifts", "test_field_correspondence", "test_workday_change_draft", "test_signal_archive",
 )
 GTK_SUITES = (
+    "test_diagnostic_route_x11", "test_catalog_review_x11",
     "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
     "test_bilingual_pause_native", "test_paint_x11", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
@@ -32,7 +34,7 @@ GTK_SUITES = (
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
-    "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_diagnostic_route_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11", "test_workshop_x11", "test_workshop_layout_x11", "test_vscode_workbench_x11", "test_workshop_notebook_x11", "test_workshop_chart_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11", "test_workshop_x11", "test_workshop_layout_x11", "test_vscode_workbench_x11", "test_workshop_notebook_x11", "test_workshop_chart_x11",
     "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
     "test_signal_gtk_cue", "test_signal_gtk_notebook", "test_dashboard_x11", "test_exam_events_x11",
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
@@ -75,7 +77,17 @@ def check_engine(bundle):
     subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
 
 
-def check_ui(bundle, output, windows_group="all"):
+def gtk_partition(part):
+    # Reuse the local list, ordering and launch flags. Each suite is assigned
+    # exactly once. Fail on an invalid or empty partition instead of silently
+    # declaring a partial run successful.
+    index, count = map(int, part.split("/"))
+    if not 1 <= index <= count <= len(GTK_SUITES):
+        raise ValueError(f"Invalid GTK partition {part}")
+    return GTK_SUITES[index-1::count]
+
+
+def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
     if platform.system() == "Windows":
         apps = list(bundle.glob("Nabirashka-*.exe"))
         if len(apps) != 1:
@@ -111,7 +123,9 @@ def check_ui(bundle, output, windows_group="all"):
     env = test_environment(bundle) | {"GDK_BACKEND": "x11", "GSK_RENDERER": "cairo", "GTK_A11Y": "none",
                                       "GSETTINGS_BACKEND": "memory", "NABIRASHKA_UPDATE_OFFLINE": "1"}
     xvfb = dependency("xvfb-run")
-    for suite in GTK_SUITES:
+    for suite in gtk_partition(gtk_part):
+        print(f'GTK {gtk_part} starting {suite}', flush=True)
+        started = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="nabirashka-native-") as profile:
             data, runtime = Path(profile) / "data", Path(profile) / "runtime"
             data.mkdir(mode=0o700)
@@ -128,13 +142,14 @@ def check_ui(bundle, output, windows_group="all"):
             run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
-            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_diagnostic_route_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11",
+            large = ("test_catalog_review_x11", "test_diagnostic_route_x11", "test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11",
                      "test_workshop_x11", "test_workshop_layout_x11", "test_vscode_workbench_x11", "test_workshop_notebook_x11", "test_workshop_chart_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
                      "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
                            cwd=ROOT, timeout=150, check=True)
+            print(f'GTK {gtk_part} passed {suite} in {time.monotonic() - started:.1f} s', flush=True)
 
 
 def check_release(archive, baselines, baseline_dir):
@@ -170,6 +185,7 @@ def main():
     for name in ("engine", "ui"):
         commands.add_parser(name).add_argument("bundle", type=Path)
     commands.choices["ui"].add_argument("--output", type=Path, default=Path("typing-check-results"))
+    commands.choices["ui"].add_argument("--gtk-part", default="1/1", metavar="INDEX/COUNT")
     commands.choices["ui"].add_argument("--windows-group", choices=("all", "editor", "desktop"), default="all")
     release = commands.add_parser("release")
     release.add_argument("archive", type=Path)
@@ -179,7 +195,7 @@ def main():
     if args.command == "engine":
         check_engine(args.bundle.resolve())
     elif args.command == "ui":
-        check_ui(args.bundle.resolve(), args.output.resolve(), args.windows_group)
+        check_ui(args.bundle.resolve(), args.output.resolve(), args.windows_group, args.gtk_part)
     else:
         check_release(args.archive.resolve(), [archive.resolve() for archive in args.baselines],
                       args.baseline_dir.resolve() if args.baseline_dir is not None else None)

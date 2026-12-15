@@ -55,3 +55,19 @@ class WindowsCheckGroups(unittest.TestCase):
         with patch.dict(os.environ, GITHUB_ACTIONS="false"), self.assertRaises(RuntimeError):
             self.scripts("editor")
         self.runner.assert_not_called()
+
+
+class LinuxPartitions(unittest.TestCase):
+    def test_ubuntu_partitions_cover_each_window_once(self):
+        self.assertEqual(check.GTK_SUITES, check.gtk_partition("1/1"))
+        for count in (2, 3, 5, len(check.GTK_SUITES)):
+            groups = [check.gtk_partition(f"{i}/{count}") for i in range(1, count + 1)]
+            together = [suite for group in groups for suite in group]
+            self.assertCountEqual(check.GTK_SUITES, together)
+            self.assertEqual(len(together), len(set(together)))
+            self.assertTrue(all((check.TESTS / (suite + ".py")).is_file() for suite in together))
+
+    def test_invalid_or_empty_partitions_are_not_a_success(self):
+        for value in ("", "0/3", "1/0", "4/3", "2", "1/2/3", "1/1000"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                check.gtk_partition(value)

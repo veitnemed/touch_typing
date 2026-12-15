@@ -195,6 +195,7 @@ internal static partial class LabCatalog
                     bestCorrect = examBests.GetValueOrDefault((app, level)), passed = examBests.GetValueOrDefault((app, level)) >= LiveExam.Required })),
             recommendations = menuOnly ? [] : LiveStartingLevel.Recommend(history, layout, environment), drafts = draftRows,
             classes = (access.Archive ? VisibleApps(environment) : VisibleApps(environment).Append("circle")).Select(app => new {
+                review = access.Review(app, environment),
                 assignments = access.Archive ? Array.Empty<object>() : access.Assignments(app, environment),
                 terminalLessons = !access.Archive && app == "terminal"
                     ? access.Assignments(app, environment, basics: true) : Array.Empty<object>(),

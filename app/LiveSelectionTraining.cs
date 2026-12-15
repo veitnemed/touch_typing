@@ -47,7 +47,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(back, "SelectionCatalogBack"); root.Children.Add(back);
             var selectedClass = catalog.Items("classes").FirstOrDefault(x => x.S("id") == labApp);
             var heading = TerminalHeading(selectedClass != null ? selectedClass.S("title") : "VS Code"); heading.Margin = new Thickness(0, 20, 0, 6); root.Children.Add(heading);
-            root.Children.Add(SelectionDurationChoice());
+            int durationIndex = root.Children.Count;
             var assignments = selectedClass == null ? new Data[0] : selectedClass.Items("assignments").ToArray();
             Button terminalTab = null;
             if (labApp == "terminal")
@@ -83,6 +83,26 @@ namespace TouchTypingStudio
             if (labApp == "terminal" && selectedClass != null)
                 foreach (var item in selectedClass.Items("assignments").Concat(selectedClass.Items("terminalLessons")).Where(item => item.B("available")))
                     if (!String.IsNullOrWhiteSpace(item.S("id"))) selectionAvailableIds.Add(item.S("id"));
+            Button review = null;
+            if (selectedClass != null)
+            {
+                var next = selectedClass.D("review");
+                string destination = next.S("id");
+                if (next.S("app") == labApp && selectionAvailableIds.Contains(destination) &&
+                    !String.IsNullOrWhiteSpace(next.S("title")) && !String.IsNullOrWhiteSpace(next.S("skill")))
+                {
+                    string caption = "Закрепить навык «" + next.S("skill") + "»  ·  " + next.S("title");
+                    review = ActionButton("", delegate { StartSelection(destination, recall: true); });
+                    var copy = ReferenceLabel(caption, 14, Ink, true); copy.TextWrapping = TextWrapping.Wrap;
+                    review.Content = copy; review.Margin = new Thickness(0, 12, 0, 0);
+                    review.HorizontalContentAlignment = HorizontalAlignment.Left;
+                    AutomationProperties.SetAutomationId(review, "SelectionCatalogReview");
+                    AutomationProperties.SetName(review, caption + ". 10 минут. Начать без образца");
+                    AutomationProperties.SetHelpText(review, "Подсказки по F1 и F7 останутся доступны.");
+                    root.Children.Insert(durationIndex, review);
+                }
+            }
+            root.Children.Insert(durationIndex, SelectionDurationChoice(review));
             Button assignmentCard = assignments.Length > 0 ? BuildFieldAssignmentCards(root, assignments, labApp == "terminal" && !terminalPracticeTab) : null;
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");
