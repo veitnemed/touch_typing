@@ -6,6 +6,7 @@ import gi
 gi.require_version("Gsk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 from lab_notebook import NB_A11Y, NotebookSurface
+from studio_widgets import ViewSignals
 from lab_browser import BrowserSurface
 from lab_code_editor import CodeEditorSurface
 from lab_desktop_shell import DesktopShellSurface
@@ -47,8 +48,9 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
     _field_gnome_dark = False
     _field_gnome_paint = False
 
-    def __init__(self):
+    def __init__(self, signals=None):
         super().__init__()
+        self.view_signals = signals if signals is not None else ViewSignals()
         self.scene = {}
         self.icons = {}
         self.field_scroll = {}
@@ -71,14 +73,9 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             schema = source.lookup(name, True) if source else None
             if schema:
                 settings = Gio.Settings.new_full(schema, None, None)
-                settings.connect("changed", lambda *_: self.queue_draw())
+                self.view_signals.connect(settings, "changed", lambda *_: self.queue_draw())
                 self._gnome_settings[name] = (schema, settings)
-        self.chrome_surface_command = None
-        self.terminal_command = self.picker_command = None
-        self.confirmation_command = None
-        self.editor_surface_command = None
-        self.browser_history_command = None
-        self.browser_tab_command = None
+        self.clear_commands()
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_size_request(400, 200)
         self.set_hexpand(True)
@@ -87,6 +84,13 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         self.setup_notebook_surface()
         self.setup_explorer_surface()
         self.update_property([Gtk.AccessibleProperty.LABEL], ["Учебный рабочий стол Ubuntu"])
+
+    def clear_commands(self):
+        """Release references from this child widget to the lesson hosting it."""
+        self.chrome_surface_command = self.editor_surface_command = None
+        self.terminal_command = self.picker_command = self.confirmation_command = None
+        self.browser_history_command = self.browser_tab_command = None
+        self.notebook_command = self.explorer_command = self.field_page_command = None
 
     def reset_step_view(self):
         self._notebook_menu = ""

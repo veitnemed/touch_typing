@@ -16,7 +16,7 @@ class FieldCanvas(Gtk.Box):
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.add_css_class("field-live")
-        self.desktop = DesktopView()
+        self.desktop = DesktopView(owner.view_signals)
         self.desktop.reference_chrome = True
         self.desktop.notebook_command = lambda action, cell, offset, **extra: self.pointer(
             "notebook", action, cell=cell, offset=offset,
@@ -129,6 +129,10 @@ class FieldCanvas(Gtk.Box):
         target = active.get("id", "")
         self.owner.send("selection-pointer", session=state.get("session", ""), windowId=target,
                         source=source, action=action, **payload)
+
+    def release_view(self):
+        self.desktop.clear_commands()
+        self.owner = None
 
     def key_action(self, key):
         self.owner.key_down(key)

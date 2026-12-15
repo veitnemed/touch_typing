@@ -2151,6 +2151,8 @@ class Studio(Gtk.Application):
         if self.lab:
             if self.lab.active:
                 self.lab.leave()
+            self.lab.desktop.view_signals.close()
+            self.lab.desktop.clear_commands()
             self.lab = None
         if self.workout:
             self.stop(show_result=False)
@@ -2201,7 +2203,7 @@ class Studio(Gtk.Application):
         # A failed save or a temporary overlay must leave its handlers intact.
         clear(self.body)
         if selection is not None:
-            selection.view_signals.close()
+            selection.release_view()
         if getattr(self, "typing_progress_view", None) is not None:
             self.typing_progress_view.view_signals.close()
             self.typing_progress_view = None
@@ -2212,7 +2214,7 @@ class Studio(Gtk.Application):
             if not self.selection.state:
                 self.set_lesson_header()
                 error = self.banner.get_label()
-                self.selection.view_signals.close()
+                self.selection.release_view()
                 self.selection = None
                 fallback = box(Gtk.Orientation.VERTICAL, 12, "page")
                 add(fallback, text("Не удалось запустить тренировку", "journey-section-title"),

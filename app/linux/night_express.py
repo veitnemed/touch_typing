@@ -201,6 +201,13 @@ class ExpressCanvas(ReferenceCanvas):
         self.cached_key = None
         self.queue_draw()
 
+    def release_view(self):
+        # The last snapshot can keep lesson actions in its pointer targets.
+        self.hits.clear()
+        self.notebook_text_hits.clear()
+        self.notebook_drag = self.owner = None
+        self.draw_vector = self.cached_texture = self.cached_key = None
+
     def paint(self, _widget, cr, w, h):
         self.hits = []
         self.notebook_text_hits = []

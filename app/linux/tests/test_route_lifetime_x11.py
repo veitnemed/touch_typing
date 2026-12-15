@@ -61,6 +61,7 @@ class RouteLifetime(Dashboard):
         self.snapshots = []
         self.checkpoints = 0
         self.detached = []
+        self.initial_counts = None
 
     def navigate(self, page, *args, **kwargs):
         start = perf_counter_ns()
@@ -87,6 +88,14 @@ class RouteLifetime(Dashboard):
         gc.collect()
         retired = {key: sum(ref() is not None for ref in handles[:-1])
                    for key, handles in self.watched.items()}
+        if cycle in (1, 12):
+            # Count Python wrappers and callbacks without retaining instances
+            # or collecting widget text, engine data or profile paths.
+            counts = Counter(type(obj).__name__ for obj in gc.get_objects())
+            if self.initial_counts is None:
+                self.initial_counts = counts
+            else:
+                print("Route growth", json.dumps((counts - self.initial_counts).most_common(30)), flush=True)
         current = dict(cycle=cycle, gtk_kib=resident_kib("self"), engine_kib=resident_kib(self.engine.process.pid),
                        retired=retired, pending=self.engine.pending.qsize(), inputs=self.checkpoints)
         self.snapshots.append(current)
@@ -145,14 +154,22 @@ class RouteLifetime(Dashboard):
         yield from self.dashboard()
 
     def examine_other_views(self):
+        results = {}
         for ident in ("run-cells", "field-code-11", "night-express"):
-            probes = []
+            probes = defaultdict(list)
             for _ in range(3):
                 yield from self.section("home")
                 yield from self.activate(self.home_cards["code"])
                 yield from self.activate(self.selection_training_cards[ident])
                 yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
-                probes.append(self.selection.weak_ref())
+                probes["lesson"].append(self.selection.weak_ref())
+                if ident == "run-cells":
+                    probes["notebook"].append(self.selection.notebook_surface.weak_ref())
+                    probes["demo"].append(self.selection.notebook_demo_surface.weak_ref())
+                else:
+                    probes["canvas"].append(self.selection.canvas.weak_ref())
+                    if ident.startswith("field-"):
+                        probes["desktop"].append(self.selection.canvas.desktop.weak_ref())
                 yield from self.chord("Esc")
                 yield from self.until(lambda: self.selection.state["paused"])
                 yield from QA.chord(self, "Esc")
@@ -161,7 +178,12 @@ class RouteLifetime(Dashboard):
             for _ in range(8):
                 yield
             gc.collect()
-            print("Other views", ident, "retained", sum(p() is not None for p in probes), flush=True)
+            for _ in range(3):
+                yield
+            gc.collect()
+            results[ident] = {key: sum(p() is not None for p in handles) for key, handles in probes.items()}
+            print("Other views", ident, "retained", results[ident], flush=True)
+        return results
 
     def exercise(self):
         self.focus_window()
@@ -178,10 +200,11 @@ class RouteLifetime(Dashboard):
             name: dict(count=len(values), first_ms=round(values[0], 3), p50_ms=percentile(values[1:], .5),
                        p95_ms=percentile(values[1:], .95))
             for name, values in sorted(self.timings.items()) if len(values) >= 2})
-        (out / "route-lifetime.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Route calls", json.dumps(self.calls, sort_keys=True), flush=True)
         print("Route times", json.dumps(report["transitions"], sort_keys=True), flush=True)
-        yield from self.examine_other_views()
+        report["other_views"] = yield from self.examine_other_views()
+        (out / "route-lifetime.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        assert not any(any(retained.values()) for retained in report["other_views"].values()), report["other_views"]
         assert not any(self.snapshots[-1]["retired"].values()), self.snapshots[-1]
         assert all(row["pending"] == 0 for row in self.snapshots)
         print("PASS twelve keyboard returns after a completed editor action, no retained pages", flush=True)

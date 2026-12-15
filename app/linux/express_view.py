@@ -511,6 +511,10 @@ class ExpressView(Gtk.Box):
             self.release_shortcuts()
             self.send("selection-pause")
 
+    def release_view(self):
+        self.view_signals.close()
+        self.canvas.release_view()
+
     def leave(self):
         if not getattr(self, "_live_discarded", False):
             if workspace_request(self, "selection-leave") is not True:

@@ -1448,8 +1448,7 @@ class SelectionNotebook(DesktopView):
     __gtype_name__ = "TouchTypingSelectionNotebook"
 
     def __init__(self, owner, *, demonstration=False):
-        super().__init__()
-        self.owner = owner
+        super().__init__(owner.view_signals)
         self.demonstration = demonstration
         self.lesson_state = None
         self.scene = {"fieldMission": True}
@@ -1906,6 +1905,12 @@ class SelectionLive(Gtk.Box):
             # Never replay a key or a save after a transport failure.
             self.host.navigate("selection-catalog", manual=False)
         return state
+
+    def release_view(self):
+        self.view_signals.close()
+        if self.notebook_surface is not None:
+            self.notebook_surface.clear_commands()
+            self.notebook_demo_surface.clear_commands()
 
     def leave(self):
         if not getattr(self, "_live_discarded", False):
