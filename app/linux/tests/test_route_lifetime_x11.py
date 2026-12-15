@@ -16,6 +16,7 @@ from test_dashboard_x11 import Dashboard
 from test_editor_workshop import gestures
 from test_preview2_native import QA
 from test_typing_mixed_native import out
+from gi.repository import Gtk
 
 
 def resident_kib(pid):
@@ -27,6 +28,24 @@ def percentile(values, fraction):
     return round(sorted(values)[math.ceil(len(values) * fraction) - 1], 3)
 
 
+def detached_widgets(editor):
+    """Count only top-level objects held by this editor outside the GTK tree.
+
+    Some may be intentional (for example a popup awaiting its first use).
+    Check the names and ownership before classifying any of these as waste.
+    Do not keep widgets or closures from this pass in the sample.
+    """
+    def descendants(control):
+        return 1 + sum(descendants(child) for child in control)
+
+    held = {}
+    for scope, owner in (("editor", editor), ("demo", editor.demo)):
+        for name, value in vars(owner).items():
+            if isinstance(value, Gtk.Widget) and value.get_parent() is None and value.get_root() is None:
+                held.setdefault(value, (scope + "." + name, descendants(value)))
+    return dict(sorted(held.values()))
+
+
 class RouteLifetime(Dashboard):
     def __init__(self):
         super().__init__()
@@ -36,6 +55,7 @@ class RouteLifetime(Dashboard):
         self.watched = defaultdict(list)
         self.snapshots = []
         self.checkpoints = 0
+        self.detached = []
 
     def navigate(self, page, *args, **kwargs):
         start = perf_counter_ns()
@@ -106,6 +126,7 @@ class RouteLifetime(Dashboard):
         yield from self.activate(self.selection_training_cards["comments"])
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         self.watch("editor", self.selection)
+        self.detached.append(detached_widgets(self.selection))
         initial = self.selection.state["solved"]
         for chord in gestures(self.selection.state, "ubuntu"):
             yield from self.chord(chord)
@@ -127,7 +148,9 @@ class RouteLifetime(Dashboard):
             if cycle in (1, 3, 6, 9, 12):
                 yield from self.measure(cycle)
         assert self.checkpoints == 12 and not self.engine.disconnected and not self.engine.storage_error
-        report = dict(samples=self.snapshots, calls=self.calls, transitions={
+        totals = [sum(roots.values()) for roots in self.detached]
+        print("Editor detached", json.dumps(dict(first=self.detached[0], counts=totals), sort_keys=True), flush=True)
+        report = dict(samples=self.snapshots, calls=self.calls, detached=self.detached, transitions={
             name: dict(count=len(values), first_ms=round(values[0], 3), p50_ms=percentile(values[1:], .5),
                        p95_ms=percentile(values[1:], .95))
             for name, values in sorted(self.timings.items()) if len(values) >= 2})
