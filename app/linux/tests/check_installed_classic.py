@@ -110,7 +110,7 @@ def visible_tape(window):
     return digest.hexdigest()
 
 
-def next_char(server, done, total, until_second=False):
+def next_char(server, done, total, until_second=False, *, text=None):
     deadline = monotonic() + 6
     while monotonic() < deadline:
         state = stream()
@@ -118,7 +118,10 @@ def next_char(server, done, total, until_second=False):
             if until_second and state[3] == '2':
                 return None
             char = state[2]
-            assert char == " " or char.isascii() and char.islower(), state
+            if text is None:
+                assert char in "dfjk ", state
+            else:
+                assert text[done] == char, (state, text[done])
             code = server.keysym_to_keycode(XK.string_to_keysym("space" if char == " " else char))
             assert code
             xtest.fake_input(server, X.KeyPress, code)
@@ -295,11 +298,12 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
     assert done == 0 and 700 <= total <= 1100
     entered = ""
     assert cycle == "1", cycle
+    known = "".join(source) if source else None
     if source:
-        assert sum(map(len, source)) == total
+        assert len(known) == total
         print("KNOWN source", [len(part) for part in source], flush=True)
     for index in range(551):
-        char = next_char(server, index, total, until_second=True)
+        char = next_char(server, index, total, until_second=True, text=known)
         if char is None:
             break
         entered += char
@@ -309,7 +313,7 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
     assert 350 <= len(entered) <= 550 and stream()[3] == "2"
     picture(window, proof / "04-boundary.png")
     for _ in range(7):
-        entered += next_char(server, len(entered), total)
+        entered += next_char(server, len(entered), total, text=known)
     wait_for(lambda: (stream() or ())[:2] == (len(entered), total), "lost progress")
     before = stream()
     # The longest correct-key effect lasts 460 ms, including milestone sparks.
@@ -353,7 +357,7 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
         assert ElementTree.parse(path).findtext("ClassicTypingDraft") == draft
         actual = ""
         while len(entered) + len(actual) < total:
-            char = next_char(server, len(entered) + len(actual), total)
+            char = next_char(server, len(entered) + len(actual), total, text=known)
             assert char == remaining[len(actual)], (len(actual), char)
             actual += char
         assert actual == remaining
@@ -376,28 +380,31 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
         catalog(server, reopened, proof, "09")
         assert not name_present("Продолжить ·")
     assert completed() == stamp
-    new_attempt(server, app, desktop, env, proof, "Закрыть без сохранения", "10")
-    assert completed() == stamp
-    new_total = new_attempt(server, app, desktop, env, proof, "Сохранить и закрыть", "11")
-    other = ElementTree.parse(path).findtext("ClassicTypingDraft")
-    assert other and json.loads(other)["id"] != expected_id
-    assert json.loads(other)["total"] == new_total
-    other, new_total = retry_replacement(server, app, desktop, env, proof, path, other)
-    with launch(server, desktop, env, app) as reopened:
-        catalog(server, reopened, proof, "12")
-        assert name_present(f"Продолжить · 2/{new_total}")
-        reject(server, reopened, cancel=True, proof=proof)
-        assert ElementTree.parse(path).findtext("ClassicTypingDraft") == other
-        assert name_present(f"Продолжить · 2/{new_total}")
-        reject(server, reopened, cancel=False, proof=proof)
-        wait_for(lambda: not name_present("Продолжить ·"), "stale card after removal")
-        picture(reopened, proof / "13-forgotten.png")
-    assert completed() == stamp
-    print("PASS closing without saving, cancelling and confirming the separate removal", flush=True)
-    report = dict(knownSource=bool(source), replacementRetried=True, discardConfirmed=True, tapeSha256=tape,
+    if not source:
+        new_attempt(server, app, desktop, env, proof, "Закрыть без сохранения", "10")
+        assert completed() == stamp
+        new_total = new_attempt(server, app, desktop, env, proof, "Сохранить и закрыть", "11")
+        other = ElementTree.parse(path).findtext("ClassicTypingDraft")
+        assert other and json.loads(other)["id"] != expected_id
+        assert json.loads(other)["total"] == new_total
+        other, new_total = retry_replacement(server, app, desktop, env, proof, path, other)
+        with launch(server, desktop, env, app) as reopened:
+            catalog(server, reopened, proof, "12")
+            assert name_present(f"Продолжить · 2/{new_total}")
+            reject(server, reopened, cancel=True, proof=proof)
+            assert ElementTree.parse(path).findtext("ClassicTypingDraft") == other
+            assert name_present(f"Продолжить · 2/{new_total}")
+            reject(server, reopened, cancel=False, proof=proof)
+            wait_for(lambda: not name_present("Продолжить ·"), "stale card after removal")
+            picture(reopened, proof / "13-forgotten.png")
+        assert completed() == stamp
+        print("PASS closing without saving, cancelling and confirming the separate removal", flush=True)
+    report = dict(knownSource=bool(source), tapeSha256=tape,
                   cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
+    if not source:
+        report.update(replacementRetried=True, discardConfirmed=True)
     (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS exact text, position, remaining input, original identity and one result", report, flush=True)
 
