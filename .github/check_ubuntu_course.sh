@@ -19,7 +19,7 @@ cp "$artifacts"/{SOURCE-SHA.txt,SHA256SUMS.txt} "$proof/"
 export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
 export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine" NABIRASHKA_UPDATE_OFFLINE=1
 
-for check in installed_files known_lesson; do
+for check in installed_files known_lesson edited_start; do
     mkdir -p "$proof/$check"
     cp "$proof/SOURCE-SHA.txt" "$proof/$check/"
     xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \

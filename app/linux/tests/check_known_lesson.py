@@ -68,26 +68,57 @@ def check_editor(window):
     finally:
         print("EDITOR", boxes, flush=True)
     assert boxes.keys() == names, names - boxes.keys()
+    # AT-SPI reports logical child allocations before Gtk's scale transform.
+    # The text view also loses one scrollbar width with a long passage. Compare
+    # siblings in that coordinate system, and measure visibility in X11 pixels.
     for name, (x, y, w, h) in boxes.items():
-        # AT-SPI can report logical coordinates from inside the scaled GTK
-        # child. Its coordinate system does not include X11 frame offsets.
-        assert 0 <= x < x + w <= size.width, (name, x, w)
-        assert 0 <= y < y + h <= size.height, (name, y, h)
+        assert x >= 0 and y >= 0 and w > 0 and h > 0, (name, x, y, w, h)
+    buttons = [boxes[n] for n in ("Сохранить набор", "Начать печать", "Объём и таймер", "True Type", "Удалить")]
+    x, y, w, h = boxes["Содержимое набора печати"]
+    assert boxes["Найти в библиотеке"][0] < x
+    assert max(boxes[n][1] + boxes[n][3] for n in ("Название набора печати", "Текст или код")) <= y
+    assert all(y + h <= top and x <= left and left + width <= x + w for left, top, width, _ in buttons)
+    assert all(left[0] + left[2] <= right[0] for left, right in zip(buttons, buttons[1:]))
 
-    # Check the actual unscaled window as well. The panels must end before
-    # the outer gutters on both sides and below the last row of buttons.
-    # In the old layout the form filled the right gutter, and the focused
-    # save button reached the bottom edge after a warning.
-    def pixels(x, y, width, height):
-        data = window.get_image(x, y, width, height, X.ZPixmap, 0xffffffff).data
-        return set(zip(data[0::4], data[1::4], data[2::4]))
+    data = window.get_image(0, 0, size.width, size.height, X.ZPixmap, 0xffffffff).data
+    assert len(data) == 4 * size.width * size.height
 
-    background = pixels(12, 196, 3, 3)
-    assert len(background) == 1
-    for edge in ((10, 240, 5, 346), (944, 240, 5, 346), (15, 587, 930, 5)):
-        colors = pixels(*edge)
-        assert colors == background, ("clipped editor", edge, len(colors))
-    assert len(pixels(300, 270, 575, 280)) > 100, "missing editor contents"
+    def pixel(x, y):
+        offset = 4 * (size.width * y + x)
+        return data[offset:offset + 3]
+
+    check_editor_pixels(pixel)
+
+
+def check_editor_pixels(pixel):
+    """Read the rendered 960×600 frame, with and without the warning banner."""
+    background = pixel(12, 196)
+    for x0, y0, w, h in ((10, 240, 5, 346), (944, 240, 5, 346), (15, 587, 930, 5)):
+        assert all(pixel(x, y) == background for y in range(y0, y0 + h)
+                   for x in range(x0, x0 + w)), ("clipped editor", x0, y0)
+    assert len({pixel(x, y) for y in range(270, 550) for x in range(300, 875)}) > 100, "missing contents"
+
+    def spans(y, start, end, surface):
+        # Half-open horizontal intervals bounded by the surrounding colour.
+        edges = [x for x in range(start, end)
+                 if (pixel(x, y) == surface) != (pixel(x - 1, y) == surface)]
+        assert len(edges) % 2 == 0, (y, edges)
+        return list(zip(edges[::2], edges[1::2]))
+
+    # Both panels, a field bounded on both sides, and five separate button
+    # faces near the top and bottom of the action row inside the right panel.
+    library, form = spans(420, 12, 948, background)
+    assert 20 <= library[0] < library[1] < form[0] < form[1] <= 940
+    start, end = form[0] + 4, form[1] - 4
+    panel = pixel(start, 420)
+    assert panel != background
+    field, = spans(420, start, end, panel)
+    assert start < field[0] < field[1] < end and field[1] - field[0] >= 500
+    for y in (520, 545):
+        assert spans(y, 12, 948, background) == [library, form]
+        buttons = spans(y, start, end, panel)
+        assert len(buttons) == 5 and all(start < l and r < end and r - l >= 60 for l, r in buttons), (y, buttons)
+        print("VISIBLE", y, "field", field, "buttons", buttons, flush=True)
 
 
 def known_cycles(server, window, proof):

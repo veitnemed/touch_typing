@@ -317,7 +317,7 @@ class FileOrderHints(FieldDesktopCase):
                 state, _, column, edge, criterion, target = self.source("ubuntu", number, seed)
                 wrong = "End" if state["rows"][0] == target else "Home"
                 state = self.keys(wrong, "F1")
-                self.assertIn("F10, Esc", state["hint"])
+                self.assertIn("F10, Esc, Tab × 3, Пробел", state["hint"])
                 self.assertEqual("folder", self.active(self.keys("F10"))["fieldPage"]["fileMenu"]["kind"])
                 for key, control in (("Esc", "location"), ("Tab", "search"), ("Tab", "layout"), ("Tab", "view"),
                                      ("LShift+Tab", "layout"), ("Tab", "view")):
@@ -389,8 +389,6 @@ class FileOrderHints(FieldDesktopCase):
                     state = self.keys(wrong, "F1")
                     self.assertNotEqual(target, state["rows"][state["cursor"]])
                     self.assertTrue(state["hint"].startswith("Alt+V" if desktop == "windows" else "Параметры вида"))
-                    if desktop == "ubuntu":
-                        self.assertIn("F10, Esc, Tab три раза, Пробел", state["hint"])
                     expected_option = re.search(r"выберите «([^»]+)»", state["hint"])[1]
                     menu = self.open_sort_menu(desktop, state)
                     self.assertIn(expected_option, menu["hint"])
