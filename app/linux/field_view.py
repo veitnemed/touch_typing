@@ -246,14 +246,24 @@ class FieldCanvas(Gtk.Box):
             self.hint.set_label("")
         self.feedback.set_visible(bool(self.feedback.get_label()))
         self.hint.set_visible(bool(self.hint.get_label()))
-        if self.editor and not (paused or scene.get("examMode")):
-            # Use only the text of the visible status bar. The engine can
+        files = active_window.get("app") == "files" and (active_window.get("fieldPage") or {}).get("kind") == "ubuntu"
+        if (self.editor or files) and not (paused or scene.get("examMode")):
+            # Expose only visible instructions and feedback. The engine can
             # supply an unrequested hint even while its label is empty.
+            if files:
+                scene["_nativeFileStatus"] = True
             labels = (self.task, self.feedback, self.hint)
             if finished:
-                scene["_nativeEditorResult"] = self.task.get_label()
+                scene["_nativeTaskResult"] = self.task.get_label()
                 labels = labels[1:]
-            scene["_nativeEditorDescription"] = " ".join(label.get_label() for label in labels if label.get_visible())
+            description = [label.get_label() for label in labels if label.get_visible()]
+            if files and not finished:
+                tabs = active_window["fieldPage"].get("tabs") or ()
+                if tabs:
+                    description.append("Вкладки. " + " · ".join(
+                        f'{i} — {tab["title"]}' + (" (открыта)" if tab.get("active") else "")
+                        for i, tab in enumerate(tabs, 1)))
+            scene["_nativeTaskDescription"] = " ".join(description)
         self.desktop.update(scene)
         if state.get("saveError") or (state.get("failed") and (not terminal or error)):
             self.feedback.add_css_class("field-live-error")

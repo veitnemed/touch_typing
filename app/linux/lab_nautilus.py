@@ -10,6 +10,55 @@ FILE_DETAIL = "#545456"
 FILE_FOCUS = "#68686a"
 
 
+def file_readout(window):
+    """Announce the visible Files control. Do not read goal, hints or clipboard."""
+    page = window.get("fieldPage") or {}
+    controls = {"location": "Меню папки", "search": "Поиск", "layout": "Вид списка или сетки",
+                "view": "Параметры вида"}
+    if props := page.get("properties"):
+        return "Свойства. " + " · ".join(props[k] for k in ("name", "type", "size", "location", "modified")
+                                         if props.get(k))
+    if menu := page.get("fileMenu"):
+        title = {"main": "Главное меню", "folder": "Меню папки", "view": controls["view"],
+                 "context": "Контекстное меню"}.get(menu.get("kind"), "Меню")
+        options, index = menu.get("rows") or [], menu.get("index", -1)
+        if not 0 <= index < len(options):
+            return title
+        current = options[index]
+        state = " · отмечено" if current.get("checked") else ""
+        return f'{title}. {current["label"]}{state}'
+    if control := controls.get(page.get("fileToolbar")):
+        return "Панель инструментов. " + control
+    focus = window.get("focus")
+    field = {"file-address": "Адрес папки", "file-search": "Поиск",
+             "file-name": "Имя новой папки" if page.get("field") == "folder" else "Имя файла"}.get(focus)
+    if field:
+        value = window.get("input") or ""
+        return f"{field}. {value or 'Пустое поле'}"
+    entries = window.get("entries") or []
+    if not entries:
+        return "Нет совпадений" if focus == "file-results" else "Папка пуста"
+    index = page.get("cursor", window.get("item", -1))
+    if not isinstance(index, int) or not 0 <= index < len(entries):
+        return f"Объектов в папке — {len(entries)}"
+    item = entries[index]
+    detail = [f'Строка {index + 1} из {len(entries)}. {item["title"]}']
+    if not page.get("grid") and item.get("detail"):
+        detail.append(item["detail"])
+    if page.get("sort") and not page.get("grid"):
+        order = {"name": "по имени", "modified": "по дате", "size": "по размеру",
+                 "type": "по типу"}.get(page["sort"])
+        if order:
+            detail.append("Сортировка " + order + (", по убыванию" if page.get("descending") else ", по возрастанию"))
+    if isinstance(page.get("selected"), list):
+        selected = page["selected"]
+        if index not in selected:
+            detail.append("Текущая строка не выделена")
+        if len(selected) > 1:
+            detail.append(f"Выделено объектов — {len(selected)}")
+    return " · ".join(detail)
+
+
 class NautilusSurface:
     def field_gnome_files(self, window, x, y, w, h):
         """Nautilus-style field workspace, drawn from the actual window state."""
