@@ -14,6 +14,31 @@ import time
 ROOT = Path(__file__).resolve().parent
 
 
+def diagnostic_result(path, success):
+    """Describe a finished check without claiming that missing stages passed."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "Не удалось прочитать отчёт. Проверьте папку " + str(path.parent)
+    if not isinstance(report, dict):
+        return "Не удалось распознать отчёт. " + str(path)
+    if report.get("status") == "blocked":
+        missing = ", ".join(str(name) for name in report.get("missing") or [])
+        return f"Для проверки окна GNOME нужны {missing or 'компоненты рабочего стола'}. Отчёт {path}"
+    checks = report.get("checks")
+    if not isinstance(checks, list):
+        checks = []
+    course = next((c for c in checks if isinstance(c, dict) and c.get("name") == "live-course"), {})
+    summary = course.get("summary")
+    cards = summary.get("cards") if isinstance(summary, dict) else None
+    if (success and report.get("status") == "passed" and isinstance(cards, int) and cards > 0
+            and all(isinstance(c, dict) and c.get("status") == "passed" for c in checks)):
+        return f"Проверки пройдены. Открыто занятий Live в профиле Ubuntu — {cards}. Отчёт {path}"
+    if course.get("status") == "failed":
+        return "Не удалось открыть все занятия Live и их подсказки. Отчёт " + str(path)
+    return "Автопроверка не завершилась успешно. Отчёт " + str(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Автоматическая проверка учебного тренажёра")
     parser.add_argument("--output", type=Path, default=Path.cwd() / "typing-check-results")
@@ -94,7 +119,7 @@ def run_checks(args):
     environment.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(tests))), WAYLAND_DISPLAY="training-qa",
                        TOUCH_TYPING_QA_OUTPUT=str(args.output), TOUCH_TYPING_QA_SEED=str(args.seed))
     report = {"status": "running", "started": datetime.now(timezone.utc).isoformat(), "seed": args.seed,
-              "isolated": True, "platform": "linux", "windowsNative": "requires Test-Live-UI.ps1 on Windows", "checks": [], "coverage": ["physical EN/RU keys", "four application classes and integrated workday", "52 complete missions", "selection pixels and caret", "untimed and count-limited sessions",
+              "isolated": True, "platform": "linux", "windowsNative": "requires Test-Live-UI.ps1 on Windows", "checks": [], "coverage": ["physical EN/RU keys", "current Ubuntu course starts and first hints", "archived Live missions and workday regression tests", "selection pixels and caret", "untimed and count-limited sessions",
               "forms and confirmations", "held modifiers", "capture lifecycle", "single left Windows key",
               "connected scenarios", "shortcut-only Chrome and VS Code", "F11 versus Print",
               "Space resumes and Enter stays in the scene", "independent wrong-key highlight"]}
@@ -142,6 +167,7 @@ def run_checks(args):
             for name in projects:
                 check(name, [dotnet, "run", "--project", str(tests / (name + ".csproj"))], timeout=300)
         if not (args.terminal_only or args.system_typing_native or args.layout_picker or args.selection_keypad or args.field_live):
+            check("live-course", [sys.executable, str(tests / "check_current_course.py")])
             check("missions", [sys.executable, str(tests / "test_live_missions.py")], timeout=300)
             check("bash-practical-journal", [sys.executable, str(tests / "test_terminal_practical.py")])
             check("powershell-practical-journal", [sys.executable, str(tests / "test_terminal_powershell.py")])

@@ -58,7 +58,7 @@ install -m 644 -- "$source_dir/tests/fixtures/preview7-original-csv-context.xml.
 install -m 644 -- "$source_dir/tests/fixtures/preview7-original-quick-open-typo.xml.gz" "$target/qa/fixtures/"
 install -m 644 -- "$source_dir/tests/test_live_missions.py" "$source_dir/tests/test_practice.py" "$source_dir/tests/test_lab_window.py" "$source_dir/tests/test_source_note_window.py" "$source_dir/tests/test_wayland_window.py" "$source_dir/tests/test_ui_controls.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_live_options_wayland.py" "$target/qa/"
-install -m 644 -- "$source_dir/tests/test_selection_live.py" "$source_dir/tests/catalog_expectations.py" "$target/qa/"
+install -m 644 -- "$source_dir/tests/test_selection_live.py" "$source_dir/tests/catalog_expectations.py" "$source_dir/tests/check_current_course.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_editor_workshop.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_chrome_tab_search.py" "$source_dir/tests/test_terminal_disk_space.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_editor_course.py" "$source_dir/tests/test_editor_notebooks.py" "$source_dir/tests/test_editor_guide_note.py" \

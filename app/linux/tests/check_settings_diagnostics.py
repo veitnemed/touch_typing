@@ -101,7 +101,12 @@ def run(archive, proof):
                             print("FAILED", row["name"], log[-1100:], flush=True)
                     assert summary["status"] == "passed"
                     assert returned, "running status should survive leaving settings"
-                    assert name_present("Проверки пройдены"), "the final result was sent to a removed panel"
+                    wait_for(lambda: name_present("Проверки пройдены"), "the final result was sent to a removed panel")
+                    assert name_present("Открыто занятий Live в профиле Ubuntu — 77")
+                    assert len(list(checks.glob("*/report.json"))) == 1
+                    course, = [item for item in summary["checks"] if item["name"] == "live-course"]
+                    assert course["summary"]["cards"] == 77 and course["summary"]["desktop"] == "ubuntu"
+                    print("PASS public course, isolated GNOME diagnostics, active status on return and final result", flush=True)
                 except Exception:
                     picture(window, proof / "interrupted.png")
                     raise
