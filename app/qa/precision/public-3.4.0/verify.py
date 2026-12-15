@@ -321,6 +321,47 @@ def check_time():
     print("PASS GTK 600 seconds, catalog returns and engine 1800 seconds")
 
 
+def check_load_runs():
+    index = read_json("memory.json")
+    assert set(index["jobs"]) == {"burst", "hour"}
+    assert len({r["job"] for r in index["jobs"].values()}) == 2
+    assert set(index["input"]) == {"3.3.2", "3.4.0"}
+    for version, product in index["input"].items():
+        release, = [r for r in read_csv("../releases-3.4.0.csv") if r["version"] == "v" + version]
+        assert product == {"commit": release["commit"], "archive": release["ubuntu_sha256"]}
+        for kind, check in index["jobs"].items():
+            assert re.fullmatch(r"[0-9a-f]{64}", check["artifact_sha256"])
+            data = (HERE / f"{kind}-{version}.csv").read_bytes()
+            assert sha256(data).hexdigest() == check["csv"][version]
+        burst = read_csv(f"burst-{version}.csv")
+        assert len(burst) == 180
+        for i, row in enumerate(burst, 1):
+            assert row["version"] == version and row["errors"] == row["pending"] == "0"
+            assert int(row["actions"]) == i * 120
+            assert int(row["rounds"]) == i * 6 and int(row["polls"]) == i * 600
+            assert int(row["rss_kib"]) == sum(int(row[k]) for k in ("anonymous_kib", "file_kib", "shared_kib"))
+        tail = [int(r["rss_kib"]) for r in burst[59:]]
+        assert max(tail) - min(tail) == 64
+        for column in ("wall_s", "key_events"):
+            values = [float(row[column]) for row in burst]
+            assert values == sorted(set(values)) and values[0] > 0
+        timed = read_csv(f"hour-{version}.csv")
+        assert len(timed) == 42 and all(r["errors"] == "0" and r["minutes"] == "60" for r in timed)
+        assert float(timed[-1]["wall_s"]) >= 3600
+        for column in ("wall_s", "active_s", "rounds", "actions", "key_events", "polls"):
+            values = [float(row[column]) for row in timed]
+            assert values == sorted(values) and values[0] > 0
+        for index_in_run, row in enumerate(timed):
+            period, point = divmod(index_in_run, 7)
+            rounds = period * 6 + min(point + 1, 6)
+            assert (int(row["rounds"]), int(row["actions"])) == (rounds, 20 * rounds)
+            assert float(row["p99_key_ms"]) >= float(row["p95_key_ms"]) >= float(row["p50_key_ms"]) > 0
+            assert int(row["rss_kib"]) > 0 and int(row["profile_bytes"]) > 0
+        for i, row in enumerate(timed[6::7], 1):
+            assert (int(row["active_s"]), int(row["actions"]), int(row["rounds"])) == (600 * i, 120 * i, 6 * i)
+        print("PASS", version, "21600 rapid actions and an independent 3600 s run with 720 actions")
+
+
 def main():
     if not __debug__:
         raise SystemExit("Run without -O so that all assertions are enabled.")
@@ -337,6 +378,7 @@ def main():
     check_guidance()
     check_retries()
     check_time()
+    check_load_runs()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+{
+  "sha": "fb85592250735eee124f7f0a86dc7add2424804f",
+  "run": 49662964072,
+  "input": {
+    "3.3.2": {
+      "commit": "c0c64ac6aae8a50d7f020d4917c9b5cd17ab5838",
+      "archive": "17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561"
+    },
+    "3.4.0": {
+      "commit": "23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1",
+      "archive": "5316ea930fbd91dad9a6903e85895584ea05ab5d612df7989c90c99a321f7a98"
+    }
+  },
+  "jobs": {
+    "hour": {
+      "job": 152966289537,
+      "artifact": 16941268649,
+      "artifact_sha256": "b076248159a5ec4ccf17f58caf472173c373e979db3fde44c8165b6b003dfa38",
+      "csv": {
+        "3.3.2": "15d02dad45ac1dd426ebe3e07eb3d5c412655abc4888219e0db0b948a8033a82",
+        "3.4.0": "d9190f514624b614bb7233a9198e88e985d175f5b2ea2e371dce564c414f5571"
+      }
+    },
+    "burst": {
+      "job": 152966289034,
+      "artifact": 16938230497,
+      "artifact_sha256": "6f76a1f146668ce566aff0c4315f02eb6dadcb7c9603391087714c6a4083a83e",
+      "csv": {
+        "3.3.2": "f54e3243f1c73b267609d5bac2586ead34ed308afc73e06998573edda37df209",
+        "3.4.0": "54732292676450ad87ae08305eee62b4d6ee736b1a35b6093adafada6020be09"
+      }
+    }
+  }
+}
