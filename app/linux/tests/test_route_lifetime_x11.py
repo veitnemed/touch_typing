@@ -88,7 +88,7 @@ class RouteLifetime(Dashboard):
         gc.collect()
         retired = {key: sum(ref() is not None for ref in handles[:-1])
                    for key, handles in self.watched.items()}
-        if cycle in (1, 12):
+        if cycle in (1, 12, 48, 72, 96, 120):
             # Count Python wrappers and callbacks without retaining instances
             # or collecting widget text, engine data or profile paths.
             counts = Counter(type(obj).__name__ for obj in gc.get_objects())

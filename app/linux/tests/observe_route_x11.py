@@ -1,4 +1,4 @@
-"""Check 48 consecutive returns to the dashboard in a synthetic profile."""
+"""Check 120 consecutive returns to the dashboard in a synthetic profile."""
 import subprocess
 from test_route_lifetime_x11 import RouteLifetime
 
@@ -17,13 +17,13 @@ class Inspect(RouteLifetime):
         self.focus_window()
         yield from self.os_layout("EN")
         yield from self.ready()
-        for cycle in range(1, 49):
+        for cycle in range(1, 121):
             yield from self.cycle()
-            if cycle in (1, 3, 6, 9, 12, 18, 24, 36, 48):
+            if cycle in (1, 3, 6, 9, 12, 18, 24, 36, 48, 60, 72, 84, 96, 108, 120):
                 yield from self.measure(cycle)
-        assert self.checkpoints == 48 and not self.engine.disconnected and not self.engine.storage_error
+        assert self.checkpoints == 120 and not self.engine.disconnected and not self.engine.storage_error
         assert not any(any(row["retired"].values()) or row["pending"] for row in self.snapshots)
-        print("PASS 48 keyboard returns to dashboard", flush=True)
+        print("PASS 120 keyboard returns to dashboard", flush=True)
 
 
 if __name__ == "__main__":

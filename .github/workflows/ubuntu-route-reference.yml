@@ -10,7 +10,7 @@ permissions:
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 7
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,20 +28,31 @@ jobs:
           sudo apt-get "${sources[@]}" update -qq
           sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas
           bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
-      - name: Enter file order lessons from public Ubuntu cards
+      - name: Check public keyboard focus, desktop cards and editor finish
         run: |
           /usr/bin/python3 -B - <<'PY'
           from app import check
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_files_order_x11", "observe_route_x11")
+          check.GTK_SUITES = ("observe_live_focus_x11",)
+          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
+          PY
+      - name: Check 120 full returns in the same process
+        if: always()
+        run: |
+          /usr/bin/python3 -B - <<'PY'
+          from app import check
+          from pathlib import Path
+          import os
+          temp = Path(os.environ["RUNNER_TEMP"])
+          check.GTK_SUITES = ("observe_route_x11",)
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: files-order-gtk
-          path: ${{ runner.temp }}/qa/observe_files_order_x11/
+          name: live-focus-gtk
+          path: ${{ runner.temp }}/qa/observe_live_focus_x11/
           if-no-files-found: ignore
           retention-days: 5
