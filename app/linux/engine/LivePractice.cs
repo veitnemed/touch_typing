@@ -27,6 +27,7 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
 
     internal int Completed { get; private set; }
     internal bool Done { get; private set; }
+    internal bool Running => !Done && since.HasValue;
     internal bool Recall => recall || Completed > 0;
     internal void Assisted(PracticeAid source = PracticeAid.Hint)
     {
@@ -134,7 +135,7 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
         {
             duration, seconds, remaining = duration - seconds, activeMilliseconds = Done ? Time(now) : 0L,
             endReason = Done ? (elapsed >= Limit ? "time" : "user") : "",
-            running = !Done && since.HasValue, completed = Completed, solved = all, errors = misses,
+            running = Running, completed = Completed, solved = all, errors = misses,
             accuracy = SelectionTraining.Accuracy(all, misses), independent,
             @checked = Math.Max(0, Completed - (recall ? 0 : 1)), lastResult, done = Done,
             canExtend = CanExtend, saveError = saveError == null ? "" : "проверьте доступ к папке профиля и повторите сохранение.",

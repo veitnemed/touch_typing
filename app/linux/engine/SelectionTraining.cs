@@ -38,7 +38,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     internal override LiveSample Sample => new(Solved, errors, startedProject, runningSince.HasValue, Project.Title);
     internal override bool Finished => Solved == EditorProject.Total;
 
-    private long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
+    internal override long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
 
     private void Freeze(long now)
     {

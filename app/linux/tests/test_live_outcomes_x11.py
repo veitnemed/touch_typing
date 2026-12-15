@@ -24,10 +24,15 @@ class Outcomes(FieldWindow):
     def __init__(self):
         super().__init__()
         self.window_size = (960,600) if os.getenv('OUTCOME_SMALL') else (1672,941)
+        self.clock_responses = 0
     def do_activate(self): QA.do_activate(self)
     def call(self, operation, **payload):
         if operation == 'selection-start': payload.update(seed=13, verifyClock=True)
-        return super().call(operation, **payload)
+        result = super().call(operation, **payload)
+        if operation == 'selection-state' and result and result.get("clockOnly"):
+            assert payload.get("clockOnly") and result["session"] == payload["session"]
+            self.clock_responses += 1
+        return result
     def capture(self, name, scale):
         for _ in range(8): yield
         factor=self.ui_scale.factor
@@ -67,6 +72,14 @@ class Outcomes(FieldWindow):
         if scenario not in ('empty', 'demo-only', 'error-only'):
             yield from self.chord('F8')
             self.call('selection-test-clock', milliseconds=1500)
+        if scenario == 'clean':
+            original = view.state["files"]
+            before = self.clock_responses
+            yield from self.until(lambda: self.clock_responses > before)
+            assert view.state["files"] is original and view.state["solved"] == 1
+            assert view.state["practice"]["remaining"] == 599
+            assert view.practice_status.get_mapped() and view.practice_status.get_text() == "09:59"
+            print("PASS timer from diagnostic card kept files and displayed 09:59", flush=True)
         if scenario == 'cleanmulti':
             for key in (',', 'F8', 'LCtrl+Home', 'F8', ','):
                 yield from self.chord(key)

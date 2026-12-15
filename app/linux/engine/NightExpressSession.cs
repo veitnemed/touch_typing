@@ -41,7 +41,7 @@ internal sealed partial class NightExpressSession : EditorSession
     private bool ShowHint => manualHint ?? (taskErrors >= 2);
     private long elapsed;
     private long? runningSince;
-    private long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
+    internal override long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
 
     internal NightExpressSession(ExpressFreight data)
     {

@@ -65,6 +65,7 @@ internal abstract class EditorSession
         return updated;
     }
     internal abstract bool Paused { get; }
+    internal abstract long Time(long now);
     internal abstract int PreviewIndex { get; }
     internal abstract void Demonstrate(LivePreview demo, int progress);
     internal bool Saved { get; private protected set; }
@@ -262,6 +263,14 @@ internal sealed partial class PracticeService
             CompleteSelection(now, command == "selection-result");
             practice?.Sync(selection, now);
         }
+        // Only the active owner polling an unchanged, timed workspace can
+        // reuse its document. The live log advances on State(), even while idle.
+        if (command == "selection-state" && Flag(message, "clockOnly") &&
+            Text(message, "session") == selection.session && previewStart == null &&
+            practice is { Running: true } && !selection.Finished && !selection.Paused &&
+            selection is not FieldConsole { Following: true })
+            return new { selection.session, clockOnly = true, seconds = selection.Time(now) / 1000d,
+                         practice = practice.View(selection, now) };
         return selection.State(now);
     }
 }

@@ -407,7 +407,7 @@ class PracticePoller:
         interval = .35 if state.get("following") else 1.0
         if active and (state.get("following") or practice.get("running")) and time.monotonic() - self.last >= interval:
             self.last = time.monotonic()
-            owner.send("selection-state")
+            owner.send("selection-state", clockOnly=not state.get("following"))
         return GLib.SOURCE_CONTINUE
 
 
@@ -419,7 +419,15 @@ def workspace_request(view, operation, **payload):
     session = (view.state or {}).get("session")
     if session and operation != "selection-start":
         payload.setdefault("session", session)
-    return view.host.call(operation, **payload)
+    result = view.host.call(operation, **payload)
+    if operation == "selection-state" and isinstance(result, dict) and result.get("clockOnly"):
+        # Only the clock poll opts in. Never restore an old file over a new
+        # workspace or replace its state with an incomplete response.
+        if (not session or session != result.get("session") or session != (view.state or {}).get("session")
+                or getattr(view, "_workspace_closed", False)):
+            return None
+        return {**view.state, "seconds": result["seconds"], "practice": result["practice"]}
+    return result
 
 
 def start_recall(host, ident):

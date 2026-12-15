@@ -47,7 +47,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
     protected abstract string Outcome { get; }
     internal override LiveSample Sample => new(Solved, Errors, started, started && !paused && !Finished, Finished ? Outcome : "");
     internal override bool Finished => Solved == Total;
-    protected long Time(long now) => elapsed + (started && !paused && !Finished ? Math.Max(0, now - since) : 0);
+    internal override long Time(long now) => elapsed + (started && !paused && !Finished ? Math.Max(0, now - since) : 0);
 
     internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
