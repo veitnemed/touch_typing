@@ -324,15 +324,34 @@ def read_review_dictionary(path, max_bytes):
     return content.decode("utf-8-sig")
 
 
+class EditorDeskLayout(Gtk.LayoutManager):
+    """Centre the editor without making its previous width a new minimum."""
+
+    def do_get_request_mode(self, widget):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, widget, orientation, for_size):
+        child = widget.get_first_child()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum, natural, _, _ = child.measure(orientation, -1)
+            return minimum, max(minimum, min(natural, 1120)), -1, -1
+        return child.measure(orientation, min(for_size, 1120) if for_size >= 0 else 1120)
+
+    def do_allocate(self, widget, width, height, baseline):
+        column = min(width, 1120)
+        offset = Graphene.Point().init((width - column) // 2, 0)
+        widget.get_first_child().allocate(column, height, -1, Gsk.Transform.new().translate(offset))
+
+
 class EditorLibrary(Gtk.Box):
     """Searchable navigation shared by the two document editors."""
-    def __init__(self, heading, new_title, records, on_select):
+    def __init__(self, heading, new_title, records, on_select, *, compact=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add_css_class("editor-library")
         self.on_select = on_select
         self.index = 0
         self.set_hexpand(False)
-        self.set_size_request(255, -1)
+        self.set_size_request(215 if compact else 255, -1)
         self.query = Gtk.SearchEntry()
         self.query.set_property("placeholder-text", "Найти в библиотеке")
         bind_name(self.query, "Найти в библиотеке")
@@ -360,7 +379,7 @@ class EditorLibrary(Gtk.Box):
         self.empty.set_visible(not records)
         self.add_new = button(new_title, lambda: self.set_selected(0, force=True), "editor-new")
         header = add(row(6), expand(text(heading, "journey-name")), text(str(len(records)), "editor-count"))
-        view = scroll(self.list, 160)
+        view = scroll(self.list, 110 if compact else 160)
         view.set_vexpand(True)
         add(self, header, self.add_new, self.query, self.empty, view)
         self.query.connect("search-changed", self.filter)
@@ -4082,12 +4101,17 @@ class Studio(Gtk.Application):
                 if search.first is not None:
                     search.first.grab_focus()
                 return True
-        # A recording owns Ctrl+S in key_pressed, before this editor command.
-        if (self.mode == "shortcut-preset-editor" and key == "S"
+        # A recording owns Ctrl+S before the editor handles this command.
+        if (self.mode in ("editor", "shortcut-preset-editor") and key == "S"
                 and modifiers & Gdk.ModifierType.CONTROL_MASK
                 and not modifiers & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
                 and inside_widget(self.window.get_focus(), self.page)):
-            save = getattr(self.preset_editor, "preset_save", None)
+            if self.mode == "editor":
+                if self.editor_kind != "text" or not inside_widget(self.window.get_focus(), self.text_form):
+                    return False
+                save = self.set_save
+            else:
+                save = getattr(self.preset_editor, "preset_save", None)
             if save is not None and save.get_sensitive():
                 self.control_keycodes.add(keycode)
                 save.emit("clicked")
@@ -4527,7 +4551,8 @@ class Studio(Gtk.Application):
                 size = "  ·  команды Git целыми строками"
             elif index < 5 and standard:
                 size = "  ·  350–550 знаков в цикле"
-            self.typing_summary.set_label(f"{title}  ·  {caption}  ·  {timer}" + size)
+            start = "  ·  F5 — начать" if mode.startswith("set:") else ""
+            self.typing_summary.set_label(f"{title}  ·  {caption}  ·  {timer}" + size + start)
         self.typing_pick.connect("notify::selected", summarize)
         self.typing_level.connect("notify::selected", summarize)
         self.typing_cycles.connect("notify::selected", summarize)
@@ -5966,10 +5991,10 @@ class Studio(Gtk.Application):
                                       else self.navigate("typing"), "reference-quiet")
             self.page.append(catalog_heading("Редактор", tabs, back=self.editor_back))
         self.editor_host = expand(row(14, "editor-desk"), True)
-        self.editor_host.set_halign(Gtk.Align.CENTER)
-        self.editor_host.set_hexpand(True)
-        self.fit_page_width(self.page, self.editor_host)
-        self.page.append(self.editor_host)
+        desk = box()
+        desk.set_layout_manager(EditorDeskLayout())
+        desk.append(self.editor_host)
+        self.page.append(expand(desk, True))
         if self.editor_section == "text":
             self.edit_texts()
         else:
@@ -6007,10 +6032,10 @@ class Studio(Gtk.Application):
                 else:
                     tab.remove_css_class("active")
         library = EditorLibrary("Сочетания" if shortcut else "Тексты и символы",
-                                "+ Новое сочетание" if shortcut else "+ Новый набор", records, load)
+                                "+ Новое сочетание" if shortcut else "+ Новый набор", records, load, compact=not shortcut)
         library.set_visible(self.preset_draft is None)
         self.editor_host.append(library)
-        form = expand(box(gap=13))
+        form = expand(box(gap=13 if shortcut else 9))
         form.add_css_class("editor-form")
         form.set_valign(Gtk.Align.START)
         self.editor_host.append(form)
@@ -6205,16 +6230,22 @@ class Studio(Gtk.Application):
         records = [(item["title"], "Символы" if item.get("kind") == "Symbols" else "Текст и код")
                    for item in self.text_sets[1:]]
         self.text_choice, form = self.editor_workspace("text", records, self.load_text_form)
+        self.text_form = form
+        self.editor_heading.set_ellipsize(Pango.EllipsizeMode.END)
+        self.editor_heading.set_single_line_mode(True)
         self.set_title = bind_name(Gtk.Entry(), "Название набора печати")
         self.set_kind = bind_name(dropdown(["Текст или код", "Символы"]), "Тип набора")
         self.set_body = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
         bind_name(self.set_body, "Содержимое набора печати")
+        keys = "Ctrl+S — сохранить. Ctrl+Tab — перейти к кнопкам."
+        self.set_body.update_property([Gtk.AccessibleProperty.DESCRIPTION], [keys])
         self.set_body.add_css_class("mono")
         self.set_actions = row()
-        content = expand(scroll(self.set_body, 155), True)
+        content = expand(scroll(self.set_body, 112), True)
+        form.set_valign(Gtk.Align.FILL)
         content.set_overlay_scrolling(False)
         add(form, add(row(), expand(self.set_title), self.set_kind),
-            text("Пустая строка разделяет фрагменты текста. Для символов вводите одну группу на строку.", "muted", wrap=True),
+            text("Разделяйте тексты пустой строкой, группы символов — переносом строки. " + keys, "muted", wrap=True),
             content, self.set_actions)
         self.set_title.set_placeholder_text("Название набора")
         if selected_id:
@@ -6225,33 +6256,49 @@ class Studio(Gtk.Application):
     def load_text_form(self):
         item = self.text_sets[self.text_choice.get_selected()] or {}
         self.editor_heading.set_label(item.get("title") or "Новый набор")
+        self.editor_heading.set_tooltip_text(item.get("title") or None)
         self.set_id = item.get("id", "").removeprefix("set:")
         self.set_title.set_text(item.get("title", ""))
         self.set_kind.set_selected(int(item.get("kind") == "Symbols"))
         self.set_body.get_buffer().set_text(item.get("content", ""))
         clear(self.set_actions)
-        self.set_actions.append(button("Сохранить набор", self.save_text, "reference-primary"))
+        self.set_save = button("Сохранить набор", self.save_text, "reference-primary")
+        self.set_actions.append(self.set_save)
         if self.set_id:
             self.start_text_button = button("Начать печать", self.open_text_set)
             self.set_actions.append(self.start_text_button)
+            self.set_actions.append(button("Объём и таймер", lambda: self.open_text_set(options=True), "reference-quiet"))
             self.start_text_true_type_button = button("True Type", lambda: self.open_text_set(true_type=True),
                                                        "reference-quiet")
             self.start_text_true_type_button.set_tooltip_text("Начать свободный ввод своего текста")
             self.set_actions.append(self.start_text_true_type_button)
             self.set_actions.append(button("Удалить", lambda: self.confirm_delete("typing-delete-set", self.set_id)))
 
-    def open_text_set(self, *, true_type=False):
-        mode = "set:" + self.set_id
+    def text_set_content(self):
+        buffer = self.set_body.get_buffer()
+        return buffer.get_text(*buffer.get_bounds(), False)
+
+    def open_text_set(self, *, true_type=False, options=False):
+        item = self.text_sets[self.text_choice.get_selected()]
+        if not item or (self.set_title.get_text(), self.set_kind.get_selected(), self.text_set_content()) != (
+                item["title"], int(item.get("kind") == "Symbols"), item["content"]):
+            self.message("Набор изменён. Сохраните его сочетанием Ctrl+S.")
+            self.set_save.grab_focus()
+            return
+        mode = item["id"]
         self.typing_choice = mode
         self.navigate("typing")
+        if options:
+            self.typing_settings.set_expanded(True)
+            self.typing_cycles.grab_focus()
+            return
         # Register the return path before the engine replies asynchronously.
         origin = ("editor-true-type" if true_type else "editor", mode, 0)
         self.start_typing(true_type=true_type, exam_mode=False, editor_origin=origin)
 
     def save_text(self):
-        buffer = self.set_body.get_buffer()
         self.apply_editor("typing-save-set", id=self.set_id, title=self.set_title.get_text(),
-                          symbols=self.set_kind.get_selected() == 1, content=buffer.get_text(*buffer.get_bounds(), False))
+                          symbols=self.set_kind.get_selected() == 1, content=self.text_set_content())
 
     def confirm_delete(self, operation, item_id):
         title = "Удалить личное сочетание?" if operation == "shortcut-delete" else "Удалить личный набор?"
@@ -6304,6 +6351,9 @@ class Studio(Gtk.Application):
             self.message()
             if self.editor_kind == "shortcut":
                 self.editor_notice.set_label("Изменения сохранены.")
+            elif operation == "typing-save-set" and self.set_id:
+                self.start_text_button.grab_focus()
+                return
         (self.editor_choice if self.editor_kind == "shortcut" else self.text_choice).focus_selection()
 
     def build_result(self, kind, result, settings, completed):
