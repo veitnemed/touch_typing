@@ -173,6 +173,14 @@ def format_accuracy(value):
     return "< 100%" if value < 100 and rounded == "100" else rounded + "%"
 
 
+def earlier_drill_caption(lesson):
+    record = lesson.get("earlierDrill")
+    if not record:
+        return ""
+    duration = "< 1" if record["seconds"] < 1 else f"{record['seconds']:.0f}"
+    return f"Прежний урок F8  ·  {format_accuracy(record['accuracy'])} · ошибок {record['errors']} · {duration} с"
+
+
 def reveal_practice_control(control):
     """Keep keyboard focus visible even after the skills section grows."""
     root = control.get_root()
@@ -1473,13 +1481,16 @@ def make_catalog(host, catalog):
                   if best else "")
         if detail:
             content.append(catalog_copy(detail, "workshop-card-detail"))
+        earlier = earlier_drill_caption(lesson)
+        if earlier:
+            content.append(catalog_copy(earlier, "workshop-card-detail"))
         if not allowed:
             content.append(text("Скоро появится", "workshop-card-detail"))
         card.set_child(content)
         card.connect("notify::has-focus", reveal_catalog_card)
         card.set_sensitive(allowed)
         accessible = ". ".join(str(part) for part in (f"Урок {number}", lesson.get("title", ""),
-                                 lesson.get("description", ""), lesson.get("skill", ""), shortcuts, detail) if part)
+                                 lesson.get("description", ""), lesson.get("skill", ""), shortcuts, detail, earlier) if part)
         bind_name(card, accessible)
         card.set_tooltip_text(accessible)
         host.selection_training_cards[lesson_id] = card

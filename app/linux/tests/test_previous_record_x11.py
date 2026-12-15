@@ -40,6 +40,15 @@ class PreviousRecord(EditorWindow):
         self.inside(card)
         lines = [w.get_label() for w in card.get_child() if w.has_css_class("workshop-card-detail")]
         print("Legacy marker", visit, lines, flush=True)
+        prior, = [line for line in lines if line.startswith("Прежний урок F8")]
+        assert "100% · ошибок 0 · " in prior and prior.endswith(" с")
+        assert prior in card.get_tooltip_text()
+        assert len(lines) == (2 if visit == "reopen" else 1)
+        assert (visit == "reopen") == any(line.startswith("Рекорд") for line in lines)
+        for label in card.get_child():
+            if label.has_css_class("workshop-card-detail"):
+                self.inside(label)
+                assert not label.get_layout().is_ellipsized()
         if visit == "reopen":
             return
         yield from QA.chord(self, "Enter")

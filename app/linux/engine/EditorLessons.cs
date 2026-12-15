@@ -40,7 +40,8 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             lesson.Id, lesson.Title, lesson.Description, icon = LiveBadges.For(lesson.Id), available = true, total = EditorProject.Total,
             skill = LiveCue.EditorSkill(lesson.Id),
             shortcuts = lesson.Id == Definitions && environment == "windows" ? "F12 · Alt+←" : lesson.Shortcuts,
-            best = SelectionTraining.Record(lesson.Best(profile))
+            best = SelectionTraining.Record(lesson.Best(profile)),
+            earlierDrill = lesson.Id == Diagnostics ? SelectionTraining.Record(lesson.FindBest(profile, Diagnostics)) : null
         });
 
     internal object Next()
@@ -57,9 +58,12 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     internal SelectionRecord Best(StudioProfile profile)
     {
         if (Id == Assembly) return profile?.AssemblyBest;
-        return profile?.EditorLessonBests?.Where(r => r?.Lesson == RecordKey && SelectionTraining.Valid(r.Best, Steps))
-            .Select(r => r.Best).OrderBy(r => r.Errors).ThenBy(r => r.Seconds).FirstOrDefault();
+        return FindBest(profile, RecordKey);
     }
+
+    private SelectionRecord FindBest(StudioProfile profile, string key) =>
+        profile?.EditorLessonBests?.Where(r => r?.Lesson == key && SelectionTraining.Valid(r.Best, Steps))
+            .Select(r => r.Best).OrderBy(r => r.Errors).ThenBy(r => r.Seconds).FirstOrDefault();
 
     internal bool Submit(StudioProfile profile, SelectionRecord attempt)
     {
