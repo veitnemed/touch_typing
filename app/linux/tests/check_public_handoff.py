@@ -151,12 +151,21 @@ def run(server, env, app, menu, desktop, proof, target, published):
     current = Path(env["XDG_DATA_HOME"]) / "nabirashka/updates/current.json"
     assert not current.exists()
     picture(window, proof / "01-first.png")
+    if old < (3, 2, 2):
+        # The first check adds a button in the old title bar. Only inspect
+        # keyboard focus once the changing dashboard has settled.
+        wait_for(lambda: name_present("Доступна версия " + target) or name_present("Обновление"),
+                 "old update indicator did not appear")
+        picture(window, proof / "01-indicator.png")
     if old < (2, 8, 0):
         press(server, "Alt_L", "2")
     else:
         if old < (3, 2, 2):
+            press(server, "Tab")
+            press(server, "Shift_L", "Tab")
             legacy_card(server, "Печать")
-        press(server, "Return")
+            picture(window, proof / "01-card.png")
+        press(server, "space" if old < (3, 2, 2) else "Return")
     try:
         if old < (3, 2, 2):
             wait_for(lambda: name_present("Курс") and name_present("Практика"), "typing catalog missing")
@@ -205,9 +214,9 @@ def run(server, env, app, menu, desktop, proof, target, published):
     else:
         for _ in range(4 if live else 6):
             press(server, "Tab")
-    press(server, "Return")
+    press(server, "space" if old < (3, 2, 2) else "Return")
     try:
-        wait_for(lambda: name_present("Доступна версия " + target), "release not found in the updates card")
+        wait_for(lambda: name_present("Доступна версия " + target) and name_present("Обновить"), "release not found in the updates card")
         focus(server, "Обновить")
         picture(window, proof / "04-available.png")
         press(server, "Return")
