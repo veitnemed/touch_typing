@@ -1,0 +1,15 @@
+{
+  "discardConfirmed": true,
+  "tapeSha256": "e7af9e1f58604d2b68bcec85dd50680d8428f510b04121c73cd25aaab1944a28",
+  "cycles": [
+    373,
+    402
+  ],
+  "done": 380,
+  "total": 775,
+  "position": 7,
+  "remaining": 395,
+  "textSha256": "cb0e223ba626e7b9839f17eb1face87fd2914294bdd3b278ebfda365f687f1cd",
+  "remainingSha256": "1607d936df2cf1a86802d42e8ea5c54d31e94f06d20823c10a932a5d758910af",
+  "results": 1
+}
