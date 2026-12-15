@@ -205,9 +205,11 @@ class PracticeResultWindow(EditorWindow):
             yield from self.chord("Enter")
             assert view.state["session"] == session and not view.state["finished"]
             assert view.state["practice"]["remaining"] == 600
-            yield from self.chord("Esc")
-            yield from self.chord("Tab"); yield from self.chord("Enter")
-            assert view.state["finished"]
+            # A focused editor may consume Escape, e.g. to close a picker.
+            # Finish through the active timer, independent of editor focus.
+            self.call("selection-test-clock", milliseconds=600000)
+            yield from self.until(lambda: view.state.get("finished") and view.state["practice"].get("done"))
+            assert view.state["session"] == session and view.state["practice"]["endReason"] == "time"
             yield from self.tab_to(self.controls(view)["catalog"])
             yield from self.chord("Enter")
             yield from self.until(lambda: self.mode == "selection-catalog")
