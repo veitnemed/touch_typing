@@ -1,4 +1,4 @@
-name: Update the installed Ubuntu app through the public release card
+name: Complete the new journal and original notebook in the same Ubuntu profile
 
 on:
   push:
@@ -10,11 +10,10 @@ permissions:
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: be0d5bc11d08fd64051ee069f0afe48ae91e3c67
           persist-credentials: false
       - name: Prepare the Ubuntu application and isolated GTK display
         run: |
@@ -24,25 +23,25 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core
-      - name: Upgrade the published Ubuntu package and open the new version twice
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core python3-gi-cairo dbus-x11 fonts-dejavu-core
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Use the installed VS Code lessons and preserve both results through the launchers
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "be0d5bc11d08fd64051ee069f0afe48ae91e3c67"
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
-          older="$RUNNER_TEMP/touch-typing-v3.3.11-linux-x64.tar.gz"
-          curl -fsSL --retry 3 -o "$older" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.11/$(basename "$older")"
-          echo "8b8e78b2b1b839a4ffbc5b42dfddb553c4b8b94c8efd381e85fa05a6e551143c  $older" | sha256sum -c -
-          published="$RUNNER_TEMP/touch-typing-v3.3.12-linux-x64.tar.gz"
-          curl -fsSL --retry 3 -o "$published" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.12/$(basename "$published")"
-          echo "fe94905e457da04a58297ef5d999d4e013416cb93d0116e8c2db457c05dd5c36  $published" | sha256sum -c -
-          echo "be0d5bc11d08fd64051ee069f0afe48ae91e3c67" > "$proof/SOURCE-SHA.txt"
-          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- /usr/bin/python3 -B app/linux/tests/check_public_handoff.py "$older" "$published" "3.3.12" "$proof"
+          bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
+          archive="$RUNNER_TEMP/ubuntu-candidate.tar.gz"
+          tar -C "$RUNNER_TEMP" -czf "$archive" touch-typing-linux-x64
+          echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_installed_journal.py "$archive" "$proof"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: public-handoff
+          name: book-keyboard
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5

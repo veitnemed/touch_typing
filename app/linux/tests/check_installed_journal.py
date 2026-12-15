@@ -1,4 +1,4 @@
-"""Drive the README by XTest, without inspecting the app's engine or state."""
+"""Drive the journal and the original notebook by XTest, without inspecting the app's engine or state."""
 import os
 from pathlib import Path
 import re
@@ -121,14 +121,82 @@ def explore(server, window, proof):
                for label, focused in accessible(descriptions=True))
     press(server, "Escape")
     snapshot(window, proof, "31-catalog")
+    assert any(focused and "Тренировка 11. Выписка из двух журналов." in label
+               for label, focused in accessible())
 
 
-def record(env):
+def workbook(server, window, proof):
+    """Continue from the existing VS Code card, after saving an extract."""
+    press(server, "Return")
+    wait_for(lambda: name_present("Одно задание"), "catalog did not open")
+    reach(server, "Одно задание")
+    press(server, "Return")
+    reach(server, "Строки для сводки")
+    snapshot(window, proof, "33-summary-card")
+    press(server, "Return")
+
+    def current(descriptions=False):
+        return next((s for s, focused in accessible(descriptions=descriptions) if focused), "")
+
+    def use(*chords):
+        for chord in chords:
+            press(server, *chord.split("+"))
+
+    def copy(cell):
+        prompt = current(True)
+        task = re.search(r"Перенесите из (\w+\.py) в check\.ipynb (строку|2 строки с) «([^»]+)»", prompt)
+        assert task, prompt
+        source, count, wanted = task.groups()
+        use("Control_L+p")
+        enter(server, source)
+        use("Return", "Control_L+f")
+        enter(server, wanted.partition(" ")[0])
+        snapshot(window, proof, f"34-{cell}-find")
+        assert source in current() and wanted in current(), current()
+        use("Escape", "Control_L+l")
+        if count.startswith("2"):
+            use("Control_L+l")
+        snapshot(window, proof, f"35-{cell}-lines")
+        assert wanted in current() and "Выделен" in current(), current()
+        use("Control_L+c", "Alt_L+1")
+        snapshot(window, proof, f"36-{cell}-notebook")
+        use("Return", "Control_L+v")
+        snapshot(window, proof, f"37-{cell}-paste")
+        use("Escape")
+        snapshot(window, proof, f"38-{cell}-selection")
+        use("Shift_L+Return")
+        snapshot(window, proof, f"39-{cell}-run")
+        return wanted
+
+    wait_for(lambda: "panels.py" in current(True), "first source missing")
+    snapshot(window, proof, "34-begin")
+    pieces = copy(1)
+    boxes = copy(2)
+    use("Control_L+Return")
+    snapshot(window, proof, "40-quantity")
+    expected = int(pieces.split()[-1]) * int(boxes.split()[-1])
+    print("EXPECTED", expected, "RESULT", current(), flush=True)
+    use("Down")
+    copy(4)
+    use("Control_L+Return")
+    snapshot(window, proof, "41-venue")
+    use("Down")
+    copy(6)
+    use("Control_L+Return")
+    snapshot(window, proof, "42-total")
+    assert "Готово" in current() and str(expected) in current(), current()
+    assert "Точность 100%" in current(True), current(True)
+    use("Escape")
+    snapshot(window, proof, "43-return")
+    assert "Строки для сводки" in current(), current()
+
+
+def score(env, lesson, correct):
     xml = ElementTree.parse(Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml")
     journal, = [row.find("Best") for row in xml.findall("./EditorLessonBests/EditorLessonRecord")
-                if row.findtext("Lesson") == "field-code-11"]
-    assert (journal.findtext("Correct"), journal.findtext("Errors")) == ("3", "0")
-    return journal.findtext("Seconds")
+                if row.findtext("Lesson") == lesson]
+    assert (journal.findtext("Correct"), journal.findtext("Errors")) == (str(correct), "0")
+    return ElementTree.tostring(journal)
 
 
 def main(archive, proof):
@@ -147,14 +215,28 @@ def main(archive, proof):
                 except Exception:
                     snapshot(window, proof, "failure")
                     raise
-            previous = record(env)
+            previous = score(env, "field-code-11", 3)
             with launch(server, desktop, env, app) as reopened:
                 for key in ("Tab", "Tab", "Return"):
                     press(server, key)
                 snapshot(reopened, proof, "32-reopened")
                 assert reach(server, "VS Code. Тренировки 1/11 · Навыки 0/6.") == 2
-                assert record(env) == previous
+                assert score(env, "field-code-11", 3) == previous
+                try:
+                    workbook(server, reopened, proof)
+                except Exception:
+                    snapshot(reopened, proof, "failed-book")
+                    raise
             print("PASS two journals, accessible search, approved blocks, save and reopen", flush=True)
+            summary = score(env, "field-code-02", 7)
+            with launch(server, menu, env, app) as returned:
+                for key in ("Tab", "Tab", "Return"):
+                    press(server, key)
+                snapshot(returned, proof, "44-both")
+                assert reach(server, "VS Code. Тренировки 2/11 · Навыки 0/6.") == 2
+            assert score(env, "field-code-11", 3) == previous
+            assert score(env, "field-code-02", 7) == summary
+            print("PASS original notebook and new journal coexist after reopening", flush=True)
     finally:
         server.close()
 
