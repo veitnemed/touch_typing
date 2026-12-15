@@ -130,7 +130,9 @@ class LearningJourneyTest(unittest.TestCase):
 
     def test_completed_live_not_counted_again_as_shortcut_and_racing_profiles(self):
         self.select("developer")
-        lab = self.open_engine()
+        # Only this isolated QA worker replays the archived code-guide.
+        with patch.dict(os.environ, TOUCH_TYPING_QA_LEGACY_LIVE="1"):
+            lab = self.open_engine()
         shortcuts = self.open_engine()
         state = lab.call("lab-start", app="code", mode="sandbox", level=0, seconds=0,
                          actionLimit=1, mission="code-guide", singleSession=True, seed=0)

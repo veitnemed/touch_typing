@@ -380,7 +380,8 @@ namespace TouchTypingStudio
                 Error = null;
                 if (!File.Exists(path)) return new StudioProfile();
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    return (StudioProfile)Serializer.Deserialize(stream);
+                    return (StudioProfile)Serializer.Deserialize(stream)
+                        ?? throw new InvalidOperationException("В файле нет данных профиля.");
             }
             catch (Exception e)
             {
@@ -421,10 +422,19 @@ namespace TouchTypingStudio
             finally { if (locked) gate.ReleaseMutex(); }
             if (current != null) return current;
             // A fallback read must not turn a failed update into a successful acknowledgement.
+            return ReadCommitted(new StudioProfile());
+        }
+
+        // Discard failed edits, but include commits made by a parallel window.
+        // Never replace a known working profile with defaults on a read error.
+        internal StudioProfile ReadCommitted(StudioProfile fallback)
+        {
+            if (!File.Exists(path)) return fallback;
             string updateError = Error;
-            current = Read();
+            var committed = Read();
+            if (Error != null) committed = fallback;
             if (updateError != null) Error = updateError;
-            return current;
+            return committed;
         }
 
         private static bool IsStorageError(Exception e)

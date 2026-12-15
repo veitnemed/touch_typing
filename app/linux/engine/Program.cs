@@ -836,14 +836,7 @@ internal sealed partial class PracticeService
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
         string savedBackward = windows && message.TryGetProperty("backward", out _)
             ? WindowsLayoutBinding(Text(message, "backward")) : null;
-        bool? previousSideAnimation = null;
-        bool? previousPaint = null;
-        bool? previousCodeSplash = null;
-        string previousPracticeLayout = null;
-        bool updatedPracticeLayout = false;
-        string previousCodeLibrary = null;
-        bool updatedCodeLibrary = false;
-        string previousKeyboard = profile.KeyboardProfile, previousFnMode = profile.FnMode;
+        var previous = profile;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -853,58 +846,28 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
             if (message.TryGetProperty("typingVisualEffects", out var typingEffects)) current.TypingVisualEffects = typingEffects.GetBoolean();
-            if (message.TryGetProperty("typingSideAnimation", out var sideAnimation))
-            {
-                previousSideAnimation = current.TypingSideAnimation;
-                current.TypingSideAnimation = sideAnimation.GetBoolean();
-            }
+            if (message.TryGetProperty("typingSideAnimation", out var sideAnimation)) current.TypingSideAnimation = sideAnimation.GetBoolean();
             if (message.TryGetProperty("typingSounds", out var typingSounds)) current.TypingSounds = typingSounds.GetBoolean();
-            if (message.TryGetProperty("typingPaint", out var typingPaint))
-            {
-                previousPaint = current.TypingPaint;
-                current.TypingPaint = typingPaint.GetBoolean();
-            }
-            if (message.TryGetProperty("typingCodeSplash", out var codeSplash))
-            {
-                previousCodeSplash = current.TypingCodeSplash;
-                current.TypingCodeSplash = codeSplash.GetBoolean();
-            }
+            if (message.TryGetProperty("typingPaint", out var typingPaint)) current.TypingPaint = typingPaint.GetBoolean();
+            if (message.TryGetProperty("typingCodeSplash", out var codeSplash)) current.TypingCodeSplash = codeSplash.GetBoolean();
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
-            if (selectedKeyboard != null)
-            {
-                previousKeyboard = current.KeyboardProfile;
-                current.KeyboardProfile = selectedKeyboard;
-            }
-            if (selectedFnMode != null)
-            {
-                previousFnMode = current.FnMode;
-                current.FnMode = selectedFnMode;
-            }
+            if (selectedKeyboard != null) current.KeyboardProfile = selectedKeyboard;
+            if (selectedFnMode != null) current.FnMode = selectedFnMode;
             if (message.TryGetProperty("paired", out var paired)) current.RightHandChord = paired.GetBoolean();
             if (savedEnvironment != null) current.LabDesktopEnvironment = savedEnvironment;
             if (savedForward != null) current.WindowsLayoutForward = savedForward;
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
-            if (practiceLayout != null)
-            {
-                previousPracticeLayout = current.TypingPracticeLayout;
-                current.TypingPracticeLayout = practiceLayout;
-                updatedPracticeLayout = true;
-            }
-            if (codeLibrary != null)
-            {
-                previousCodeLibrary = current.TypingCodeLibrary;
-                current.TypingCodeLibrary = codeLibrary;
-                updatedCodeLibrary = true;
-            }
+            if (practiceLayout != null) current.TypingPracticeLayout = practiceLayout;
+            if (codeLibrary != null) current.TypingCodeLibrary = codeLibrary;
         });
-        if (previousSideAnimation.HasValue && store.Error != null) profile.TypingSideAnimation = previousSideAnimation.Value;
-        if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
-        if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
-        if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
-        if (updatedCodeLibrary && store.Error != null) profile.TypingCodeLibrary = previousCodeLibrary;
-        if (selectedKeyboard != null && store.Error != null) profile.KeyboardProfile = previousKeyboard;
-        if (selectedFnMode != null && store.Error != null) profile.FnMode = previousFnMode;
+        if (store.Error != null)
+        {
+            profile = store.ReadCommitted(previous);
+            TrainingProgress.Migrate(profile, DateTime.Now);
+            JourneyRecords.Progress(profile);
+            return Library();
+        }
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();
