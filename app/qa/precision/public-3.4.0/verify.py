@@ -232,6 +232,53 @@ def check_course(ubuntu):
     print("PASS 318 course replays, 1849 skill observations and 110 archive fingerprints")
 
 
+def check_guidance():
+    info = read_json("guidance.json")
+    packages = info["packages"]
+    assert set(packages) == {"3.1.10", "3.4.0"}
+    script = HERE.parents[2] / "linux/tests/measure_ubuntu_guidance.py"
+    assert sha256(script.read_bytes()).hexdigest() == info["script"]
+    digest = sha256((HERE / "guidance.csv").read_bytes()).hexdigest()
+    for version, observed in packages.items():
+        release, = [r for r in read_csv("../releases-3.4.0.csv") if r["version"] == "v" + version]
+        assert observed == {"commit": release["commit"], "archive": release["ubuntu_sha256"],
+                            "observations": digest}
+    baseline = {(r["id"], r["seed"]) for r in read_csv("course.csv") if r["mode"] == "ordinary"}
+    skills = {r["skill"] for r in read_csv("skill-totals.csv")}
+    assert len(baseline) == 154 and len(skills) == 54
+    data = read_csv("guidance.csv")
+    for number in ("1", "2"):
+        counts, seen = {}, set()
+        guided, clean, extra = Counter(), Counter(), Counter()
+        for r in data:
+            assert r["round"] in {"1", "2"}
+            if r["round"] != number:
+                continue
+            key = r["lesson"], r["seed"]
+            skill = r["skill"]
+            assert skill in skills and (key, skill) not in seen
+            seen.add((key, skill))
+            workload = tuple(int(r[k]) for k in ("actions", "keys", "f1"))
+            actions, presses, hints = workload
+            assert actions > 0 and presses >= actions and hints >= 0
+            assert counts.setdefault(key, workload) == workload
+            total, free, asked, shown, copy, example = (int(r[k]) for k in (
+                "credits", "independent", "withHint", "guided", "noF1Independent", "noF1Guided"))
+            assert total > 0 and min(free, asked, shown, copy, example) >= 0
+            assert total == free + asked + shown == copy + example
+            assert copy >= free and (hints or (copy == free and asked == 0))
+            if number == "2":
+                assert shown == example == 0
+            guided[skill] += free
+            clean[skill] += copy
+            extra[skill] += total
+        assert set(counts) == baseline and set(extra) == skills
+        assert sum(v > 0 for v in clean.values()) == (42 if number == "1" else 54)
+        assert 0 < sum(guided.values()) < sum(clean.values()) <= sum(extra.values())
+        print("PASS guidance round", number, len(counts), "pairs,", sum(extra.values()), "credits,",
+              sum(clean.values()), "classified independent without F1")
+
+
 def check_retries():
     terminal = read_csv("terminal-retry.csv")
     diagnostics = read_csv("diagnostic-retry.csv")
@@ -287,6 +334,7 @@ def main():
         check_lesson(name, regions)
     check_russian()
     check_catalog()
+    check_guidance()
     check_retries()
     check_time()
 
