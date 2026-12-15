@@ -2197,7 +2197,14 @@ class Studio(Gtk.Application):
                 nav.add_css_class("active")
             else:
                 nav.remove_css_class("active")
+        # Unmap first so the view can release its surface, timers and capture.
+        # A failed save or a temporary overlay must leave its handlers intact.
         clear(self.body)
+        if selection is not None:
+            selection.view_signals.close()
+        if getattr(self, "typing_progress_view", None) is not None:
+            self.typing_progress_view.view_signals.close()
+            self.typing_progress_view = None
         if page != "typing":
             self.apply_reference_theme()
         if page == "selection-live":
@@ -2205,6 +2212,7 @@ class Studio(Gtk.Application):
             if not self.selection.state:
                 self.set_lesson_header()
                 error = self.banner.get_label()
+                self.selection.view_signals.close()
                 self.selection = None
                 fallback = box(Gtk.Orientation.VERTICAL, 12, "page")
                 add(fallback, text("Не удалось запустить тренировку", "journey-section-title"),

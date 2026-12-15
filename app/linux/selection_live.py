@@ -12,7 +12,7 @@ import time
 
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
-from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, text
+from studio_widgets import ViewSignals, add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, text
 from practice_widgets import ReferenceCanvas
 from lab_render import CODE_SYNTAX, WORKBENCH_PATHS, WORKBENCH_RINGS
 from lab_view import DesktopView
@@ -211,7 +211,7 @@ def cycle_practice_focus(controls, root, backwards=False):
     target.grab_focus()
 
 
-def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title="", story=False, story_complete=False, story_progress="", story_replay=False):
+def practice_result_widget(practice, *, make_button=button, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title="", story=False, story_complete=False, story_progress="", story_replay=False):
     """A result shared by every timed Live host, using only observed evidence."""
     content = box(Gtk.Orientation.VERTICAL, 12, "live-practice-result")
     content.set_halign(Gtk.Align.CENTER)
@@ -268,7 +268,7 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         if takeaway.get("text"):
             content.append(text(str(takeaway["text"]), "live-practice-result-copy", wrap=True))
     if suggestion:
-        controls["suggestion"] = button("", lambda: recommend(str(suggestion["id"])), "live-practice-secondary")
+        controls["suggestion"] = make_button("", lambda: recommend(str(suggestion["id"])), "live-practice-secondary")
         label = text("Попробовать «" + str(suggestion["title"]) + "»", wrap=True)
         label.set_width_chars(1); label.set_max_width_chars(45)
         controls["suggestion"].set_child(label)
@@ -291,24 +291,24 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         content.append(details)
     if error:
         content.append(text("Не удалось сохранить результат: " + error, "live-practice-result-error", wrap=True))
-        controls["save"] = button("Повторить сохранение", save, "live-practice-secondary")
+        controls["save"] = make_button("Повторить сохранение", save, "live-practice-secondary")
         controls["save"].set_halign(Gtk.Align.START)
         content.append(controls["save"])
-        controls["discard"] = button("Выйти без сохранения", discard, "live-practice-secondary")
+        controls["discard"] = make_button("Выйти без сохранения", discard, "live-practice-secondary")
         controls["discard"].set_halign(Gtk.Align.START)
         content.append(controls["discard"])
     actions = row(8, "live-practice-actions")
     if practice.get("canExtend") and session:
         label = "Продолжить с этого места" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
         style = "live-practice-primary" if not error and not story_complete else "live-practice-secondary"
-        controls["extend"] = button(label, extend, style)
+        controls["extend"] = make_button(label, extend, style)
         controls["extend"].set_tooltip_text("Вернуться к текущей тренировке" if practice.get("remaining", 0) > 0 else "Продолжить это занятие ещё 10 минут")
         actions.append(controls["extend"])
     resume_default = bool((controls.get("extend") or story_complete) and not error)
-    controls["repeat"] = button("Заново", repeat, "live-practice-secondary" if resume_default else "live-practice-primary")
+    controls["repeat"] = make_button("Заново", repeat, "live-practice-secondary" if resume_default else "live-practice-primary")
     controls["repeat"].set_tooltip_text("Начать тренировку заново")
     actions.append(controls["repeat"])
-    controls["catalog"] = button("К истории" if story else "К тренировкам", catalog,
+    controls["catalog"] = make_button("К истории" if story else "К тренировкам", catalog,
                                  "live-practice-primary" if story_complete and not error else "live-practice-secondary")
     actions.append(controls["catalog"])
     if error:
@@ -319,7 +319,10 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
     content.append(actions)
     for control in controls.values():
         focus = Gtk.EventControllerFocus.new()
-        def entered(_controller, widget=control):
+        def entered(controller):
+            widget = controller.get_widget()
+            if widget is None:
+                return
             GLib.idle_add(reveal_practice_control, widget)
             GLib.timeout_add(60, reveal_practice_control, widget)
         focus.connect("enter", entered)
@@ -593,7 +596,7 @@ class LiveDemonstration:
         self.title = text("ПОКАЗ", "live-demo-title")
         self.cue = LiveCue()
         self.cue.set_hexpand(True)
-        self.skip_button = button("Пропустить", lambda: self.stop(notify=True, notice=True), "live-demo-skip")
+        self.skip_button = owner.view_signals.button("Пропустить", lambda: self.stop(notify=True, notice=True), "live-demo-skip")
         self.objective_label = text("", "live-demo-objective")
         self.objective_label.set_hexpand(True)
         self.objective_label.set_width_chars(1)
@@ -626,11 +629,11 @@ class LiveDemonstration:
         click = Gtk.GestureClick()
         click.set_button(0)
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        click.connect("pressed", self._on_surface_press)
+        owner.view_signals.connect(click, "pressed", self._on_surface_press)
         target.add_controller(click)
         scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        scroll.connect("scroll", self._on_surface_scroll)
+        owner.view_signals.connect(scroll, "scroll", self._on_surface_scroll)
         target.add_controller(scroll)
 
     def _on_surface_press(self, gesture, _count, _x, _y):
@@ -1478,6 +1481,7 @@ class SelectionLive(Gtk.Box):
     def __init__(self, host, lesson_id="selection-tabs"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.host = host
+        self.view_signals = ViewSignals()
         self.lesson_id = lesson_id or "selection-tabs"
         self.desktop_profile = host.lab_desktop_profile() if hasattr(host, "lab_desktop_profile") else None
         selected = (getattr(host, "selection_catalog", {}) or {}).get("selection") or {}
@@ -1509,8 +1513,8 @@ class SelectionLive(Gtk.Box):
         self.eyebrow = text("VS CODE", "selection-eyebrow")
         self.cue = LiveCue()
         self.task = text("", "selection-task", wrap=True)
-        self.pause_button = button("Пауза  Esc", self.pause, "workbench-pause")
-        self.demo_button = button("Показать · F7", self.toggle_demo, "live-demo-trigger")
+        self.pause_button = self.view_signals.button("Пауза  Esc", self.pause, "workbench-pause")
+        self.demo_button = self.view_signals.button("Показать · F7", self.toggle_demo, "live-demo-trigger")
         self.demo_button.set_valign(Gtk.Align.START)
         self.demo_button.set_visible(False)
         self.practice_status = text("", "live-practice-status")
@@ -1541,7 +1545,7 @@ class SelectionLive(Gtk.Box):
         for label, callback, accessible in (("−", self.host.window.minimize, "Свернуть"),
                 ("□", lambda: self.host.window.unmaximize() if self.host.window.is_maximized() else self.host.window.maximize(), "Развернуть"),
                 ("×", self.host.window.close, "Закрыть")):
-            control = button(label, callback)
+            control = self.view_signals.button(label, callback)
             control.set_focusable(False)
             bind_name(control, accessible)
             controls.append(control)
@@ -1717,8 +1721,8 @@ class SelectionLive(Gtk.Box):
         self.panel_scroll.set_child(self.panel)
         self.panel_scroll.set_vexpand(True)
         self.append(self.panel_scroll)
-        self.connect("map", self.on_map)
-        self.connect("unmap", self.on_unmap)
+        self.view_signals.connect(self, "map", self.on_map)
+        self.view_signals.connect(self, "unmap", self.on_unmap)
         self.demo_state = None
         self._rendering_demo = False
         self.demo = LiveDemonstration(self, self.info_overlay, self.workspace,
@@ -2214,12 +2218,12 @@ class SelectionLive(Gtk.Box):
                 self.panel.set_halign(Gtk.Align.FILL)
                 self.panel.set_valign(Gtk.Align.START)
                 self.panel.set_size_request(-1, -1)
-                resume = button("Продолжить", self.resume, "reference-primary")
+                resume = self.view_signals.button("Продолжить", self.resume, "reference-primary")
                 actions = add(row(8), resume)
                 if state.get("practice"):
-                    actions.append(button("Завершить", lambda: self.send("selection-finish"), "workshop-repeat"))
-                add(actions, button("Начать сначала", self.restart), button("Архив · 1987", self.host.open_aircheck, "reference-quiet"),
-                    button("В каталог", lambda: self.host.navigate("selection-catalog")))
+                    actions.append(self.view_signals.button("Завершить", lambda: self.send("selection-finish"), "workshop-repeat"))
+                add(actions, self.view_signals.button("Начать сначала", self.restart), self.view_signals.button("Архив · 1987", self.host.open_aircheck, "reference-quiet"),
+                    self.view_signals.button("В каталог", lambda: self.host.navigate("selection-catalog")))
                 add(self.panel, text("Пауза", "selection-panel-title"), text("F1 — подсказка  ·  F7 — показать приём после продолжения", "selection-muted"), actions)
                 # Pick the default immediately, before the next physical key.
                 # A late idle handler can steal focus from the user's Tab.
@@ -2300,7 +2304,7 @@ class SelectionLive(Gtk.Box):
                     tab.set_cursor_from_name("pointer")
                     click = Gtk.GestureClick()
                     click.set_button(Gdk.BUTTON_PRIMARY)
-                    click.connect("pressed", lambda _g, _n, _x, _y, i=index, cell_id=name:
+                    self.view_signals.connect(click, "pressed", lambda _g, _n, _x, _y, i=index, cell_id=name:
                                   self.notebook_pointer("tab", i, cell_id=cell_id))
                     tab.add_controller(click)
                 if equal_tabs:
@@ -2656,7 +2660,7 @@ class SelectionLive(Gtk.Box):
 
     def render_practice_report(self, practice):
         content, self.practice_result_controls = practice_result_widget(
-            practice, repeat=self.restart, catalog=lambda: self.host.navigate("selection-catalog"),
+            practice, make_button=self.view_signals.button, repeat=self.restart, catalog=lambda: self.host.navigate("selection-catalog"),
             extend=self.extend_practice, recommend=self.recommend_practice,
             save=lambda: self.send("selection-result"),
             discard=lambda: self.host.confirm_live_discard(lambda: self.host.navigate("selection-catalog")),
@@ -2697,14 +2701,14 @@ class SelectionLive(Gtk.Box):
         actions = row(8, "workshop-report-actions")
         next_lesson = state.get("nextLesson")
         if next_lesson:
-            next_button = button("Следующий урок", lambda: self.host.navigate(
+            next_button = self.view_signals.button("Следующий урок", lambda: self.host.navigate(
                 "selection-live", selection_id=next_lesson["id"]), "reference-primary")
             next_name = f"Следующий урок · {next_lesson.get('title', '')}"
             next_button.set_tooltip_text(next_name)
             bind_name(next_button, next_name)
             actions.append(next_button)
-        actions.append(button("Повторить", self.restart, *(("workshop-repeat",) if next_lesson else ("reference-primary",))))
-        actions.append(button("В каталог", lambda: self.host.navigate("selection-catalog"), "workshop-repeat"))
+        actions.append(self.view_signals.button("Повторить", self.restart, *(("workshop-repeat",) if next_lesson else ("reference-primary",))))
+        actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate("selection-catalog"), "workshop-repeat"))
         self.panel.append(actions)
         if projects:
             self.panel.append(text("ПРОЕКТЫ", "workshop-section"))
@@ -2716,7 +2720,7 @@ class SelectionLive(Gtk.Box):
             for index, project in enumerate(projects):
                 errors = project.get("errors", 0)
                 project_label = f"{index + 1:02d} !" if errors else f"{index + 1:02d}"
-                project_button = button(project_label, lambda i=index: self.show_project(projects, i),
+                project_button = self.view_signals.button(project_label, lambda i=index: self.show_project(projects, i),
                                         "workshop-project-choice")
                 if errors:
                     project_button.add_css_class("has-errors")
@@ -2781,9 +2785,9 @@ class SelectionLive(Gtk.Box):
         error = state.get("saveError") or report.get("saveError")
         if error:
             self.panel.append(text(error, "selection-hint", wrap=True))
-            retry = button("Повторить сохранение", lambda: self.send("selection-result"))
+            retry = self.view_signals.button("Повторить сохранение", lambda: self.send("selection-result"))
             self.panel.append(retry)
-            self.panel.append(button("Выйти без сохранения", lambda: self.host.confirm_live_discard(
+            self.panel.append(self.view_signals.button("Выйти без сохранения", lambda: self.host.confirm_live_discard(
                 lambda: self.host.navigate("selection-catalog"))))
             retry.grab_focus()
         # Do not focus the bottom button: GTK would scroll past the results.

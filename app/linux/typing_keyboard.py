@@ -3,7 +3,7 @@
 from gi.repository import Gdk, Gsk, Gtk, Pango
 
 from platform_linux import key_label
-from studio_widgets import add, bind_name, box, button, row, text
+from studio_widgets import ViewSignals, add, bind_name, box, button, row, text
 from visuals import HandView
 
 
@@ -328,12 +328,13 @@ class TypingProgressView(Gtk.Box):
         self.layout, self.layer = "EN", "base"
         self.selected_keys = {}
         self.start_review = start_review
+        self.view_signals = ViewSignals()
         for key, (cell, _) in self.keys.items():
             clicked = Gtk.GestureClick(button=1)
-            clicked.connect("pressed", self.key_clicked, key)
+            self.view_signals.connect(clicked, "pressed", self.key_clicked, key)
             cell.add_controller(clicked)
         keyboard = Gtk.EventControllerKey()
-        keyboard.connect("key-pressed", self.browse_keys)
+        self.view_signals.connect(keyboard, "key-pressed", self.browse_keys)
         board.add_controller(keyboard)
         legend = row(15, "progress-legend")
         legend.set_halign(Gtk.Align.CENTER)
@@ -349,8 +350,8 @@ class TypingProgressView(Gtk.Box):
         self.words_only = Gtk.CheckButton(label="Только слова в нижнем регистре")
         self.words_only.set_halign(Gtk.Align.CENTER)
         self.words_only.set_active(True)
-        self.words_only.connect("toggled", lambda *_: self.update_selection())
-        self.start_button = button("Начать тренировку", self.begin_review, "reference-primary")
+        self.view_signals.connect(self.words_only, "toggled", lambda *_: self.update_selection())
+        self.start_button = self.view_signals.button("Начать тренировку", self.begin_review, "reference-primary")
         self.start_button.set_halign(Gtk.Align.CENTER)
         self.start_button.set_sensitive(False)
         controls = row(12, "progress-practice-controls")

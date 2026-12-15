@@ -23,11 +23,42 @@ def text(value="", *styles, wrap=False):
     return widget
 
 
-def button(name, callback, *styles):
+class ViewSignals:
+    """Own only the handlers belonging to one visit. Never keep a control alive."""
+    def __init__(self):
+        self._handlers = {}
+
+    def connect(self, source, signal, callback, *data):
+        handler = source.connect(signal, callback, *data)
+        # Replaced tabs and buttons may disappear many times during a visit.
+        # Drop their handles immediately, including during a long practice.
+        self._handlers[handler] = source.weak_ref(self._forgotten, handler)
+        return handler
+
+    def _forgotten(self, handler):
+        self._handlers.pop(handler, None)
+
+    def button(self, name, callback, *styles):
+        return button(name, callback, *styles, signals=self)
+
+    def close(self):
+        while self._handlers:
+            handler, handle = self._handlers.popitem()
+            source = handle()
+            if source is not None:
+                handle.unref()
+                if source.handler_is_connected(handler):
+                    source.disconnect(handler)
+
+
+def button(name, callback, *styles, signals=None):
     widget = Gtk.Button(label=name)
     for style in styles:
         widget.add_css_class(style)
-    widget.connect("clicked", lambda *_: callback())
+    if signals is None:
+        widget.connect("clicked", lambda *_: callback())
+    else:
+        signals.connect(widget, "clicked", lambda *_: callback())
     return widget
 
 

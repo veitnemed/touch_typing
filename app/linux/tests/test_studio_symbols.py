@@ -21,6 +21,41 @@ def luminance(rgb):
     return sum(v * k for v, k in zip(linear, (.2126, .7152, .0722)))
 
 
+class PageSignalLifetime(unittest.TestCase):
+    def test_close_disconnects_only_page_handlers_even_if_a_control_survives(self):
+        from gi.repository import Gio
+        from studio_widgets import ViewSignals
+        target = Gio.SimpleAction.new("start", None)
+        effects = []
+        other = target.connect("activate", lambda *_: effects.append("other"))
+        page = ViewSignals()
+        page.connect(target, "activate", lambda _a, _p, tag: effects.append(tag), "page")
+        target.activate(None)
+        self.assertEqual(["other", "page"], effects)
+        page.close()
+        page.close()
+        target.activate(None)
+        self.assertEqual(["other", "page", "other"], effects)
+        self.assertTrue(target.handler_is_connected(other))
+
+    def test_replaced_controls_are_not_held_until_the_end_of_practice(self):
+        import gc
+        from gi.repository import Gio
+        from studio_widgets import ViewSignals
+        page = ViewSignals()
+        target = Gio.SimpleAction.new("stay", None)
+        handler = page.connect(target, "activate", lambda *_: None)
+        for _ in range(500):
+            disposable = Gio.SimpleAction.new("next", None)
+            page.connect(disposable, "activate", lambda *_: None)
+            del disposable
+        gc.collect()
+        self.assertEqual([handler], list(page._handlers))
+        target.disconnect(handler)
+        page.close()
+        self.assertFalse(page._handlers)
+
+
 class StudioSymbols(unittest.TestCase):
     def test_status_counts_utf16_and_preserves_the_notebook_context(self):
         win = {"body": "привет\n🔍запись", "bodyCursor": 10, "url": "notes.py"}

@@ -12,6 +12,11 @@ from pathlib import Path
 import subprocess
 from time import perf_counter_ns
 
+# GTK draws the controls from textures. Verify the ordinary keyboard route
+# on a minimal Ubuntu installation without the optional GI Cairo converter.
+import sys
+sys.modules["gi._gi_cairo"] = None
+
 from test_dashboard_x11 import Dashboard
 from test_editor_workshop import gestures
 from test_preview2_native import QA
@@ -139,6 +144,25 @@ class RouteLifetime(Dashboard):
         self.watch("return", self.selection_training_cards["comments"])
         yield from self.dashboard()
 
+    def examine_other_views(self):
+        for ident in ("run-cells", "field-code-11", "night-express"):
+            probes = []
+            for _ in range(3):
+                yield from self.section("home")
+                yield from self.activate(self.home_cards["code"])
+                yield from self.activate(self.selection_training_cards[ident])
+                yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+                probes.append(self.selection.weak_ref())
+                yield from self.chord("Esc")
+                yield from self.until(lambda: self.selection.state["paused"])
+                yield from QA.chord(self, "Esc")
+                yield from self.until(lambda: self.mode == "selection-catalog" and self.home_button.get_mapped())
+                yield from self.dashboard()
+            for _ in range(8):
+                yield
+            gc.collect()
+            print("Other views", ident, "retained", sum(p() is not None for p in probes), flush=True)
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
@@ -157,7 +181,10 @@ class RouteLifetime(Dashboard):
         (out / "route-lifetime.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Route calls", json.dumps(self.calls, sort_keys=True), flush=True)
         print("Route times", json.dumps(report["transitions"], sort_keys=True), flush=True)
-        print("PASS twelve keyboard returns after a completed editor action", flush=True)
+        yield from self.examine_other_views()
+        assert not any(self.snapshots[-1]["retired"].values()), self.snapshots[-1]
+        assert all(row["pending"] == 0 for row in self.snapshots)
+        print("PASS twelve keyboard returns after a completed editor action, no retained pages", flush=True)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from gi.repository import Gtk, Pango
 
 from lab_view import DesktopView
 from selection_live import EditorStatus, LiveCue, editor_caption, practice_label, instruction_with_focus, format_accuracy
-from studio_widgets import add, box, button, clear, expand, row, text
+from studio_widgets import add, box, clear, expand, row, text
 
 
 class FieldCanvas(Gtk.Box):
@@ -56,8 +56,8 @@ class FieldCanvas(Gtk.Box):
         self.progress.set_size_request(96, -1)
         self.controls = text("", "field-live-controls")
         self.cue = LiveCue()
-        self.pause_button = button("Пауза  ·  Esc", self.owner.pause, "live-minimal-pause")
-        self.demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
+        self.pause_button = self.owner.view_signals.button("Пауза  ·  Esc", self.owner.pause, "live-minimal-pause")
+        self.demo_button = self.owner.view_signals.button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
         self.demo_button.set_visible(False)
         self.editor = self.owner.mission_id.startswith("field-code-")
         if self.editor:
@@ -74,7 +74,7 @@ class FieldCanvas(Gtk.Box):
         self.coach_task.set_hexpand(True)
         self.coach_shell = text("", "field-coach-shell")
         self.coach_cue = LiveCue()
-        self.coach_demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
+        self.coach_demo_button = self.owner.view_signals.button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
         self.coach_explanation = text("", "field-coach-explanation", wrap=True)
         self.coach_example_label = text("Пример", "field-coach-example-label")
         self.coach_command = text("", "field-coach-command", wrap=True)
@@ -85,9 +85,9 @@ class FieldCanvas(Gtk.Box):
         self.coach_feedback = text("", "field-coach-feedback", wrap=True)
         self.coach_help = text("", "field-coach-help", wrap=True)
         self.coach_actions = row(8, "field-coach-actions")
-        self.coach_next = button("Далее", lambda: owner.advance_coach(), "field-coach-primary")
-        self.coach_repeat = button("Повторить", owner.restart, "field-coach-secondary")
-        self.coach_catalog = button("К урокам", owner.go_catalog, "field-coach-secondary")
+        self.coach_next = self.owner.view_signals.button("Далее", lambda: owner.advance_coach(), "field-coach-primary")
+        self.coach_repeat = self.owner.view_signals.button("Повторить", owner.restart, "field-coach-secondary")
+        self.coach_catalog = self.owner.view_signals.button("К урокам", owner.go_catalog, "field-coach-secondary")
         add(self.coach_actions, self.coach_next, self.coach_repeat, self.coach_catalog)
         self.coach_hud = add(box(Gtk.Orientation.VERTICAL, 4, "field-coach-hud"),
                              add(row(12), self.coach_task, self.coach_cue, self.coach_shell, self.coach_demo_button),
@@ -368,7 +368,7 @@ class FieldCanvas(Gtk.Box):
                             "F1 — подсказка  ·  F7 — показать приём после продолжения", "field-live-modal-text", wrap=True))
             actions = row(8)
             for i, (name, action) in enumerate(self.owner.pause_actions()):
-                control = button(name, action, "field-live-modal-button")
+                control = self.owner.view_signals.button(name, action, "field-live-modal-button")
                 if i == self.owner.pause_selection:
                     control.add_css_class("selected")
                 actions.append(control)
@@ -379,8 +379,8 @@ class FieldCanvas(Gtk.Box):
             card = add(box(Gtk.Orientation.VERTICAL, 12, "field-live-modal"),
                        text("Подтверждение", "field-live-modal-title"),
                        text(state.get("input") or "", "field-live-modal-text", wrap=True),
-                       add(row(8), button("Подтвердить", lambda: self.key_action("Enter"), "field-live-modal-button"),
-                           button("Отмена", lambda: self.key_action("Esc"), "field-live-modal-button")))
+                       add(row(8), self.owner.view_signals.button("Подтвердить", lambda: self.key_action("Enter"), "field-live-modal-button"),
+                           self.owner.view_signals.button("Отмена", lambda: self.key_action("Esc"), "field-live-modal-button")))
         else:
             return
         card.set_halign(Gtk.Align.CENTER)

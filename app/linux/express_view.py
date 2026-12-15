@@ -5,6 +5,7 @@ from copy import copy
 from gi.repository import Gdk, GLib, Gtk
 
 from night_express import ExpressCanvas
+from studio_widgets import ViewSignals
 from selection_live import (EditorStatus, LiveCue, LiveDemonstration, PracticePoller, editor_caption,
                             same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus,
                             practice_result_widget, cycle_practice_focus, start_recall, workspace_request)
@@ -14,6 +15,7 @@ class ExpressView(Gtk.Box):
     def __init__(self, host, mission_id="night-express"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.host = host
+        self.view_signals = ViewSignals()
         self.mission_id = mission_id
         self.state = None
         self.pressed = set()
@@ -46,10 +48,10 @@ class ExpressView(Gtk.Box):
             self.canvas = FieldCanvas(self)
         else:
             self.canvas = ExpressCanvas(self)
-        self.canvas.connect("map", self.canvas_mapped)
-        self.canvas.connect("unmap", self.canvas_unmapped)
+        self.view_signals.connect(self.canvas, "map", self.canvas_mapped)
+        self.view_signals.connect(self.canvas, "unmap", self.canvas_unmapped)
         self.demo_overlay = Gtk.Overlay(child=self.canvas)
-        from studio_widgets import add, box, button, expand, row, text
+        from studio_widgets import add, box, expand, row, text
         self.practice_result_card = box(Gtk.Orientation.VERTICAL, 0)
         self.practice_result_card.set_halign(Gtk.Align.CENTER)
         self.practice_result_card.set_valign(Gtk.Align.CENTER)
@@ -71,15 +73,15 @@ class ExpressView(Gtk.Box):
         if field_mission:
             placement = self.canvas.hud_overlay
         else:
-            from studio_widgets import add, box, button, expand, row, text
-            self.demo_button = button("Показать · F7", lambda: self.demo.toggle(), "live-demo-trigger")
+            from studio_widgets import add, box, expand, row, text
+            self.demo_button = self.view_signals.button("Показать · F7", lambda: self.demo.toggle(), "live-demo-trigger")
             self.demo_button.set_valign(Gtk.Align.CENTER)
             self.night_status = text("", "live-practice-status")
             self.night_status.set_visible(False)
             self.night_instruction = text("", "live-night-instruction", wrap=True)
             self.night_hint = text("", "selection-feedback", wrap=True)
             self.night_hint.set_visible(False)
-            self.night_pause = button("Пауза  ·  Esc", self.pause, "workbench-pause")
+            self.night_pause = self.view_signals.button("Пауза  ·  Esc", self.pause, "workbench-pause")
             self.demo_button.set_visible(False)
             self.night_position = text()
             self.night_demo_overlay = EditorStatus(self.night_instruction, (self.night_hint,), self.night_position,
@@ -295,7 +297,7 @@ class ExpressView(Gtk.Box):
         count, required = story.get("collected"), story.get("required")
         progress = f"{count}/{required}" if isinstance(count, int) and isinstance(required, int) and required > 0 else ""
         content, self.practice_result_controls = practice_result_widget(
-            practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
+            practice, make_button=self.view_signals.button, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
             recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
             discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""),
             session=(self.state or {}).get("session", ""), lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "",
@@ -306,14 +308,14 @@ class ExpressView(Gtk.Box):
         GLib.idle_add(self.focus_result_selection)
 
     def show_single_save_error(self, state):
-        from studio_widgets import add, box, button, clear, text
+        from studio_widgets import add, box, clear, text
         clear(self.practice_result_card)
         content = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
         content.set_halign(Gtk.Align.CENTER)
         content.append(text("Результат не сохранён", "live-practice-result-title", wrap=True))
         content.append(text(str(state.get("saveError") or ""), "live-practice-result-error", wrap=True))
-        save = button("Повторить сохранение", lambda: self.send("selection-result"), "live-practice-secondary")
-        discard = button("Выйти без сохранения", lambda: self.host.confirm_live_discard(self.go_catalog), "live-practice-secondary")
+        save = self.view_signals.button("Повторить сохранение", lambda: self.send("selection-result"), "live-practice-secondary")
+        discard = self.view_signals.button("Выйти без сохранения", lambda: self.host.confirm_live_discard(self.go_catalog), "live-practice-secondary")
         save.set_halign(Gtk.Align.START); discard.set_halign(Gtk.Align.START)
         add(content, save, discard)
         self.practice_result_controls = {"save": save, "discard": discard}
