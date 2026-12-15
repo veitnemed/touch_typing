@@ -1,4 +1,5 @@
 """Exercise editor and navigation symbols without a display server."""
+from math import radians, tau
 from types import SimpleNamespace
 import unittest
 
@@ -44,6 +45,33 @@ class StudioSymbols(unittest.TestCase):
                         self.assertTrue(all(2 <= x < extent + 2 and 2 <= y < extent + 2 for x, y in coverage))
                         self.assertNotIn(pixels, seen)
                         seen.add(pixels)
+
+    def test_error_counter_has_a_cross_inside_its_ring(self):
+        # Reproduce the snapshot operations in paint order. A later opaque
+        # background disc used to erase both strokes in the middle of the ring.
+        for size in (12, 15):
+            with self.subTest(size=size):
+                canvas = cairo.ImageSurface(cairo.FORMAT_A8, size, size)
+                cr = cairo.Context(canvas)
+                cr.set_operator(cairo.OPERATOR_SOURCE)
+                def fill(color, x, y, w, h, radius):
+                    cr.set_source_rgba(1, 1, 1, int(color == CODE_STATUS))
+                    if w == h:
+                        cr.arc(x + radius, y + radius, radius, 0, tau)
+                    else:
+                        cr.rectangle(x, y, w, h)
+                    cr.fill()
+                snapshot = SimpleNamespace(save=cr.save, restore=cr.restore,
+                    translate=lambda p: cr.translate(p.x, p.y),
+                    rotate=lambda degrees: cr.rotate(radians(degrees)))
+                view = SimpleNamespace(snapshot=snapshot, foreground=lambda c: c, fill=fill)
+                CodeEditorSurface.workbench_mark(view, "error", 0, 0, size, CODE_STATUS)
+                canvas.flush()
+                pixels = bytes(canvas.get_data())
+                middle = (size // 2) * canvas.get_stride()
+                self.assertGreater(pixels[middle + size // 2], 100)
+                self.assertLess(pixels[middle + 2], 40)
+                self.assertGreater(max(pixels[middle:middle + 2]), 100)
 
     def test_status_reserves_space_for_errors_before_a_long_branch(self):
         for width, expected in ((320, ["branch", "error", "warning"]), (136, ["branch", "error", "warning"]),

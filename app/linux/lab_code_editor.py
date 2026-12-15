@@ -15,6 +15,12 @@ class CodeEditorSurface:
         color = self.foreground(color)
         paths = WORKBENCH_PATHS[name]
         scale, stroke = size / 16, size * 1.35 / 16
+        # Clear the annulus before drawing any lines inside it.
+        for cx, cy, outer, inner in WORKBENCH_RINGS.get(name, ()):
+            mx, my = x + cx * scale, y + cy * scale
+            outer, inner = outer * scale, inner * scale
+            self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
+            self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
         for path in paths:
             for (x1, y1), (x2, y2) in zip(path, path[1:]):
                 offset = Graphene.Point()
@@ -24,11 +30,6 @@ class CodeEditorSurface:
                 self.snapshot.rotate(degrees(atan2(y2 - y1, x2 - x1)))
                 self.fill(color, -stroke / 2, -stroke / 2, hypot(x2 - x1, y2 - y1) * scale + stroke, stroke, stroke / 2)
                 self.snapshot.restore()
-        for cx, cy, outer, inner in WORKBENCH_RINGS.get(name, ()):
-            mx, my = x + cx * scale, y + cy * scale
-            outer, inner = outer * scale, inner * scale
-            self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
-            self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
 
     def code_status_marks(self, x, y, width):
         """Measure the text, reserving a separate slot for both issue counts."""
