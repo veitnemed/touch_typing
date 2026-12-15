@@ -4444,7 +4444,9 @@ class Studio(Gtk.Application):
                                        (self.typing_time, "Таймер", timer)):
                 toggle = field.get_first_child()
                 if isinstance(toggle, Gtk.ToggleButton):
+                    toggle.reset_relation(Gtk.AccessibleRelation.LABELLED_BY)
                     bind_name(toggle, f"{name} · {value}")
+                    toggle.update_property([Gtk.AccessibleProperty.DESCRIPTION], [name])
             self.typing_settings.set_tooltip_text("Настройки упражнения «" + title + "»")
             if mode in self.typing_exams:
                 exam = self.typing_exams[mode]

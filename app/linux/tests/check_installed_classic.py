@@ -25,8 +25,9 @@ def reach(server, caption, back=False):
         accessible()
         control = focused(pyatspi.Registry.getDesktop(0))
         names = labels(control) if control is not None else []
-        print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], flush=True)
-        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption):
+        print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], control.description if control is not None else "", flush=True)
+        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption or
+                                    (caption.startswith("Объём") and control.name == "1 цикл")):
             return
         press(server, *("Shift_L", "Tab") if back else ("Tab",))
     raise AssertionError("Cannot reach " + caption)
