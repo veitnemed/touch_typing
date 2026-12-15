@@ -69,10 +69,25 @@ def focus(server, label):
     raise AssertionError("could not reach " + label)
 
 
+def focused(node):
+    if node is None:
+        return None
+    if node.getState().contains(pyatspi.STATE_FOCUSED):
+        return node
+    for index in range(node.childCount):
+        result = focused(node[index])
+        if result is not None:
+            return result
+
+
+def labels(item):
+    return ([item.name] if item.name else []) + [label for i in range(item.childCount)
+                                               if item[i] for label in labels(item[i])]
+
+
 def legacy_card(server, caption):
     # The old, composite button can have an empty name. Inspect the visible
     # labels under the focused control before pressing Enter on the card.
-    from check_settings_diagnostics import focused, labels
     for i in range(24):
         accessible()
         item = focused(pyatspi.Registry.getDesktop(0))
@@ -241,8 +256,24 @@ def run(server, env, app, menu, desktop, proof, target, published):
         for _ in range(3):
             press(server, "Tab")
         press(server, "Return")
-        wait_for(lambda: name_present("Частые ошибки"), "the saved typing mistake is missing from progress")
-        history = picture(window, proof / "07-progress.png")
+        if old == (2, 6, 0):
+            # 2.6.0 did not store denominators for individual keys. Compare
+            # the actual course error to the unscored suggestion.
+            evidence, = json.loads(original[8])
+            assert evidence["layout"] == "EN" and evidence["kind"] == "text"
+            expected = f'{evidence["value"]} ×{evidence["count"]}'
+            wait_for(lambda: name_present("Ошибки из истории") and name_present(expected),
+                     "the saved typing error was not offered for practice")
+            assert name_present("Точность по клавишам появится после новых нажатий")
+            history = picture(window, proof / "07-progress.png")
+            legacy_card(server, "Добавить " + evidence["value"])
+            press(server, "Return")
+            assert focus(server, "Начать тренировку") == 0
+            picture(window, proof / "07-selected.png")
+            print("PASS 2.6.0 error suggested without an invented key accuracy", expected, flush=True)
+        else:
+            wait_for(lambda: name_present("Частые ошибки"), "the saved typing mistake is missing from progress")
+            history = picture(window, proof / "07-progress.png")
         if commands:
             assert saved_commands(env) == review
         if live:
