@@ -3948,19 +3948,21 @@ class Studio(Gtk.Application):
         self.pending_super = None
         self.dispatch_key(key, char, modifiers, code)
 
-    def open_section_key(self, key, modifiers, keycode):
+    def open_section_key(self, key, modifiers):
         destination = section_destination(key, modifiers)
         if not destination:
             return False
-        self.control_keycodes.add(keycode)
-        self.navigate(destination)
+        # Changing pages can release a keyboard grab before the digit comes
+        # up. Make repeats harmless without waiting for that missing event.
+        if self.mode != destination or self.result_kind or self.workout:
+            self.navigate(destination)
         return True
 
     def dispatch_key(self, key, character, modifiers, keycode):
         if self.lab:
             handled = self.lab.key_down(key, character, modifiers, keycode)
             if not handled and self.lab and not self.lab.active:
-                return self.open_section_key(key, modifiers, keycode)
+                return self.open_section_key(key, modifiers)
             return handled
         if self.recording:
             return self.capture_press(key)
@@ -4152,7 +4154,7 @@ class Studio(Gtk.Application):
                 and not (modifiers & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK))):
             self.hint_key("keys" if key == "F4" else "hands")
             return True
-        if self.open_section_key(key, modifiers, keycode):
+        if self.open_section_key(key, modifiers):
             return True
         if (not self.result_kind and self.mode in ("shortcuts", "typing") and key == "Space"
                 and not (modifiers & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK))):
