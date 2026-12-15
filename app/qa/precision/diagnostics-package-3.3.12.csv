@@ -1,0 +1,17 @@
+check,status,wallSeconds,exitCode
+live-course,passed,0.57,0
+missions,passed,62.72,0
+bash-practical-journal,passed,11.25,0
+powershell-practical-journal,passed,10.79,0
+source-handoffs,passed,15.85,0
+editor-course,passed,12.74,0
+protocol,passed,18.56,0
+live-entry-preferences,passed,1.97,0
+live-capture-generation,passed,0.11,0
+native-live-options,passed,4.68,0
+native-small,passed,28.28,0
+ui-controls,passed,16.16,0
+capture-denied,passed,5.63,0
+legacy-window,passed,9.84,0
+layout-picker,passed,5.28,0
+native-180-seconds,passed,183.09,0
