@@ -48,6 +48,23 @@ class TypingProgress(NativeMixed):
         yield from self.landmark("typing-progress-empty")
         self.assert_keyboard_fits()
 
+        # A pre-counter profile knows the expected letter, but has no
+        # attempts denominator. Suggestions must not paint a 0% key.
+        view.paint("EN", {"D": {"historyMisses": 1}})
+        assert view.suggestions == [("D", "d", 1)]
+        assert "Ошибки из истории" in view.selection_note.get_label()
+        assert "точность неизвестна" in view.keys["D"][0].get_tooltip_text()
+        assert "после новых нажатий" in view.details.get_label()
+        assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
+        yield from self.landmark("typing-progress-early")
+        self.assert_keyboard_fits()
+        assert view.add_mistakes.grab_focus()
+        yield from self.chord("Enter")
+        assert view.chosen() == {"D"} and view.start_button.has_focus()
+        view.toggle_key("D")
+        self.select_progress_language("EN")
+        assert not view.chosen() and not view.suggestions
+
         # Multi-key selections are independent by language and Shift layer.
         assert not view.start_button.get_sensitive()
         view.toggle_key("A")

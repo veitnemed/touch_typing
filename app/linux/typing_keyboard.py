@@ -309,12 +309,13 @@ def frequent_mistakes(accuracy, target, words_only):
     ranked = []
     for key, sample in (accuracy or {}).items():
         attempts, correct = sample.get("attempts", 0), sample.get("correct", 0)
-        if not 0 <= correct < attempts:
+        misses = sample.get("historyMisses", 0) if not attempts else attempts - correct
+        if correct < 0 or misses <= 0:
             continue
         value = target(key)
         if not value or words_only and not value.isalpha():
             continue
-        ranked.append((correct - attempts, attempts, key, "Пробел" if value == " " else value))
+        ranked.append((-misses, attempts, key, "Пробел" if value == " " else value))
     return [(key, caption, -negative) for negative, _, key, caption in sorted(ranked)[:3]]
 
 
@@ -399,6 +400,8 @@ class TypingProgressView(Gtk.Box):
         selected.intersection_update(key for key in self.keys if self.target(key))
         words = self.words_only.get_active()
         self.suggestions = frequent_mistakes(self.accuracy, self.target, words)
+        self.history_only = any(record.get("historyMisses") for record in (self.accuracy or {}).values())
+        heading = "Ошибки из истории" if self.history_only else "Частые ошибки"
         self.heading.set_visible(not self.suggestions)
         self.add_mistakes.set_visible(bool(self.suggestions))
         summary = "  ·  ".join(f"{caption} ×{misses}" for _, caption, misses in self.suggestions)
@@ -406,13 +409,13 @@ class TypingProgressView(Gtk.Box):
             names = ", ".join(caption for _, caption, _ in self.suggestions)
             self.add_mistakes.set_label("Добавить " + names)
             self.add_mistakes.set_sensitive(any(key not in selected for key, _, _ in self.suggestions))
-            self.add_mistakes.set_tooltip_text("Частые ошибки — " + summary)
-            bind_name(self.add_mistakes, "Добавить клавиши с частыми ошибками. " + summary)
+            self.add_mistakes.set_tooltip_text(heading + " — " + summary)
+            bind_name(self.add_mistakes, "Добавить клавиши. " + heading + ". " + summary)
         invalid_words = words and any(not self.target(key).isalpha() for key in selected)
         self.start_button.set_sensitive(bool(self.start_review and selected and not invalid_words))
         note = ("Для режима слов выберите только буквы" if invalid_words else
                 f"Выбрано клавиш: {len(selected)} · нажмите ещё раз, чтобы убрать" if selected else
-                "Частые ошибки  ·  " + summary + "     Стрелки и пробел для выбора" if summary else
+                heading + "  ·  " + summary + "     Стрелки и пробел для выбора" if summary else
                 "Выберите клавиши на схеме · используйте также стрелки и пробел")
         self.selection_note.set_label(note)
         for key, (cell, _) in self.keys.items():
@@ -484,6 +487,8 @@ class TypingProgressView(Gtk.Box):
             self.details.set_label("Не удалось загрузить статистику. Выберите раскладку, чтобы повторить.")
         elif key in self.keys:
             self.details.set_label(self.keys[key][0].get_tooltip_text())
+        elif self.history_only:
+            self.details.set_label("В истории есть ошибки. Точность по клавишам появится после новых нажатий.")
         else:
             self.details.set_label("Выберите клавишу, чтобы увидеть точность." if self.accuracy else
                                    "Точность появится после первых нажатий в разделе «Печать». Клавиши уже можно выбрать для тренировки.")
@@ -504,6 +509,8 @@ class TypingProgressView(Gtk.Box):
             caption = " ".join(cell.get_label().splitlines())
             selectable = "можно выбрать для тренировки" if self.target(key) else "нельзя выбрать для тренировки"
             label = f"{caption} · {detail}"
+            if sample.get("historyMisses"):
+                label = f"{caption} · ошибок в истории: {sample['historyMisses']} · точность неизвестна"
             if sample.get("legacyAttempts"):
                 label += f" · до обновления {sample['legacyCorrect']} из {sample['legacyAttempts']}"
             cell.set_tooltip_text(label)

@@ -62,6 +62,45 @@ class TypingAccuracyStorage(unittest.TestCase):
                 raise AssertionError("Timed out waiting for background accuracy persistence")
             time.sleep(.025)
 
+    def test_last_mistakes_are_only_offered_without_measurements_for_the_requested_map(self):
+        def row(evidence, errors=8):
+            return (f"<TypingResult><Activity>TypingPractice</Activity><Errors>{errors}</Errors>"
+                    f"<ErrorEvidence>{evidence}</ErrorEvidence></TypingResult>")
+
+        def miss(value, language="EN", count=1, kind="text"):
+            return dict(kind=kind, value=value, layout=language, count=count)
+
+        evidence = json.dumps([miss("f", count=2), miss("F"), miss("а", "RU"), miss("a", "RU"),
+                               miss("Ctrl+C", kind="command"), miss("!"), miss(" ")])
+        rows = [row(evidence), row(json.dumps([miss("f")])), row("broken"), row("null"),
+                row(json.dumps([miss("z", count=99)])), row("[null]"), row(json.dumps([miss("j", count=-1)]))]
+        self.xml.write_text("<StudioProfile><Results>" + "".join(rows) + "</Results></StudioProfile>")
+        engine = self.open()
+        engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+
+        def read(language="EN", layer="base"):
+            return engine.call("typing-key-accuracy", layout=language, layer=layer, includeHistory=True)
+
+        self.assertEqual({}, self.counts(engine))
+        self.assertEqual({}, read(layer=""))
+        self.assertEqual({"F": {"historyMisses": 3}, "Space": {"historyMisses": 1}}, read())
+        self.assertEqual({"F": {"historyMisses": 1}}, read("RU"))
+        self.assertEqual({"F": {"historyMisses": 1}, "1": {"historyMisses": 1}}, read(layer="symbols"))
+        self.assertEqual({}, read("RU", "symbols"))
+        self.assertFalse(self.sidecar.exists())
+        self.make_attempt(engine)
+        measured = engine.call("typing-key-accuracy", layout="EN", layer="base")
+        self.assertEqual({"A"}, set(measured))
+        self.assertEqual(measured, read())
+        self.assertEqual({"F": {"historyMisses": 1}}, read("RU"))
+
+    def test_older_measurements_without_a_known_layer_keep_their_original_counts(self):
+        self.seed_legacy()
+        engine = self.open()
+        original = engine.call("typing-key-accuracy", layout="EN", layer="base")
+        self.assertEqual(original, engine.call("typing-key-accuracy", layout="EN", layer="base", includeHistory=True))
+        self.assertEqual(5, original["A"]["legacyAttempts"])
+
     def test_two_workers_merge_batches_while_typing_concurrently(self):
         first = self.open()
         mode = self.make_attempt(first)

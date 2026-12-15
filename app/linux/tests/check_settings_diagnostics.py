@@ -12,23 +12,7 @@ import pyatspi
 
 from check_installed_launch import (installed_home, install, launch, press, picture, saved_exercise,
                                     saved_transitions, wait_for)
-from check_public_handoff import accessible, name_present
-
-
-def focused(node):
-    if node is None:
-        return None
-    if node.getState().contains(pyatspi.STATE_FOCUSED):
-        return node
-    for index in range(node.childCount):
-        result = focused(node[index])
-        if result is not None:
-            return result
-
-
-def labels(item):
-    return ([item.name] if item.name else []) + [label for i in range(item.childCount)
-                                               if item[i] for label in labels(item[i])]
+from check_public_handoff import accessible, focused, labels, name_present
 
 
 def reach(server, expected):

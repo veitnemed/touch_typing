@@ -81,6 +81,34 @@ class ProfileUpgrade(unittest.TestCase):
                     NABIRASHKA_DEV_PROFILE="", TOUCH_TYPING_QA_LEGACY_LIVE="0"):
                 self.upgrade_legacy(Path(home), version)
 
+    def test_interrupted_first_lesson_from_260_offers_the_actual_missed_key_without_fake_accuracy(self):
+        with tempfile.TemporaryDirectory() as home, patch.dict(
+                os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home, NABIRASHKA_DEV_PROFILE=""):
+            root = Path(home)
+            with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, "2.6.0"))), closing(Engine()) as old:
+                old.call("configure", layout="EN", platform="linux")
+                state = old.call("typing-start", mode="lesson:stamina-en-25", layout="EN")
+                expected = state["after"][0].upper()
+                self.assertIn(expected, "DFJK")
+                old.call("typing-key", text="x", layout="EN")
+                old.call("typing-pause")
+                old.call("typing-stop")
+            folder = root / "TouchTypingStudio"
+            profile = folder / "progress.xml"
+            evidence = ElementTree.parse(profile).findtext("Results/TypingResult/ErrorEvidence")
+            self.assertTrue(evidence)
+            for _ in range(2):
+                with closing(Engine()) as current:
+                    view = current.call("configure", layout="EN", platform="linux", freshAttempts=True)
+                    row, = view["typingHistory"]
+                    self.assertEqual((0, 1), (row["count"], row["errors"]))
+                    self.assertEqual({}, current.call("typing-key-accuracy", layout="EN"))
+                    self.assertEqual({expected: {"historyMisses": 1}}, current.call(
+                        "typing-key-accuracy", layout="EN", layer="base", includeHistory=True))
+                    self.assertFalse((folder / "typing-key-accuracy.v1.json").exists())
+                    current.call("settings", hands=True)
+                self.assertEqual(evidence, ElementTree.parse(profile).findtext("Results/TypingResult/ErrorEvidence"))
+
     def upgrade_legacy(self, root, version):
         workshops = version in {"2.8.14", "2.9.0"}
         with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, version))), closing(Engine()) as old:

@@ -69,6 +69,36 @@ def focus(server, label):
     raise AssertionError("could not reach " + label)
 
 
+def focused(node):
+    if node is None:
+        return None
+    if node.getState().contains(pyatspi.STATE_FOCUSED):
+        return node
+    for index in range(node.childCount):
+        result = focused(node[index])
+        if result is not None:
+            return result
+
+
+def labels(item):
+    return ([item.name] if item.name else []) + [label for i in range(item.childCount)
+                                               if item[i] for label in labels(item[i])]
+
+
+def legacy_card(server, caption):
+    # The old, composite button can have an empty name. Inspect the visible
+    # labels under the focused control before pressing Enter on the card.
+    for i in range(24):
+        accessible()
+        item = focused(pyatspi.Registry.getDesktop(0))
+        names = labels(item) if item is not None else []
+        print("LEGACY", i, item.getRoleName() if item else "", names[:4], flush=True)
+        if caption in names and item.getRole() == pyatspi.ROLE_PUSH_BUTTON:
+            return
+        press(server, "Tab")
+    raise AssertionError("Legacy card not reachable: " + caption)
+
+
 def window_for(server, expected):
     window = find_window(server)
     if not window:
@@ -136,8 +166,37 @@ def run(server, env, app, menu, desktop, proof, target, published):
     current = Path(env["XDG_DATA_HOME"]) / "nabirashka/updates/current.json"
     assert not current.exists()
     picture(window, proof / "01-first.png")
-    for key in ("Return", "F5", "x", "q", "z", "Escape", "F10"):
-        press(server, key)
+    if old < (3, 2, 2):
+        # The first check adds a button in the old title bar. Only inspect
+        # keyboard focus once the changing dashboard has settled.
+        wait_for(lambda: name_present("Доступна версия " + target) or name_present("Обновление"),
+                 "old update indicator did not appear")
+        picture(window, proof / "01-indicator.png")
+    if old < (2, 8, 0):
+        press(server, "Alt_L", "2")
+    else:
+        if old < (3, 2, 2):
+            legacy_card(server, "Печать")
+            picture(window, proof / "01-card.png")
+        press(server, "Return")
+    try:
+        if old < (3, 2, 2):
+            wait_for(lambda: name_present("Курс") and name_present("Практика"), "typing catalog missing")
+            picture(window, proof / "01-catalog.png")
+        press(server, "F5")
+        if old < (3, 2, 2):
+            picture(window, proof / "01-input.png")
+        for key in ("x", "q", "z", "Escape"):
+            press(server, key)
+        if old < (3, 2, 2):
+            picture(window, proof / "01-pause.png")
+        press(server, "F10")
+        wait_for(lambda: (Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml").is_file(),
+                 "no training result on disk")
+    except Exception:
+        picture(window, proof / "01-stuck.png")
+        print("Typing", [n[:88] for n, _ in accessible()][:18], flush=True)
+        raise
     picture(window, proof / "02-old-typing.png")
     press(server, "Escape")
     press(server, "Alt_L", "0")
@@ -160,11 +219,18 @@ def run(server, env, app, menu, desktop, proof, target, published):
         home = picture(window, proof / "03-live.png", dashboard)
         saved_exercise(server, window, env, proof, "03-old", home, 0)
         press(server, "Alt_L", "0")
-    for _ in range(4 if live else 6):
-        press(server, "Tab")
+    if old < (2, 8, 0):
+        wait_for(lambda: name_present("Обновление"), "update indicator missing")
+        legacy_card(server, "Обновление")
+    elif old < (3, 2, 2):
+        legacy_card(server, "Обновления")
+        picture(window, proof / "03-updates.png")
+    else:
+        for _ in range(4 if live else 6):
+            press(server, "Tab")
     press(server, "Return")
     try:
-        wait_for(lambda: name_present("Доступна версия " + target), "release not found in the updates card")
+        wait_for(lambda: name_present("Доступна версия " + target) and name_present("Обновить"), "release not found in the updates card")
         focus(server, "Обновить")
         picture(window, proof / "04-available.png")
         press(server, "Return")
@@ -190,8 +256,24 @@ def run(server, env, app, menu, desktop, proof, target, published):
         for _ in range(3):
             press(server, "Tab")
         press(server, "Return")
-        wait_for(lambda: name_present("Частые ошибки"), "the saved typing mistake is missing from progress")
-        history = picture(window, proof / "07-progress.png")
+        if old == (2, 6, 0):
+            # 2.6.0 did not store denominators for individual keys. Compare
+            # the actual course error to the unscored suggestion.
+            evidence, = json.loads(original[8])
+            assert evidence["layout"] == "EN" and evidence["kind"] == "text"
+            expected = f'{evidence["value"]} ×{evidence["count"]}'
+            wait_for(lambda: name_present("Ошибки из истории") and name_present(expected),
+                     "the saved typing error was not offered for practice")
+            assert name_present("Точность по клавишам появится после новых нажатий")
+            history = picture(window, proof / "07-progress.png")
+            legacy_card(server, "Добавить " + evidence["value"])
+            press(server, "Return")
+            assert focus(server, "Начать тренировку") == 0
+            picture(window, proof / "07-selected.png")
+            print("PASS 2.6.0 error suggested without an invented key accuracy", expected, flush=True)
+        else:
+            wait_for(lambda: name_present("Частые ошибки"), "the saved typing mistake is missing from progress")
+            history = picture(window, proof / "07-progress.png")
         if commands:
             assert saved_commands(env) == review
         if live:

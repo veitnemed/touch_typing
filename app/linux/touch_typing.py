@@ -4717,7 +4717,8 @@ class Studio(Gtk.Application):
             else:
                 choice.remove_css_class("selected")
             set_pressed(choice, selected)
-        stats = self.call("typing-key-accuracy", layout=self.progress_language, layer=self.progress_layer) if self.ensure_menu_engine() else None
+        stats = self.call("typing-key-accuracy", layout=self.progress_language, layer=self.progress_layer,
+                          includeHistory=True) if self.ensure_menu_engine() else None
         if stats is not None and not self.engine.storage_error:
             self.message()
         self.typing_progress_view.paint(self.progress_language, stats, self.progress_layer)

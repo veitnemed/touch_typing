@@ -25,6 +25,14 @@ class ProgressSelection(unittest.TestCase):
                       {"A": {"correct": -1, "attempts": 4}}):
             self.assertEqual([], frequent_mistakes(stats, str.lower, False))
 
+    def test_history_ranks_expected_symbols_without_coloring_a_key_as_inaccurate(self):
+        from typing_keyboard import TypingProgressView
+        history = {"D": {"historyMisses": 2}, "Space": {"historyMisses": 5}}
+        target = {"D": "d", "Space": " "}.get
+        self.assertIsNone(TypingProgressView.percentage(history["D"]))
+        self.assertEqual([("D", "d", 2)], frequent_mistakes(history, target, True))
+        self.assertEqual([("Space", "Пробел", 5), ("D", "d", 2)], frequent_mistakes(history, target, False))
+
     def test_misses_then_fewer_attempts_then_physical_key(self):
         stats = {key: {"attempts": n, "correct": n - misses} for key, n, misses in
                  (("S", 5, 3), ("A", 5, 3), ("F", 60, 3), ("D", 99, 4), ("H", 2, 2))}

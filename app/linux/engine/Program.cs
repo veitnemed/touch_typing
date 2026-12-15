@@ -504,7 +504,7 @@ internal sealed partial class PracticeService
                 FinishTyping();
                 if (StorageError is { } stopError) throw new InvalidOperationException(stopError);
                 break;
-            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"), Text(message, "layer"));
+            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"), Text(message, "layer"), Flag(message, "includeHistory"));
             case "typing-records":
                 return TypingModeRecords.ForCards(profile, Number(message, "level"),
                     Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),

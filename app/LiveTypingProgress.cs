@@ -193,26 +193,27 @@ namespace TouchTypingStudio
                               let sample = board.Accuracy.D(key)
                               let attempts = sample.N("attempts")
                               let correct = sample.N("correct")
-                              where correct >= 0 && correct < attempts
+                              let misses = attempts > 0 ? attempts - correct : sample.N("historyMisses")
+                              where correct >= 0 && misses > 0
                               let value = target(key)
                               where value.Length == 1 && (!progressWordsOnly || char.IsLetter(value[0]))
-                              let misses = attempts - correct
                               select new { Key = key, Name = value == " " ? "Пробел" : value, Misses = misses, Attempts = attempts })
                     .OrderByDescending(item => item.Misses).ThenBy(item => item.Attempts)
                     .ThenBy(item => item.Key, StringComparer.Ordinal).Take(3).ToArray();
                 suggestions = ranked.Select(item => item.Key).ToArray();
+                string heading = ranked.Any(item => item.Attempts == 0) ? "Ошибки из истории" : "Частые ошибки";
                 string summary = string.Join("  ·  ", ranked.Select(item => item.Name + " ×" + item.Misses));
                 addMistakes.Visibility = ranked.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 addMistakes.IsEnabled = suggestions.Any(key => !selected.Contains(key));
                 if (ranked.Length > 0)
                 {
                     ((TextBlock)addMistakes.Content).Text = "Добавить " + string.Join(", ", ranked.Select(item => item.Name));
-                    AutomationProperties.SetName(addMistakes, "Добавить клавиши с частыми ошибками. " + summary);
-                    addMistakes.ToolTip = "Частые ошибки — " + summary;
+                    AutomationProperties.SetName(addMistakes, "Добавить клавиши. " + heading + ". " + summary);
+                    addMistakes.ToolTip = heading + " — " + summary;
                 }
                 selectionNote.Text = invalid ? "Для режима слов выберите только буквы" :
                     selected.Count > 0 ? "Выбрано клавиш: " + selected.Count :
-                    ranked.Length > 0 ? "Частые ошибки  ·  " + summary : "Выберите клавиши на клавиатуре";
+                    ranked.Length > 0 ? heading + "  ·  " + summary : "Выберите клавиши на клавиатуре";
                 foreach (var item in buttons)
                 {
                     bool marked = selected.Contains(item.Key);
@@ -239,7 +240,7 @@ namespace TouchTypingStudio
             Action layoutKeys = delegate
             {
                 if (board.ActualWidth <= 0 || board.ActualHeight <= 0) return;
-                bool any = false;
+                bool any = false, history = false;
                 board.VisitDeck(board.DeckBounds, delegate(string key, string label, int finger, bool anchor, Rect rect)
                 {
                     var sample = board.Accuracy.D(key);
@@ -276,6 +277,11 @@ namespace TouchTypingStudio
                     Canvas.SetTop(button, rect.Top);
                     string caption = key == "Space" ? "Пробел" : string.IsNullOrWhiteSpace(label) ? key : label.Replace("\n", " / ");
                     string description = KeyAccuracyMap.Describe(caption, sample);
+                    if (sample.N("historyMisses") > 0)
+                    {
+                        history = true;
+                        description = caption + " · ошибок в истории: " + sample.S("historyMisses") + " · точность неизвестна";
+                    }
                     if (sample.N("legacyAttempts") > 0)
                         description += " · до обновления " + sample.S("legacyCorrect") + " из " + sample.S("legacyAttempts");
                     AutomationProperties.SetName(button, description);
@@ -290,6 +296,7 @@ namespace TouchTypingStudio
                 }
                 details.Text = selectedKey != null && buttons.ContainsKey(selectedKey) ?
                     AutomationProperties.GetName(buttons[selectedKey]) : any ? "Выберите клавишу, чтобы увидеть точность." :
+                    history ? "В истории есть ошибки. Точность по клавишам появится после новых нажатий." :
                     "Точность появится после первых нажатий в разделе «Печать».";
                 updateSelection();
             };
@@ -298,7 +305,7 @@ namespace TouchTypingStudio
                 progressLanguage = language;
                 foreach (var choice in languages) SetTypingLanguageState(choice.Value, choice.Key == progressLanguage);
                 foreach (var choice in layers) SetTypingLanguageState(choice.Value, choice.Key == progressLayer);
-                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer) : Data.Empty;
+                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer, "includeHistory", true) : Data.Empty;
                 board.Update(library.Items("keyboard"), language, new Data[0], progressLayer == "symbols" ? new[] { "LShift" } : new string[0], "", true, false, false,
                     library.S("keyboardProfile"), library.S("fnMode"));
                 layoutKeys();
