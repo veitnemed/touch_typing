@@ -10,7 +10,8 @@ from time import monotonic, sleep
 from Xlib import display
 import pyatspi
 
-from check_installed_launch import installed_home, install, launch, press, picture, wait_for
+from check_installed_launch import (installed_home, install, launch, press, picture, saved_exercise,
+                                    saved_transitions, wait_for)
 from check_public_handoff import accessible, name_present
 
 
@@ -96,6 +97,17 @@ def run(archive, proof):
                     status_rect(window, "Автопроверка выполняется")
                     press(server, "Alt_L", "0")
                     wait_for(lambda: name_present("ЕЩЁ В NABIRASHKA"), "home did not open")
+                    # Keep training in the real profile while Settings checks
+                    # the archive in independent, disposable profiles.
+                    for _ in range(2):
+                        press(server, "Shift_L", "Tab")
+                    press(server, "Return")
+                    home_frame = picture(window, proof / "live.png")
+                    saved_exercise(server, window, env, proof, "during", home_frame, 0)
+                    assert json.loads(report.read_text())["status"] == "running"
+                    press(server, "Alt_L", "0")
+                    for _ in range(2):
+                        press(server, "Tab")
                     press(server, "Return")
                     wait_for(lambda: name_present("Диагностика"), "settings did not reopen")
                     reach(server, "Диагностика")
@@ -141,6 +153,7 @@ def run(archive, proof):
                     assert result["seconds"] == 180 and result["episodes"] > 0 and timer["seconds"] >= 180
                     assert result["record"] >= result["solved"] > 0
                     shutil.copyfile(report.parent / "lab-result.png", proof / "timed-result.png")
+                    assert saved_transitions(env) == 1
                     print("PASS public course, isolated GNOME diagnostics, active status on return and final result", flush=True)
                 except Exception:
                     picture(window, proof / "interrupted.png")

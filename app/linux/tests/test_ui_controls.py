@@ -290,6 +290,7 @@ class ControlsTest(LabWindowTest):
             assert card.activate()
             for _ in range(40):
                 yield
+            yield from self.wait_for_typing_reply()
             assert self.workout == "typing" and self.state["mode"] == mode
             self.hint_key("keys");yield
             self.hint_key("hands");yield
@@ -299,9 +300,11 @@ class ControlsTest(LabWindowTest):
             self.close_dialog.response(Gtk.ResponseType.CANCEL)
             for _ in range(20):yield
             assert self.close_dialog is None and self.paused
-            self.typing_resume();yield
+            self.typing_resume()
+            yield from self.wait_for_typing_reply()
             assert not self.paused
-            self.stop();yield
+            self.stop()
+            yield from self.wait_for_typing_reply()
             assert self.result_kind == "typing"
             self.navigate("lab");yield
             self.lab.start();yield
