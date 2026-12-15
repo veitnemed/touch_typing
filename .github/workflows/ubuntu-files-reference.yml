@@ -1,0 +1,38 @@
+name: Observe Ubuntu Files keyboard navigation
+
+on:
+  push:
+    branches: ['qa/ubuntu-files-34']
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up the reference desktop
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends nautilus dbus-x11 xdotool xvfb xauth python3-pyatspi python3-pil
+      - name: Inspect keyboard focus on a disposable file list
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d "$RUNNER_TEMP/files-reference.XXXXXX")
+          mkdir -m 700 "$tmp"/{home,runtime,proof}
+          cd "$tmp"
+          env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/runtime" LANG=C.UTF-8 PATH=/usr/bin:/bin \
+            GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=atspi GSETTINGS_BACKEND=memory GIO_USE_VFS=local \
+            xvfb-run -a -s "-screen 0 1152x760x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B "$GITHUB_WORKSPACE/app/linux/tests/reference_files_ubuntu.py" "$tmp/proof"
+          mv "$tmp/proof" "$RUNNER_TEMP/files-proof"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-files-reference
+          path: ${{ runner.temp }}/files-proof/
+          retention-days: 5
+          if-no-files-found: error
