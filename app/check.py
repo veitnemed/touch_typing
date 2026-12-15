@@ -41,7 +41,7 @@ GTK_SUITES = (
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
     "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
     "test_shortcut_catalog_native", "test_shortcut_review_native", "test_theme_transition_x11",
-    "test_route_lifetime_x11", "test_guide_x11",
+    "test_route_lifetime_x11", "test_practice_duration_x11", "test_guide_x11",
 )
 
 
@@ -172,13 +172,13 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
             if suite == "test_shortcut_catalog_native":
                 run_env.setdefault("TT_CATALOG_REPEATS", "2")
-            large = ("test_catalog_review_x11", "test_diagnostic_route_x11", "test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11",
+            large = ("test_catalog_review_x11", "test_diagnostic_route_x11", "test_practice_duration_x11", "test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11",
                      "test_workshop_x11", "test_workshop_layout_x11", "test_vscode_workbench_x11", "test_workshop_notebook_x11", "test_workshop_chart_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
                      "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
-                           cwd=ROOT, timeout=150, check=True)
+                           cwd=ROOT, timeout=720 if suite == "test_practice_duration_x11" else 150, check=True)
             print(f'GTK {gtk_part} passed {suite} in {time.monotonic() - started:.1f} s', flush=True)
 
 
