@@ -165,6 +165,24 @@ jobs:
           name: desktop-upgrade-proof-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-upgrade-proof/
           if-no-files-found: ignore
+      - name: Check sample cards against the packaged GTK client with a disposable development engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/touch-typing-linux-x64"
+          proof="$RUNNER_TEMP/desktop-extension-proof"
+          mkdir -p "$proof"
+          cp "$RUNNER_TEMP/desktop-archives/SOURCE-SHA.txt" "$proof/"
+          export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
+          export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine"
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_disposable_courses.py "$proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-extension-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desktop-extension-proof/
+          if-no-files-found: ignore
 
   linux-x11:
     strategy:
