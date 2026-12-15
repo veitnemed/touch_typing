@@ -1,4 +1,4 @@
-name: Resume a known text from the installed Ubuntu editor
+name: Verify the published Ubuntu package and its public update path
 
 on:
   push:
@@ -8,40 +8,78 @@ permissions:
   contents: read
 
 jobs:
-  routes:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        route: [handoff]
+    env:
+      PRODUCT_SHA: cfa733d92de99dd140a0b4ac7fe036d4ed1334df
+      PRODUCT_VERSION: 3.3.15
+      PRODUCT_DIGEST: f255b44e8af5f5b9ad31c1c13b6a54598814749c9d2b38f31eed51a6a1902dcc
+      CHECK: ${{ matrix.route }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.PRODUCT_SHA }}
           persist-credentials: false
-      - name: Prepare the Ubuntu application and isolated GTK display
+      - name: Prepare GTK, accessibility and the isolated Ubuntu display
         run: |
           set -euo pipefail
           sources=()
           if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
-          sudo apt-get "${sources[@]}" update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core python3-gi-cairo dbus-x11 fonts-dejavu-core
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Start an exercise from the editor through the installed Ubuntu launcher
+          sudo apt-get "${sources[@]}" -o Acquire::Retries=2 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core dbus-x11 fonts-dejavu-core
+      - name: Download by tag, verify identity, install and follow the ordinary keyboard route
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          test "$(cat VERSION)" = "$PRODUCT_VERSION"
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
-          bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
-          archive="$RUNNER_TEMP/ubuntu-candidate.tar.gz"
-          tar -C "$RUNNER_TEMP" -czf "$archive" touch-typing-linux-x64
-          echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
+          echo "$PRODUCT_SHA" > "$proof/SOURCE-SHA.txt"
+          cd "$RUNNER_TEMP"
+          download() {
+            local name="touch-typing-v$1-linux-x64.tar.gz"
+            curl -fsSL --proto '=https' --max-time 210 --retry 3 -o "$name" "https://github.com/veitnemed/touch_typing/releases/download/v$1/$name"
+            echo "$2  $name" | tee -a "$proof/inputs.sha256" | sha256sum -c -
+          }
+          download "$PRODUCT_VERSION" "$PRODUCT_DIGEST"
+          published="$RUNNER_TEMP/touch-typing-v$PRODUCT_VERSION-linux-x64.tar.gz"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/BUILD_SHA)" = "$PRODUCT_SHA"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/VERSION)" = "$PRODUCT_VERSION"
+          case "$CHECK" in
+            handoff|carry) previous="3.3.14" ;;
+            from-*) previous="${CHECK#from-}" ;;
+            *) previous="" ;;
+          esac
+          if [[ -n "$previous" ]]; then
+            name="touch-typing-v$previous-linux-x64.tar.gz"
+            pin="$(awk -v file="$name" '$2 == file {print $1}' "$GITHUB_WORKSPACE/.github/desktop-baselines.sha256")"
+            if [[ "$previous" == "3.3.14" ]]; then pin="b2da6eb487ede63f9799209f25a9ae1000f1c27848f479048c36ac3e01b9d333"; fi
+            [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
+            download "$previous" "$pin"
+            older="$RUNNER_TEMP/$name"
+          fi
+          cd "$GITHUB_WORKSPACE"
+          case "$CHECK" in
+            handoff|from-*) args=(public_handoff "$older" "$published" "$PRODUCT_VERSION" "$proof") ;;
+            carry) args=(classic_upgrade "$older" "$published" "$proof" --published) ;;
+            classic|files|journal|tour) args=("installed_$CHECK" "$published" "$proof") ;;
+            known) args=(known_lesson "$published" "$proof") ;;
+            *) exit 1 ;;
+          esac
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B app/linux/tests/check_known_lesson.py "$archive" "$proof"
+            /usr/bin/python3 -B "app/linux/tests/check_${args[0]}.py" "${args[@]:1}" | tee "$proof/route.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lesson-keyboard
+          name: public-${{ matrix.route }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
-          retention-days: 5
+          retention-days: 14
