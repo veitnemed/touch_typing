@@ -6,9 +6,6 @@ from test_preview2_native import QA
 
 class OrderWindow(FileSelectionWindow):
     production = True
-    def __init__(self):
-        super().__init__()
-        self.window_size = (1672, 941)
 
     def launch(self, desktop, number):
         yield from self.tab_to_card(self.home_cards[desktop])
@@ -33,7 +30,8 @@ class OrderWindow(FileSelectionWindow):
             for number in (8, 9):
                 yield from self.ubuntu_toolbar(number, scale)
         yield from self.shrink_to_compact()
-        yield from self.ubuntu_toolbar(8, "compact")
+        for number in (8, 9):
+            yield from self.ubuntu_toolbar(number, "compact")
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ jobs:
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_files_order_x11",)
+          check.GTK_SUITES = ("observe_files_order_x11", "observe_route_x11")
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
       - uses: actions/upload-artifact@v4

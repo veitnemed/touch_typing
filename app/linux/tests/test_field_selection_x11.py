@@ -51,7 +51,7 @@ class FileSelectionWindow(ControlWindow):
         wrong = "End" if self.live["rows"][0] == target else "Home"
         yield from self.sequence(wrong, "F1")
         before = self.live
-        assert "F10, Esc" in before["hint"], before["hint"]
+        assert "F10, Esc" in before["hint"] and "↑ ↓" in before["hint"], before["hint"]
         yield from self.proof(f"files-{column}-instruction", scale)
         yield from self.chord("F10")
         assert self.field_page["fileMenu"]["kind"] == "folder"

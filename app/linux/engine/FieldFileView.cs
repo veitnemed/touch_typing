@@ -110,7 +110,7 @@ internal sealed partial class FieldBoard
         {
             string label = SortOption(order).Label;
             return windows ? $"Alt+V — откройте «Вид» и выберите «{label}»" :
-                $"Параметры вида  ·  F10, Esc, Tab три раза, Пробел  ·  выберите «{label}»";
+                $"Параметры вида  ·  F10, Esc, Tab × 3, Пробел  ·  выберите «{label}»  ·  Или сравните строки ↑ ↓";
         }
         bool first = FirstInFileOrder(order);
         return $"{(first ? "Home — к началу" : "End — к концу")} списка  ·  Сравните {FileComparison(order)}";

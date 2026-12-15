@@ -1,36 +1,6 @@
-"""Identify the native owner of leftover widgets in a synthetic GTK session."""
-import gc
+"""Check 48 consecutive returns to the dashboard in a synthetic profile."""
 import subprocess
-from collections import Counter
-from types import FunctionType, MethodType, CellType
 from test_route_lifetime_x11 import RouteLifetime
-
-
-def holders(obj):
-    names = []
-    for ref in gc.get_referrers(obj):
-        if isinstance(ref, MethodType):
-            names.append(ref.__qualname__)
-        elif isinstance(ref, dict):
-            names.append("attr:" + ",".join(key for key, value in ref.items()
-                                              if isinstance(key, str) and key.isidentifier() and value is obj))
-        elif isinstance(ref, CellType):
-            for closure in gc.get_referrers(ref):
-                if isinstance(closure, tuple):
-                    for fn in gc.get_referrers(closure):
-                        if isinstance(fn, FunctionType):
-                            names.append("callback:" + fn.__qualname__)
-        else:
-            names.append(type(ref).__name__)
-    return Counter(names).most_common(6)
-
-
-def inspect(control):
-    path = []
-    while control is not None:
-        path.append((type(control).__name__, control.__grefcount__, list(control.get_css_classes())[:2], holders(control)))
-        control = control.get_parent()
-    print("Owner path", path, flush=True)
 
 
 class Inspect(RouteLifetime):
@@ -43,16 +13,17 @@ class Inspect(RouteLifetime):
             for name in ("typing_hero", "typing_text", "typing_paint_toggle", "typing_controls"):
                 self.watched[name].append(getattr(self, name).weak_ref())
 
-    def examine_other_views(self):
-        results = yield from super().examine_other_views()
-        interests = {"SelectionNotebook", "PracticeLine", "ArcadeFeedback", "EditorStatus",
-                     "ActivityMark", "CodePracticeView", "ArtifactArt", "ReferenceGlyph", "WorkshopChart"}
-        for obj in gc.get_objects():
-            kind = type(obj).__name__
-            if kind in interests:
-                interests.remove(kind)
-                inspect(obj)
-        return results
+    def exercise(self):
+        self.focus_window()
+        yield from self.os_layout("EN")
+        yield from self.ready()
+        for cycle in range(1, 49):
+            yield from self.cycle()
+            if cycle in (1, 3, 6, 9, 12, 18, 24, 36, 48):
+                yield from self.measure(cycle)
+        assert self.checkpoints == 48 and not self.engine.disconnected and not self.engine.storage_error
+        assert not any(any(row["retired"].values()) or row["pending"] for row in self.snapshots)
+        print("PASS 48 keyboard returns to dashboard", flush=True)
 
 
 if __name__ == "__main__":
