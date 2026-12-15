@@ -16,15 +16,27 @@ namespace TouchTypingStudio
         private static readonly Brush MenuGesture = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
             Ui.Brush("#D5CDE1");
 
-        private static MenuItem MenuAction(ContextMenu menu, string title, Action click, string iconName = null)
+        private static MenuItem MenuAction(ContextMenu menu, string title, Action click, string iconName = null, string gesture = null)
         {
             var item = new MenuItem { Header = title, Style = StudioMenuItemStyle() };
-            if (iconName != null && !SystemParameters.HighContrast)
+            if (iconName != null)
             {
-                var heading = new DockPanel { MinWidth = 148 };
-                var icon = ReferenceIcon(iconName, 17, new Thickness(0, 0, 9, 0), MenuGesture);
-                DockPanel.SetDock(icon, Dock.Left);
-                heading.Children.Add(icon);
+                var heading = new DockPanel { MinWidth = 238 };
+                if (!SystemParameters.HighContrast)
+                {
+                    var icon = ReferenceIcon(iconName, 17, new Thickness(0, 0, 9, 0), MenuGesture);
+                    DockPanel.SetDock(icon, Dock.Left);
+                    heading.Children.Add(icon);
+                }
+                if (gesture != null)
+                {
+                    var key = new TextBlock { Text = gesture, FontSize = 13,
+                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+                    if (!SystemParameters.HighContrast) key.Foreground = MenuGesture;
+                    DockPanel.SetDock(key, Dock.Right);
+                    heading.Children.Add(key);
+                    AutomationProperties.SetAcceleratorKey(item, gesture);
+                }
                 heading.Children.Add(new TextBlock { Text = title, FontSize = 14,
                     VerticalAlignment = VerticalAlignment.Center });
                 item.Header = heading;

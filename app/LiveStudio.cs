@@ -1874,14 +1874,8 @@ namespace TouchTypingStudio
                     return;
                 }
                 if (HandleReferenceResultKey(input)) { e.Handled = true; return; }
-                if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && (input == Key.D0 || input == Key.D1 || input == Key.D2 || input == Key.D3 || input == Key.D6))
-                {
-                    e.Handled = true;
-                    if (input == Key.D0) NavigateReference(DashboardPage);
-                    else if (input == Key.D6) OpenHotkeys();
-                    else ShowPage(new[] { LivePage, TypingPage, EditorPage }[input - Key.D1]);
-                }
-                else if (Keyboard.Modifiers == ModifierKeys.None && (input == Key.F5 ||
+                if (HandleSectionShortcut(e, input)) return;
+                if (Keyboard.Modifiers == ModifierKeys.None && (input == Key.F5 ||
                     (input == Key.Space && !(Keyboard.FocusedElement is ComboBox) && !(Keyboard.FocusedElement is TextBoxBase) &&
                     (!(Keyboard.FocusedElement is ButtonBase) || Keyboard.FocusedElement == beginControl))) &&
                     beginControl != null && beginControl.IsEnabled && beginControl.IsVisible && (page == LivePage || page == HotkeysPage || page == TypingPage))

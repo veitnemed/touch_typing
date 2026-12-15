@@ -71,6 +71,10 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(quickMenu, "ReferenceNavigation");
             AutomationProperties.SetName(quickMenu, "Разделы");
             referenceNavigation = StudioMenu(quickMenu);
+            referenceNavigation.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                HandleSectionShortcut(e, e.Key == Key.System ? e.SystemKey : e.Key);
+            };
             quickMenu.ContextMenu = referenceNavigation;
             quickMenu.Click += delegate { referenceNavigation.IsOpen = true; };
             var brandGroup = Stack(true);
@@ -130,6 +134,32 @@ namespace TouchTypingStudio
             return referenceHeader;
         }
 
+        private static readonly Dictionary<Key, string> SectionShortcuts = new Dictionary<Key, string> {
+            { Key.D0, DashboardPage }, { Key.D1, LivePage }, { Key.D2, TypingPage },
+            { Key.D3, EditorPage }, { Key.D6, HotkeysPage }
+        };
+
+        private static string SectionGesture(string target)
+        {
+            foreach (var pair in SectionShortcuts)
+                if (pair.Value == target) return "Alt+" + (pair.Key - Key.D0);
+            return null;
+        }
+
+        private bool HandleSectionShortcut(KeyEventArgs e, Key input)
+        {
+            string destination;
+            if (Keyboard.Modifiers != ModifierKeys.Alt || !SectionShortcuts.TryGetValue(input, out destination))
+                return false;
+            e.Handled = true;
+            if (!e.IsRepeat)
+            {
+                if (referenceNavigation.IsOpen) referenceNavigation.IsOpen = false;
+                NavigateReference(destination);
+            }
+            return true;
+        }
+
         private void NavigateReference(string destination)
         {
             if (selectionRunning) { LeaveSelection(); if (selectionRunning) return; }
@@ -148,7 +178,7 @@ namespace TouchTypingStudio
             for (int index = 0; index < keys.Length; index++)
             {
                 string target = keys[index];
-                var item = MenuAction(referenceNavigation, titles[index], delegate { NavigateReference(target); }, icons[index]);
+                var item = MenuAction(referenceNavigation, titles[index], delegate { NavigateReference(target); }, icons[index], SectionGesture(target));
                 string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
                 bool selected = target == currentPage || target == LivePage &&
@@ -162,7 +192,7 @@ namespace TouchTypingStudio
             referenceNavigation.Items.Add(StudioMenuSeparator());
             var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); }, "gear");
             AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
-            var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); }, "edit");
+            var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); }, "edit", SectionGesture(EditorPage));
             AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
             referenceNavigation.Items.Add(StudioMenuSeparator());
             referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, OpenUpdatesFromMenu, "refresh");
@@ -171,7 +201,13 @@ namespace TouchTypingStudio
                 Text = "Версия " + WindowsAppUpdates.DisplayVersion, FontSize = 12,
                 Foreground = MenuGesture, Margin = new Thickness(11, 5, 11, 4)
             };
-            var versionRow = new MenuItem { Header = version, Style = StudioMenuItemStyle(),
+            var footer = new DockPanel();
+            var back = new TextBlock { Text = "Главная · " + SectionGesture(DashboardPage), FontSize = 12,
+                Foreground = MenuGesture, Margin = new Thickness(11, 5, 11, 4) };
+            DockPanel.SetDock(back, Dock.Right);
+            footer.Children.Add(back);
+            footer.Children.Add(version);
+            var versionRow = new MenuItem { Header = footer, Style = StudioMenuItemStyle(),
                 IsEnabled = false, Focusable = false, IsHitTestVisible = false };
             AutomationProperties.SetName(versionRow, version.Text);
             AutomationProperties.SetAutomationId(versionRow, "ReferenceNav-version");

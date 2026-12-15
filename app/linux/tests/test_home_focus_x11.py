@@ -84,8 +84,16 @@ def exercise_menu_components(self):
         assert icon.get_width() > 0 and icon.get_mapped() and not icon.get_can_target()
         assert isinstance(icon.get_next_sibling(), Gtk.Label)
     assert update.get_tooltip_text().startswith("Обновления")
-    for nav in self.navigation.values():
-        assert nav.get_child().get_first_child().get_next_sibling() is nav.get_child().get_last_child()
+    for name, nav in {**self.navigation, "editor": self.utility_actions["editor"]}.items():
+        label = nav.get_child().get_first_child().get_next_sibling()
+        key = label.get_next_sibling()
+        if name == "progress":
+            assert key is None
+        else:
+            assert key.get_label() == {"typing": "Alt+2", "home": "Alt+1", "shortcuts": "Alt+6",
+                                       "editor": "Alt+3"}[name]
+            assert key.get_mapped() and key.get_width() > 0 and not key.get_focusable()
+    assert self.menu_home_key.get_mapped() and self.menu_home_key.get_label() == "Главная · Alt+0"
     self.utility_actions["updates"].grab_focus()
     yield from QA.chord(self, "Enter")
     assert self.mode == "updates"

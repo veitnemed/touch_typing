@@ -1,4 +1,5 @@
 """Exercise editor and navigation symbols without a display server."""
+from itertools import product
 from math import radians, tau
 from types import SimpleNamespace
 import unittest
@@ -11,7 +12,8 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 from lab_code_editor import CodeEditorSurface
 from lab_render import CODE_BG, CODE_LINE_NO, CODE_ROW, CODE_STATUS, LIGHT_FOREGROUND, LIGHT_SURFACES
-from practice_widgets import ReferenceGlyph
+from gi.repository import Gdk
+from practice_widgets import ReferenceGlyph, SECTION_SHORTCUTS, section_destination
 from selection_live import ActivityMark, editor_caption, editor_position
 
 
@@ -57,6 +59,22 @@ class PageSignalLifetime(unittest.TestCase):
 
 
 class StudioSymbols(unittest.TestCase):
+    def test_section_commands_need_only_alt_and_a_mapped_top_row_digit(self):
+        mask = Gdk.ModifierType
+        self.assertEqual({"0": "dashboard", "1": "home", "2": "typing", "3": "editor", "6": "shortcut-presets"},
+                         SECTION_SHORTCUTS)
+        bits = (mask.ALT_MASK, mask.CONTROL_MASK, mask.SHIFT_MASK, mask.SUPER_MASK,
+                mask.META_MASK, mask.HYPER_MASK, mask.LOCK_MASK)
+        for flags in product((False, True), repeat=len(bits)):
+            modifiers = mask(0)
+            for included, bit in zip(flags, bits):
+                if included:
+                    modifiers |= bit
+            for key in (*"0123456789", "NumPad2", "F2"):
+                match = flags[0] and not any(flags[1:-1])
+                expected = SECTION_SHORTCUTS.get(key) if match else None
+                self.assertEqual(expected, section_destination(key, modifiers), (key, flags))
+
     def test_status_counts_utf16_and_preserves_the_notebook_context(self):
         win = {"body": "привет\n🔍запись", "bodyCursor": 10, "url": "notes.py"}
         self.assertEqual("Стр 2, стлб 4   UTF-8   Python", editor_position(win))

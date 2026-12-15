@@ -33,7 +33,8 @@ from exam_art import ExamArt
 from selection_live import MissionMark, SelectionLive, make_catalog
 from express_view import ExpressView
 from practice_input import PracticeInput
-from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
+from practice_widgets import (ControlPopover, ReferenceCanvas, ReferenceGlyph, SECTION_SHORTCUTS,
+                              display_chord, dropdown, inside_widget, pause_panel, result_stat, section_destination)
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
@@ -749,7 +750,7 @@ class Studio(Gtk.Application):
             GLib.timeout_add(450, self.smoke_test)
 
     # Shortcut numbers are stable across navigation layouts.
-    NAV_SHORTCUTS = {"0": "dashboard", "1": "home", "2": "typing", "3": "editor", "6": "shortcut-presets"}
+    NAV_SHORTCUTS = SECTION_SHORTCUTS
     RETIRED_TYPING_MODES = {"Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys"}
     def build_header(self):
         handle = Gtk.WindowHandle()
@@ -773,38 +774,37 @@ class Studio(Gtk.Application):
         bind_name(version, "Версия " + app_update.package_version())
         bar.append(version)
         self.navigation_menu = quick_menu
-        popup = ControlPopover(self)
+        popup = ControlPopover(self, sections=True)
         popup.add_css_class("studio-utility-popover")
         items = box(gap=3)
-        self.navigation = {}
-        for page, glyph, title, key in (
-            ("home", "practice", "Live", "1"), ("typing", "book", "Печать", "2"),
-            ("shortcuts", "count", "Горячие клавиши", "6"), ("progress", "route", "Прогресс", ""),
-        ):
-            def open_section(dest=self.NAV_SHORTCUTS.get(key, page)):
+        shortcuts = {dest: "Alt+" + key for key, dest in self.NAV_SHORTCUTS.items()}
+
+        def menu_item(title, glyph, dest, *styles):
+            def open_page():
                 popup.popdown()
                 self.navigate(dest)
-            nav = button("", open_section, "reference-nav", "studio-utility-item")
-            nav.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title))))
-            bind_name(nav, title)
-            if key:
-                nav.set_tooltip_text("Alt+" + key)
-            items.append(nav)
-            self.navigation[page] = nav
-        items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        self.utility_actions = {}
-        for title, target, shortcut, glyph in (("Настройки", "settings", "", "gear"),
-                                               ("Редактор упражнений", "editor", "Alt+3", "edit")):
-            def open_page(page=target):
-                popup.popdown()
-                self.navigate(page)
-            action = button("", open_page, "studio-utility-item")
-            action.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title))))
-            bind_name(action, title)
+            item = button("", open_page, "studio-utility-item", *styles)
+            content = add(row(9), ReferenceGlyph(glyph, 17), expand(text(title)))
+            shortcut = shortcuts.get(dest)
             if shortcut:
-                action.set_tooltip_text(shortcut)
-            items.append(action)
-            self.utility_actions[target] = action
+                content.append(text(shortcut, "section-key"))
+                item.set_tooltip_text(shortcut)
+                item.update_property([Gtk.AccessibleProperty.KEY_SHORTCUTS], [shortcut])
+            bind_name(item, title)
+            item.set_child(content)
+            items.append(item)
+            return item
+
+        self.navigation = {}
+        for page, glyph, title in (("home", "practice", "Live"), ("typing", "book", "Печать"),
+                                   ("shortcuts", "count", "Горячие клавиши"), ("progress", "route", "Прогресс")):
+            target = "shortcut-presets" if page == "shortcuts" else page
+            self.navigation[page] = menu_item(title, glyph, target, "reference-nav")
+        items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        self.utility_actions = {
+            "settings": menu_item("Настройки", "gear", "settings"),
+            "editor": menu_item("Редактор упражнений", "edit", "editor"),
+        }
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
         menu_update.set_child(add(row(9), ReferenceGlyph("refresh", 17), expand(text("Обновления"))))
@@ -819,7 +819,8 @@ class Studio(Gtk.Application):
                 revision = stamp.read_text(encoding="utf-8").strip()
         if revision:
             self.menu_version.set_tooltip_text(revision)
-        items.append(self.menu_version)
+        self.menu_home_key = text("Главная · " + shortcuts["dashboard"], "studio-menu-version")
+        add(items, add(row(12), expand(self.menu_version), self.menu_home_key))
         self.refresh_menu_update()
         popup.set_child(items)
         popup.controls = (*self.navigation.values(), *self.utility_actions.values())
@@ -3947,12 +3948,19 @@ class Studio(Gtk.Application):
         self.pending_super = None
         self.dispatch_key(key, char, modifiers, code)
 
+    def open_section_key(self, key, modifiers, keycode):
+        destination = section_destination(key, modifiers)
+        if not destination:
+            return False
+        self.control_keycodes.add(keycode)
+        self.navigate(destination)
+        return True
+
     def dispatch_key(self, key, character, modifiers, keycode):
         if self.lab:
             handled = self.lab.key_down(key, character, modifiers, keycode)
-            if not handled and self.lab and not self.lab.active and modifiers & Gdk.ModifierType.ALT_MASK and key in self.NAV_SHORTCUTS:
-                self.navigate(self.NAV_SHORTCUTS[key])
-                return True
+            if not handled and self.lab and not self.lab.active:
+                return self.open_section_key(key, modifiers, keycode)
             return handled
         if self.recording:
             return self.capture_press(key)
@@ -4144,8 +4152,7 @@ class Studio(Gtk.Application):
                 and not (modifiers & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK))):
             self.hint_key("keys" if key == "F4" else "hands")
             return True
-        if modifiers & Gdk.ModifierType.ALT_MASK and key in self.NAV_SHORTCUTS:
-            self.navigate(self.NAV_SHORTCUTS[key])
+        if self.open_section_key(key, modifiers, keycode):
             return True
         if (not self.result_kind and self.mode in ("shortcuts", "typing") and key == "Space"
                 and not (modifiers & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK))):
