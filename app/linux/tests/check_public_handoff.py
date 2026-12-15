@@ -151,10 +151,30 @@ def run(server, env, app, menu, desktop, proof, target, published):
     current = Path(env["XDG_DATA_HOME"]) / "nabirashka/updates/current.json"
     assert not current.exists()
     picture(window, proof / "01-first.png")
-    if old < (3, 2, 2):
-        legacy_card(server, "Печать")
-    for key in ("Return", "F5", "x", "q", "z", "Escape", "F10"):
-        press(server, key)
+    if old < (2, 8, 0):
+        press(server, "Alt_L", "2")
+    else:
+        if old < (3, 2, 2):
+            legacy_card(server, "Печать")
+        press(server, "Return")
+    try:
+        if old < (3, 2, 2):
+            wait_for(lambda: name_present("Курс") and name_present("Практика"), "typing catalog missing")
+            picture(window, proof / "01-catalog.png")
+        press(server, "F5")
+        if old < (3, 2, 2):
+            picture(window, proof / "01-input.png")
+        for key in ("x", "q", "z", "Escape"):
+            press(server, key)
+        if old < (3, 2, 2):
+            picture(window, proof / "01-pause.png")
+        press(server, "F10")
+        wait_for(lambda: (Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml").is_file(),
+                 "no training result on disk")
+    except Exception:
+        picture(window, proof / "01-stuck.png")
+        print("Typing", [n[:88] for n, _ in accessible()][:18], flush=True)
+        raise
     picture(window, proof / "02-old-typing.png")
     press(server, "Escape")
     press(server, "Alt_L", "0")
@@ -177,7 +197,10 @@ def run(server, env, app, menu, desktop, proof, target, published):
         home = picture(window, proof / "03-live.png", dashboard)
         saved_exercise(server, window, env, proof, "03-old", home, 0)
         press(server, "Alt_L", "0")
-    if old < (3, 2, 2):
+    if old < (2, 8, 0):
+        wait_for(lambda: name_present("Обновление"), "update indicator missing")
+        legacy_card(server, "Обновление")
+    elif old < (3, 2, 2):
         legacy_card(server, "Обновления")
     else:
         for _ in range(4 if live else 6):
