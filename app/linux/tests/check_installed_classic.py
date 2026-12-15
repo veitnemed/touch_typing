@@ -87,6 +87,11 @@ def visible_tape(window):
         x, y, width, height = node.queryComponent().getExtents(pyatspi.WINDOW_COORDS)
         if width <= 0 or height <= 0:
             return
+        # GTK reports coordinates inside the uniform window frame. X11
+        # includes that frame. Both widgets are centred on the same axis.
+        inset = (bounds.width - width) // 2 - x
+        assert 0 <= inset <= 16
+        x, y = x + inset, y + inset
         assert 0 <= x < x + width <= bounds.width and 0 <= y < y + height <= bounds.height
         assert width >= bounds.width // 2 and kind not in regions
         regions[kind] = (x, y, width, height)
@@ -203,6 +208,8 @@ def run(server, app, menu, desktop, env, proof):
         entered += next_char(server, len(entered), total)
     wait_for(lambda: (stream() or ())[:2] == (len(entered), total), "lost progress")
     before = stream()
+    # The longest correct-key effect lasts 460 ms, including milestone sparks.
+    sleep(.5)
     picture(window, proof / "05-before.png")
     tape = visible_tape(window)
     close_studio(server, window)

@@ -38,6 +38,10 @@ jobs:
           echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
             /usr/bin/python3 -B app/linux/tests/check_installed_classic.py "$archive" "$proof"
+          mkdir -p "$proof/compact"
+          cp "$proof/SOURCE-SHA.txt" "$proof/compact/"
+          xvfb-run -a -s "-screen 0 1024x720x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_installed_classic.py "$archive" "$proof/compact"
           /usr/bin/python3 -B - "$RUNNER_TEMP/touch-typing-linux-x64" "$proof" <<'PY'
           import sys
           from pathlib import Path
