@@ -118,10 +118,16 @@ class PracticeResultWindow(EditorWindow):
             assert any(row.get("demos") for row in empty.state["practice"]["skills"])
             assert "details" not in self.controls(empty)  # No attempt to explain yet.
             assert "Пока нет выполненных шагов" in self.labels(empty.practice_result_card)
-            self.navigate("home"); self.open_reference_module("code")
+            self.navigate("home")
+            yield from self.until(lambda: self.home_cards["code"].get_mapped())
+            yield from self.tab_to_card(self.home_cards["code"])
+            yield from self.until(lambda: self.mode == "selection-catalog")
+            assert self.selection_module == "code"
             self.live_practice_seconds = 600
-            self.navigate("selection-live", selection_id="diagnostics")
+            yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
+            yield from self.until(lambda: self.selection is not None)
             view = self.selection
+            assert view.state["lessonId"] == "diagnostics"
             for _ in range(20): yield
             self.focus_window()
             yield from self.chord(",")
@@ -199,6 +205,18 @@ class PracticeResultWindow(EditorWindow):
             yield from self.chord("Enter")
             assert view.state["session"] == session and not view.state["finished"]
             assert view.state["practice"]["remaining"] == 600
+            yield from self.chord("Esc")
+            yield from self.chord("Tab"); yield from self.chord("Enter")
+            assert view.state["finished"]
+            yield from self.tab_to(self.controls(view)["catalog"])
+            yield from self.chord("Enter")
+            yield from self.until(lambda: self.mode == "selection-catalog")
+            assert self.selection_module == "code" and self.selection is None
+            yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
+            yield from self.until(lambda: self.selection is not None)
+            back = self.selection.state
+            assert back["lessonId"] == "diagnostics" and back["session"] != original["session"]
+            assert back["solved"] == 0 and not back["finished"]
             # The same contract also drives the field desktop and Express hosts.
             for ident, action in (("field-code-02", "LAlt+2"), ("night-express", "LCtrl+Enter")):
                 self.navigate("home"); self.open_reference_module("code")
