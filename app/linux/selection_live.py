@@ -1101,6 +1101,12 @@ def reveal_catalog_card(card, *_):
     GLib.idle_add(reveal)
 
 
+def catalog_description(*parts):
+    """Separate the spoken fields without doubling punctuation from the course."""
+    return " ".join(text if text.endswith((".", "!", "?", "…")) else text + "."
+                    for item in parts if item and (text := str(item).strip()))
+
+
 def catalog_copy(value, style, max_chars=38):
     """Keep FlowBox's natural width independent of the longest card text."""
     label = text(value, style, wrap=True)
@@ -1322,8 +1328,8 @@ def make_terminal_catalog(host, content_root, course, search):
             card.set_child(content)
             card.set_sensitive(bool(item.get("available")))
             card.connect("notify::has-focus", reveal_catalog_card)
-            accessible = ". ".join(str(part) for part in (f"{kind.title()} {number}", item.get("title", ""),
-                                     item.get("description", ""), item.get("skill", ""), status, display_shortcut(shortcuts), record) if part)
+            accessible = catalog_description(f"{kind.title()} {number}", item.get("title", ""),
+                                     item.get("description", ""), item.get("skill", ""), status, display_shortcut(shortcuts), record)
             bind_name(card, accessible)
             card.set_tooltip_text(accessible)
             host.selection_training_cards[ident] = card
@@ -1428,8 +1434,8 @@ def make_catalog(host, catalog):
             if detail: content.append(catalog_copy(detail, "workshop-card-detail"))
             card.set_child(content); card.set_sensitive(bool(item.get("available")))
             card.connect("notify::has-focus", reveal_catalog_card)
-            accessible = ". ".join(str(part) for part in (f"Тренировка {number}", item.get("title", ""),
-                                     item.get("description", ""), item.get("skill", ""), status, display_shortcut(shortcuts), detail) if part)
+            accessible = catalog_description(f"Тренировка {number}", item.get("title", ""),
+                                     item.get("description", ""), item.get("skill", ""), status, display_shortcut(shortcuts), detail)
             bind_name(card, accessible); card.set_tooltip_text(accessible)
             host.selection_training_cards[ident] = card
             if ident == "night-express": host.express_card = card
@@ -1487,8 +1493,8 @@ def make_catalog(host, catalog):
         card.set_child(content)
         card.connect("notify::has-focus", reveal_catalog_card)
         card.set_sensitive(allowed)
-        accessible = ". ".join(str(part) for part in (f"Урок {number}", lesson.get("title", ""),
-                                 lesson.get("description", ""), lesson.get("skill", ""), shortcuts, detail, earlier) if part)
+        accessible = catalog_description(f"Урок {number}", lesson.get("title", ""),
+                                 lesson.get("description", ""), lesson.get("skill", ""), shortcuts, detail, earlier)
         bind_name(card, accessible)
         card.set_tooltip_text(accessible)
         host.selection_training_cards[lesson_id] = card

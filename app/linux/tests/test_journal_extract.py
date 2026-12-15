@@ -47,6 +47,26 @@ class JournalExtract(EditorCase):
         self.pick(dest)
         return self.keys("LCtrl+End", "LCtrl+V")
 
+    def test_current_match_status_is_independent_of_the_previous_selection(self):
+        name, _, key, _, _ = self.source(self.start_card())
+        self.keys("LCtrl+F", "LCtrl+A")
+        self.type(key)
+        first = editor.current_window(self.engine.call("selection-state"))
+        self.assertIn(name, first["title"])
+        self.assertEqual("Совпадение 1 из 2", first["status"])
+        self.type("x")
+        for state in (self.engine.call("selection-state"), self.keys("F3")):
+            window = editor.current_window(state)
+            self.assertEqual(key + "x", window["input"])
+            self.assertEqual("Совпадений нет", window["status"])
+            self.assertEqual((first["bodyAnchor"], first["bodyCursor"]),
+                             (window["bodyAnchor"], window["bodyCursor"]))
+            self.assertEqual(0, state["solved"])
+        self.assertEqual("Совпадение 1 из 2", editor.current_window(self.keys("Backspace"))["status"])
+        self.assertEqual("Совпадение 2 из 2", editor.current_window(self.keys("F3"))["status"])
+        self.assertEqual("Совпадение 1 из 2", editor.current_window(self.keys("LShift+F3"))["status"])
+        self.assertNotIn("Совпадение", editor.current_window(self.keys("Esc"))["status"])
+
     def test_two_sources_three_materials_and_unscored_demo(self):
         destinations, results = set(), set()
         for seed in (1, 2, 3, 5, 6, 7, 11, 12, 13, 14):

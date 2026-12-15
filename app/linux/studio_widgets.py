@@ -52,7 +52,9 @@ class ViewSignals:
 
 
 def button(name, callback, *styles, signals=None):
-    widget = Gtk.Button(label=name)
+    # A placeholder label can keep naming a composite button after
+    # set_child() replaces it, leaving its AT-SPI name empty.
+    widget = Gtk.Button(label=name) if name else Gtk.Button()
     for style in styles:
         widget.add_css_class(style)
     if signals is None:

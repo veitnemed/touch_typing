@@ -177,9 +177,9 @@ class FieldCanvas(Gtk.Box):
             active = next((item for item in windows if item.get("active")), {})
             self.hud_overlay.document(scene, active, state.get("finished"))
         self.desktop.presentation_app = scene.get("presentationApp") or ("windows" if state.get("windows") else "ubuntu")
-        self.desktop.update(scene)
         finished, paused = bool(state.get("finished")), bool(state.get("paused"))
         if getattr(self.owner, "demo_active", False):
+            self.desktop.update(scene)
             self.show_overlay(state, scene, paused, finished)
             return
         # Reserve enough room for every demo frame during an active lesson;
@@ -246,6 +246,15 @@ class FieldCanvas(Gtk.Box):
             self.hint.set_label("")
         self.feedback.set_visible(bool(self.feedback.get_label()))
         self.hint.set_visible(bool(self.hint.get_label()))
+        if self.editor and not (paused or scene.get("examMode")):
+            # Use only the text of the visible status bar. The engine can
+            # supply an unrequested hint even while its label is empty.
+            labels = (self.task, self.feedback, self.hint)
+            if finished:
+                scene["_nativeEditorResult"] = self.task.get_label()
+                labels = labels[1:]
+            scene["_nativeEditorDescription"] = " ".join(label.get_label() for label in labels if label.get_visible())
+        self.desktop.update(scene)
         if state.get("saveError") or (state.get("failed") and (not terminal or error)):
             self.feedback.add_css_class("field-live-error")
         else:

@@ -27,7 +27,7 @@ from check_installed_launch import (installed_home, install, launch, press, pict
 from check_installed_tour import saved as saved_commands
 
 
-def accessible():
+def accessible(*, descriptions=False):
     context = GLib.MainContext.default()
     for _ in range(80):
         if not context.pending():
@@ -47,8 +47,9 @@ def accessible():
     result = []
     for it in nodes(pyatspi.Registry.getDesktop(0)):
         try:
-            if it.name:
-                result.append((it.name, it.getState().contains(pyatspi.STATE_FOCUSED)))
+            text = it.description if descriptions else it.name
+            if text:
+                result.append((text, it.getState().contains(pyatspi.STATE_FOCUSED)))
         except (GLib.Error, RuntimeError):
             continue
     return result

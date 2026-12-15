@@ -10,17 +10,84 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
-from lab_code_editor import CodeEditorSurface
+from lab_code_editor import CodeEditorSurface, editor_readout
 from lab_render import CODE_BG, CODE_LINE_NO, CODE_ROW, CODE_STATUS, LIGHT_FOREGROUND, LIGHT_SURFACES
 from gi.repository import Gdk
 from practice_widgets import ReferenceGlyph, SECTION_SHORTCUTS, section_destination
-from selection_live import ActivityMark, editor_caption, editor_position
+from selection_live import ActivityMark, catalog_description, editor_caption, editor_position
 
 
 def luminance(rgb):
     channels = (v / 255 for v in bytes.fromhex(rgb.lstrip("#")))
     linear = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels)
     return sum(v * k for v, k in zip(linear, (.2126, .7152, .0722)))
+
+
+class EditorReadout(unittest.TestCase):
+    def test_spoken_card_fields_have_one_separator_even_after_a_full_sentence(self):
+        self.assertEqual("Урок 4. Поиск. Вернуть? F3.",
+                         catalog_description("Урок 4", "", "Поиск. ", "Вернуть?", None, "F3"))
+        self.assertEqual("Файл… Готово!", catalog_description("Файл…", "Готово!"))
+
+    def test_utf16_cursor_counts_surrogate_pairs_and_windows_line_breaks(self):
+        window = dict(body="🎨\r\nплан\r\n\r\n", bodyCursor=4)
+        self.assertEqual("Строка 2. план", editor_readout(window))
+        self.assertEqual("Строка 3. Пустая строка.", editor_readout(window | dict(bodyCursor=10)))
+        self.assertEqual("Строка 4. Пустая строка.", editor_readout(window | dict(bodyCursor=100)))
+        self.assertEqual("Строка 1. Пустая строка.", editor_readout({}))
+
+    def test_selection_direction_and_trailing_newline_do_not_change_the_line_count(self):
+        body = "🎨\nплан\nсводка\nданные"
+        for anchor, cursor in [(3, 15), (15, 3), (3, 14), (14, 3)]:
+            # The third line spans UTF-16 offsets 8..14, followed by a newline.
+            window = dict(body=body, bodyAnchor=anchor, bodyCursor=cursor)
+            self.assertEqual("Выделены строки 2–3. план · сводка", editor_readout(window))
+        self.assertEqual("Строка 1. Выделено «🎨».",
+                         editor_readout(dict(body=body, bodyAnchor=0, bodyCursor=2)))
+        for newline in ("\n", "\r\n"):
+            self.assertEqual("Строка 1. Выделен перенос строки.",
+                             editor_readout(dict(body=newline, bodyAnchor=len(newline), bodyCursor=0)))
+
+    def test_find_does_not_announce_a_previous_selection_after_a_miss(self):
+        search = dict(body="case · архив\nCase · утверждено", focus="find", bodyCursor=4, bodyAnchor=0)
+        self.assertEqual("Поиск в файле. Введите текст.", editor_readout(search))
+        self.assertEqual("Поиск «caseX». Совпадений нет.",
+                         editor_readout(search | dict(input="caseX", status="Совпадений нет")))
+        self.assertEqual("Поиск «caseX». Совпадений нет.", editor_readout(search | dict(input="caseX")))
+        # The engine may recognize another keyboard layout.
+        self.assertEqual("Поиск «сфыу». Совпадение 2 из 2. Строка 2. Case · утверждено",
+                         editor_readout(search | dict(input="сфыу", bodyAnchor=13, bodyCursor=17,
+                                                       status="Совпадение 2 из 2")))
+
+    def test_inline_find_uses_only_the_breadcrumb_row_at_each_width(self):
+        for pane in (214, 306, 392, 504, 816):
+            for status in ("Совпадений нет", "Совпадение 2 из 2"):
+                with self.subTest(pane=pane, status=status):
+                    labels, fields, boxes = [], [], []
+                    surface = SimpleNamespace(
+                        label=lambda text, x, y, size, color, width: labels.append((text, x, y, size, color, width)),
+                        field=lambda value, win, x, y, width, *a, **kw: fields.append((value, x, y, width)),
+                        fill=lambda color, x, y, w, h, radius: boxes.append((x, y, w, h)))
+                    used = CodeEditorSurface.code_find_bar(surface, dict(input="case14", status=status), 90, 50, pane)
+                    self.assertLessEqual(used, pane)
+                    for x, y, w, h in boxes:
+                        self.assertTrue(90 + pane - used <= x < x + w <= 90 + pane)
+                        self.assertTrue(50 <= y < y + h < 50 + 29 - 2)
+                    query, = fields
+                    self.assertGreaterEqual(query[3], 70)
+                    label, x, y, size, color, width = labels[-1]
+                    self.assertEqual("Совпадений нет" if status.endswith("нет") else "2 из 2", label)
+                    self.assertGreater(x, query[1] + query[3])
+                    self.assertLessEqual(x + width, 90 + pane)
+                    self.assertIn(color, LIGHT_FOREGROUND)
+
+    def test_readout_follows_the_cursor_across_a_long_line(self):
+        body = "x" * 400 + "номер-42" + "y" * 400
+        label = editor_readout(dict(body=body, bodyCursor=403))
+        self.assertIn("номер-42", label)
+        self.assertEqual(2, label.count("…"))
+        self.assertLessEqual(len(label), len("Строка 1. ") + 180)
+        self.assertTrue(editor_readout(dict(body=body, bodyCursor=804)).endswith("yyyy"))
 
 
 class PageSignalLifetime(unittest.TestCase):

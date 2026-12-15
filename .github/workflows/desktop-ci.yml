@@ -296,6 +296,18 @@ jobs:
             }
           done
           exit "$status"
+      - name: Finish the editor guide using the Ubuntu keyboard and AT-SPI
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          artifacts="$RUNNER_TEMP/desktop-archives"
+          version="$(cat "$artifacts/VERSION")"
+          archive="$artifacts/touch-typing-v$version-linux-x64.tar.gz"
+          output="$RUNNER_TEMP/desktop-wayland-proof/journal"
+          mkdir -p "$output"
+          cp "$artifacts/SOURCE-SHA.txt" "$output/"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_installed_journal.py "$archive" "$output"
       - name: Run Settings diagnostics through the installed Ubuntu shortcut
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'

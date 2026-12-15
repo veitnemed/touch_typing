@@ -132,9 +132,10 @@ class EditorListsSurface:
         self.fill("#131519", px - 1, py + 2, pw + 2, height + 2, 7)
         self.fill("#404750", px, py, pw, height, 7)
         self.fill("#252a31", px + 1, py + 1, pw - 2, height - 2, 6)
-        if focus == "find" and window.get("status", "").startswith("Совпадение "):
+        if focus == "find" and window.get("input") and (
+                window.get("status", "").startswith("Совпадение ") or window.get("status") == "Совпадений нет"):
             title += " · " + window["status"]
-        self.label(title, px + 12, py + 5, 10, "#bfc7d1", width=pw-85)
+        self.label(title, px + 12, py + 5, 10, "#bfc7d1", width=pw - (85 if items else 24))
         if items:
             self.label(f"{selected+1} / {len(items)}", px + pw - 52, py + 5, 10, "#bfc7d1", width=45)
         self.fill("#556d89", px + 7, py + 20, pw - 14, 25, 4)
