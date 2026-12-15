@@ -1,0 +1,156 @@
+"""Drive the first two-cycle exercise on a newly installed Ubuntu desktop."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from time import monotonic, sleep
+from xml.etree import ElementTree
+
+import pyatspi
+from Xlib import X, XK, display, error
+from Xlib.ext import xtest
+from Xlib.protocol.event import ClientMessage
+
+from check_installed_launch import find_window, installed_home, install, launch, picture, press, wait_for
+from check_public_handoff import accessible, name_present, window_for
+from check_settings_diagnostics import focused, labels
+
+
+def reach(server, caption, back=False):
+    for i in range(30):
+        accessible()
+        control = focused(pyatspi.Registry.getDesktop(0))
+        names = labels(control) if control is not None else []
+        print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], flush=True)
+        if any(caption in s for s in names):
+            return
+        press(server, *("Shift_L", "Tab") if back else ("Tab",))
+    raise AssertionError("Cannot reach " + caption)
+
+
+def catalog(server, window, proof, number):
+    picture(window, proof / f"{number}-home.png")
+    press(server, "Return")
+    wait_for(lambda: name_present("Курс") and name_present("Практика"), "typing catalog missing")
+    picture(window, proof / f"{number}-catalog.png")
+
+
+def two_cycles(server, window, proof):
+    catalog(server, window, proof, "01")
+    reach(server, "Параметры занятия", back=True)
+    press(server, "space")
+    picture(window, proof / "02-open.png")
+    reach(server, "Объём занятия")
+    for key in ("space", "Down", "Return"):
+        press(server, key)
+    picture(window, proof / "03-two.png")
+    wait_for(lambda: name_present("2 цикла"), "Could not select two cycles")
+    press(server, "F5")
+    picture(window, proof / "04-start.png")
+
+
+def stream():
+    names = [item for item, _ in accessible()]
+    counter = next((s for s in names if re.fullmatch(r"\d{1,4}/\d{3,4}", s)), None)
+    key = next((s for s in names if s.startswith("Следующий символ — ") or s == "Следующая клавиша — пробел"), None)
+    if not counter or not key:
+        return
+    done, total = map(int, counter.split("/"))
+    return done, total, " " if key.endswith("пробел") else key[-1]
+
+
+def next_char(server, done, total):
+    deadline = monotonic() + 6
+    while monotonic() < deadline:
+        state = stream()
+        if state and state[:2] == (done, total):
+            char = state[2]
+            assert char in "dfjk ", state
+            code = server.keysym_to_keycode(XK.string_to_keysym("space" if char == " " else char))
+            assert code
+            xtest.fake_input(server, X.KeyPress, code)
+            xtest.fake_input(server, X.KeyRelease, code)
+            server.sync()
+            sleep(.023)
+            return char
+        sleep(.012)
+    raise AssertionError((done, total, stream()))
+
+
+def close_studio(server, window):
+    window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
+                      data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
+    server.flush()
+    wait_for(lambda: name_present("Закрыть тренажёр?"), "Exit dialog missing")
+    def modal():
+        for child in server.screen().root.query_tree().children:
+            try:
+                if child.get_attributes().map_state == X.IsViewable and child.get_wm_transient_for() == window:
+                    return child
+            except error.BadWindow:
+                continue
+    dialog = wait_for(modal, "no modal")
+    dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
+    server.sync()
+    print("DIALOG", [(n[:80], f) for n, f in accessible() if f or "запуск" in n or "Закрыть" in n], flush=True)
+    reach(server, "Закрыть")
+    press(server, "Return")
+    wait_for(lambda: not find_window(server), "app remained open")
+
+
+def run(server, app, menu, desktop, env, proof):
+    path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
+    assert not path.exists()
+    subprocess.run(["gio", "launch", menu], env=env, cwd=env["HOME"], check=True, timeout=10)
+    window, pid = wait_for(lambda: window_for(server, app), "menu did not launch")
+    two_cycles(server, window, proof)
+    print("INPUT", [s[:80] for s, f in accessible()][:28], flush=True)
+    done, total, first = wait_for(stream, "No next character")
+    assert done == 0 and 700 <= total <= 1100
+    entered = ""
+    for index in range(560):
+        entered += next_char(server, index, total)
+        if index % 100 == 99:
+            print("PROGRESS", len(entered), total, flush=True)
+    wait_for(lambda: stream() and stream()[:2] == (560, total), "no progress after 560")
+    picture(window, proof / "05-before.png")
+    close_studio(server, window)
+    wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
+    saved = ElementTree.parse(path)
+    draft = saved.findtext("ClassicTypingDraft")
+    print("SAVED", len(entered), total, "draft", bool(draft), "rows", len(saved.findall("Results/TypingResult")), flush=True)
+    with launch(server, desktop, env, app) as reopened:
+        catalog(server, reopened, proof, "06")
+        visible = [n[:120] for n, _ in accessible() if "Продолжить" in n or "цикл" in n]
+        print("REOPEN", visible, flush=True)
+        assert draft and any("Продолжить" in n for n in visible), "no saved exercise to resume"
+
+
+def main(archive, proof):
+    assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
+    proof = Path(proof)
+    server = display.Display()
+    try:
+        with tempfile.TemporaryDirectory(prefix="Два цикла ") as root:
+            home = Path(root) / "start"
+            env = installed_home(home)
+            env["GTK_A11Y"] = "atspi"
+            app, menu, desktop = install(archive, home, env)
+            assert (app.parent / "BUILD_SHA").read_text().strip() == (proof / "SOURCE-SHA.txt").read_text().strip()
+            try:
+                run(server, app, menu, desktop, env, proof)
+            except Exception:
+                print("LABELS", [s[:75] for s, f in accessible()][:25], flush=True)
+                if (window := find_window(server)) is not None:
+                    picture(window, proof / "interrupted.png")
+                raise
+    finally:
+        server.close()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
