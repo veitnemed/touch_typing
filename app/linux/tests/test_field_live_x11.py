@@ -9,6 +9,7 @@ from test_field_assignments import RU_KEYS, file_page_keys, guided
 from test_field_terminal import FieldTerminalTests, SHIFTED_KEYS
 from test_preview2_native import xt, x, ptr
 from gi.repository import Gio
+from practice_widgets import inside_widget
 
 
 class FieldWindow(EditorWindow):
@@ -244,9 +245,15 @@ class FieldWindow(EditorWindow):
                 assert self.selection_module == module
                 if module == "terminal" and "field-terminal-01" not in self.selection_training_cards:
                     if desktop == "ubuntu":
-                        yield from QA.chord(self, "LCtrl+F")
+                        # A newly mapped page can still be waiting for its first
+                        # allocation. Observe the frame and actual X11 deliveries.
+                        search = self.catalog_search
+                        yield from self.until(lambda: search.entry.get_mapped() and search.entry.get_width() > 0)
+                        yield from self.chord("LCtrl+F")
+                        assert inside_widget(self.window.get_focus(), search.entry), self.last_event
                         for key in "GREP":
-                            yield from QA.chord(self, key)
+                            yield from self.chord(key)
+                        assert search.entry.get_text().casefold() == "grep", (self.last_event, search.entry.get_text())
                         matches = [k for k, c in self.selection_training_cards.items() if c.get_mapped()]
                         assert matches == ["field-basics-07", "field-basics-10"], matches
                         yield from self.proof("terminal-filter", scale)
@@ -254,7 +261,8 @@ class FieldWindow(EditorWindow):
                     yield from self.until(lambda: "field-terminal-01" in self.selection_training_cards)
                     if desktop == "ubuntu":
                         assert self.catalog_search.first is None and "ничего" in self.catalog_search.summary.get_text()
-                        yield from QA.chord(self, "Esc")
+                        yield from self.chord("Esc")
+                        assert not search.entry.get_text()
                         assert all(c.get_mapped() for c in self.selection_training_cards.values())
                         assert self.live_practice_seconds == 0
                 cards = self.selection_training_cards

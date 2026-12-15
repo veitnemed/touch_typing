@@ -39,11 +39,12 @@ class ReviewRoute(EditorWindow):
                 assert strips[0].get_mapped() and strips[0].get_text()
 
     def search_for(self, query, expected):
-        yield from QA.chord(self, "LCtrl+F")
         search = self.catalog_search
+        yield from self.until(lambda: search.entry.get_mapped() and search.entry.get_width() > 0)
+        yield from self.chord("LCtrl+F")
         assert inside_widget(self.window.get_focus(), search.entry)
         for char in query:
-            yield from QA.chord(self, "LShift+=" if char == "+" else char.upper())
+            yield from self.chord("LShift+=" if char == "+" else char.upper())
         assert search.entry.get_text().casefold() == query.casefold(), search.entry.get_text()
         shown = [ident for ident, card in self.selection_training_cards.items()
                  if card.is_sensitive() and card.get_mapped()]
