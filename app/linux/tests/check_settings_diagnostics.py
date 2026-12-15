@@ -69,6 +69,17 @@ def run(archive, proof):
                     picture(window, proof / "running.png")
                     checks = home / "data/TouchTypingStudio/checks"
                     report = wait_for(lambda: next(checks.glob("*/report.json"), None), "report missing")
+                    assert len(list(checks.glob("*/report.json"))) == 1
+                    press(server, "Alt_L", "0")
+                    wait_for(lambda: name_present("ЕЩЁ В NABIRASHKA"), "home did not open")
+                    press(server, "Return")
+                    wait_for(lambda: name_present("Диагностика"), "settings did not reopen")
+                    reach(server, "Диагностика")
+                    press(server, "space")
+                    sleep(.4)
+                    picture(window, proof / "returned.png")
+                    returned = [label for label, _ in accessible() if "Автопроверка" in label]
+                    print("RETURNED", returned[:3], flush=True)
                     t = monotonic()
                     prev = None
                     while monotonic() - t < 620:
@@ -89,6 +100,8 @@ def run(archive, proof):
                             log = (report.parent / row["log"]).read_text(errors="replace")
                             print("FAILED", row["name"], log[-1100:], flush=True)
                     assert summary["status"] == "passed"
+                    assert returned, "running status should survive leaving settings"
+                    assert name_present("Проверки пройдены"), "the final result was sent to a removed panel"
                 except Exception:
                     picture(window, proof / "interrupted.png")
                     raise
