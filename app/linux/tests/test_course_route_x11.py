@@ -1,5 +1,6 @@
 """Visit all published Ubuntu Live cards with real keys on an unseeded packaged client."""
 import json
+import os
 import subprocess
 import time
 
@@ -15,7 +16,10 @@ def lessons(module):
 class AllCards(EditorWindow):
     def __init__(self):
         super().__init__()
-        self.window_size = (1200, 680)
+        self.scale = os.environ.get("TT_COURSE_SCALE", "100")
+        assert self.scale in ("100", "125", "compact")
+        self.window_size = (960, 600) if self.scale == "compact" else (1240, 700)
+        self.outside = []
         self.visited = set()
         self.taps = 0
 
@@ -37,6 +41,29 @@ class AllCards(EditorWindow):
         return {k: view.state.get(k) for k in
                 ("lessonId", "session", "solved", "errors", "task", "files", "hint", "input", "active")}
 
+    def verify_text(self, view, ident, hint):
+        if ident == "night-express":
+            labels = (view.night_instruction, view.night_hint)
+        elif ident.startswith("field-"):
+            labels = (view.canvas.task, view.canvas.feedback)
+        else:
+            labels = (view.task, view.hint)
+        for role, label in zip(("task", "hint"), labels):
+            layout = label.get_layout()
+            text = label.get_text()
+            ok, bounds = label.compute_bounds(self.window)
+            fits = (ok and label.get_mapped() and text.strip() and not layout.is_ellipsized() and
+                    layout.get_pixel_size()[1] <= label.get_height() + 1 and
+                    layout.get_pixel_size()[0] <= label.get_width() + 2 and
+                    bounds.get_x() >= -1 and bounds.get_y() >= -1 and
+                    bounds.get_x() + bounds.get_width() <= self.window.get_width() + 1 and
+                    bounds.get_y() + bounds.get_height() <= self.window.get_height() + 1)
+            if not fits or (role == "hint" and hint not in text):
+                issue = (ident, role, label.get_mapped(), text, layout.get_pixel_size(),
+                         label.get_width(), label.get_height(), layout.is_ellipsized(), hint)
+                self.outside.append(issue)
+                print("LABEL", *issue, flush=True)
+
     def observe(self, group, ident):
         start = self.taps
         print("OPEN", ident, flush=True)
@@ -51,7 +78,8 @@ class AllCards(EditorWindow):
         yield from self.key("F1")
         yield from self.until(lambda: view.state.get("hint"))
         before = self.stable(view)
-        yield from self.proof(ident, 100)
+        yield from self.proof(ident, self.scale)
+        self.verify_text(view, ident, before["hint"])
         yield from self.key("F7")
         yield from self.until(lambda: view.demo_active and view.demo.panel.get_mapped())
         assert view.demo.action.get_label() and view.demo_state["session"] != before["session"]
@@ -59,7 +87,7 @@ class AllCards(EditorWindow):
             yield
         self.inside(view.demo.panel)
         if ident == lessons(group)[0]:
-            yield from self.proof(ident + "-show", 100)
+            yield from self.proof(ident + "-show", self.scale)
         yield from self.key("F7")
         yield from self.until(lambda: not view.demo_active)
         assert self.stable(view) == before and not view.demo.timer
@@ -86,6 +114,10 @@ class AllCards(EditorWindow):
         yield from self.os_layout("EN")
         assert self.smoke is None and self.mode == "dashboard"
         assert self.dashboard_cards["typing"].has_focus()
+        if self.scale != "compact":
+            self.ui_scale.set_percent(int(self.scale))
+            yield from self.until(lambda: abs(self.ui_scale.factor - int(self.scale)/100) < .01)
+        print("SIZE", self.window.get_width(), self.window.get_height(), self.ui_scale.factor, flush=True)
         yield from self.enter(self.dashboard_cards["home"])
         yield from self.until(lambda: self.mode == "home")
         assert self.taps == 3 and self.lab_desktop_profile() == "ubuntu"
@@ -108,6 +140,7 @@ class AllCards(EditorWindow):
         yield from self.key("Alt+0")
         yield from self.until(lambda: self.mode == "dashboard" and self.dashboard_cards["home"].has_focus())
         assert len(self.visited) == PUBLIC_COUNT
+        assert not self.outside, (self.scale, len(self.outside), self.outside[:2])
         print("PASS ordinary cards", len(self.visited), "gestures", self.taps,
               "elapsed", round(time.monotonic()-started, 2), flush=True)
 

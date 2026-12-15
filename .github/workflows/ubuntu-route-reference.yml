@@ -10,7 +10,7 @@ permissions:
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +39,15 @@ jobs:
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
           check.GTK_SUITES = ("test_course_route_x11",)
-          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
+          failures = []
+          for scale in ("compact", "125", "100"):
+              os.environ["TT_COURSE_SCALE"] = scale
+              try:
+                  check.check_ui(temp / "touch-typing-linux-x64", temp / "qa" / scale)
+              except Exception as error:
+                  print(scale, error, flush=True)
+                  failures.append(scale)
+          assert not failures, failures
           PY
       - uses: actions/upload-artifact@v4
         if: always()
