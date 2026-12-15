@@ -1,0 +1,22 @@
+{
+  "previous": "3.3.15",
+  "target": "3.4.0",
+  "originalLaunchers": true,
+  "completed": [
+    1,
+    1,
+    2
+  ],
+  "catalog": 11,
+  "correct": [
+    3,
+    7
+  ],
+  "errors": [
+    0,
+    0
+  ],
+  "journalBefore": "b7ec41e03830431dbe72f7432f9de0d6e9ee28e01b8e3f3a5444af67d500216c",
+  "journalAfter": "b7ec41e03830431dbe72f7432f9de0d6e9ee28e01b8e3f3a5444af67d500216c",
+  "workbook": "bbc896e6310e43f84b35dddc6db02ca2962c105f1da64dbb9406985c1358efe6"
+}
