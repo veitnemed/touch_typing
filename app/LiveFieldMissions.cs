@@ -87,9 +87,40 @@ namespace TouchTypingStudio
             return Regex.Replace(text, @"\s*\+\s*", "+");
         }
 
-        private Button BuildFieldAssignmentCards(Panel root, Data[] assignments, TextBox search, Button review)
+        private sealed class LiveSearchCard
         {
-            var entries = new List<Tuple<Button, TextBlock, string>>();
+            public readonly Button Card;
+            private readonly TextBlock detail;
+            private readonly string shortcuts, index;
+            private readonly KeyValuePair<string, string>[] skills;
+
+            public LiveSearchCard(Button card, TextBlock keys, Data assignment, Data skillIndex)
+            {
+                Card = card;
+                detail = keys;
+                shortcuts = keys.Text;
+                index = LiveSearchTerms(String.Join(" ", assignment.S("title"),
+                    assignment.S("skill"), assignment.S("description"), shortcuts));
+                skills = skillIndex.Items(assignment.S("id")).Select(x => x.Value()).Where(x => !String.IsNullOrEmpty(x))
+                    .Select(x => new KeyValuePair<string, string>(x, LiveSearchTerms(x))).ToArray();
+            }
+
+            public bool Filter(Regex[] terms)
+            {
+                var missing = terms.Where(term => !term.IsMatch(index)).ToArray();
+                string skill = missing.Length == 0 ? "" : skills
+                    .FirstOrDefault(candidate => missing.All(term => term.IsMatch(candidate.Value))).Key;
+                bool match = terms.Length == 0 || (Card.IsEnabled && skill != null);
+                Card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                detail.Text = String.Join(" · ", new[] { skill, shortcuts }.Where(s => !String.IsNullOrEmpty(s)));
+                detail.Visibility = match && terms.Length > 0 && detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                return match && Card.IsEnabled;
+            }
+        }
+
+        private Button BuildFieldAssignmentCards(Panel root, Data[] assignments, TextBox search, Button review, Data skillIndex)
+        {
+            var entries = new List<LiveSearchCard>();
             var summary = ReferenceLabel("", 13, ReferenceText, false);
             summary.TextWrapping = TextWrapping.Wrap; summary.Margin = new Thickness(0, 12, 0, 0);
             summary.Visibility = Visibility.Collapsed; root.Children.Add(summary);
@@ -119,8 +150,7 @@ namespace TouchTypingStudio
                 var keys = ReferenceLabel(LiveCardShortcuts(assignment), 13, ReferenceText, false);
                 keys.TextWrapping = TextWrapping.Wrap; keys.Margin = new Thickness(0, 6, 0, 0);
                 keys.Visibility = Visibility.Collapsed; face.Children.Add(keys);
-                entries.Add(Tuple.Create(card, keys, LiveSearchTerms(String.Join(" ", name.Text,
-                    assignment.S("skill"), description.Text, keys.Text))));
+                entries.Add(new LiveSearchCard(card, keys, assignment, skillIndex));
                 string steps = LiveCardSteps(assignment);
                 if (assignment.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
                 if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
@@ -140,11 +170,7 @@ namespace TouchTypingStudio
                 first = null;
                 foreach (var entry in entries)
                 {
-                    var card = entry.Item1;
-                    bool match = terms.Length == 0 || (card.IsEnabled && terms.All(t => t.IsMatch(entry.Item3)));
-                    card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-                    entry.Item2.Visibility = match && terms.Length > 0 && entry.Item2.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    if (match && card.IsEnabled) { count++; if (first == null) first = card; }
+                    if (entry.Filter(terms)) { count++; if (first == null) first = entry.Card; }
                 }
                 if (review != null) review.Visibility = terms.Length == 0 && livePracticeSeconds == 600 ? Visibility.Visible : Visibility.Collapsed;
                 title.Visibility = count > 0 || terms.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

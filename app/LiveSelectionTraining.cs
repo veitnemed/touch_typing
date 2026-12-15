@@ -42,7 +42,7 @@ namespace TouchTypingStudio
             if (active || selectionRunning || !EnsureMenuEngine()) return;
             page = SelectionPage;
             beginControl = null;
-            var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile, "menuOnly", true);
+            var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile, "menuOnly", true, "skillsFor", labApp);
             var root = Stack(); root.Margin = new Thickness(34, 24, 34, 30); root.MaxWidth = 1120;
             var back = ActionButton("‹  К списку Live", ReturnToLiveCatalog);
             back.HorizontalAlignment = HorizontalAlignment.Left;
@@ -117,7 +117,7 @@ namespace TouchTypingStudio
                 }
             }
             root.Children.Insert(durationIndex, SelectionDurationChoice(review, search));
-            Button assignmentCard = BuildFieldAssignmentCards(root, assignments, search, review);
+            Button assignmentCard = BuildFieldAssignmentCards(root, assignments, search, review, catalog.D("practiceSkills"));
             search.Text = query;
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");

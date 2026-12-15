@@ -234,7 +234,7 @@ internal sealed partial class FieldBoard
             return "Ctrl+End — перейти в конец документа";
         if (Correct(ClipboardProof))
             return At(Desk) ? "Ctrl+V — вставить" : SwitchTo(Desk);
-        if (g.Action == FieldOp.Back) return windows ? "Alt+← — вернуться к вызову" : "Ctrl+Alt+− — вернуться к вызову";
+        if (g.Action == FieldOp.Back) return EditorLesson.BackKey(windows) + " — вернуться к вызову";
         if (g.Action == FieldOp.InsertMark && AtMark) return g.Diagnostic.Hint;
         if (g.Diagnostic != null && Page.Editor)
         {

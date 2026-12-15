@@ -163,12 +163,13 @@ internal static partial class LabCatalog
 
     internal static object Catalog(IEnumerable<LiveDraft> drafts, IEnumerable<ShortcutAttempt> history, string layout,
         bool neutralProject = false, string environment = "ubuntu", IEnumerable<LabSessionRecord> sessions = null,
-        IEnumerable<string> learnedSkills = null, LiveAccess access = null, bool menuOnly = false)
+        IEnumerable<string> learnedSkills = null, LiveAccess access = null, bool menuOnly = false, string skillsFor = null)
     {
         access ??= LiveAccess.Default;
         // The public menu shows the environment titles and available lessons.
         // Leave the full catalog for practice setup, archive QA and older clients.
         menuOnly &= !access.Archive;
+        var sections = access.Archive ? VisibleApps(environment) : VisibleApps(environment).Append("circle");
         if (menuOnly)
         {
             learnedSkills = [];
@@ -186,6 +187,8 @@ internal static partial class LabCatalog
         return new {
             desktopProfile = environment, desktopProfiles = profiles,
             serial = access.Archive ? null : access.Serial(environment),
+            practiceSkills = menuOnly && access.Module(skillsFor) && sections.Contains(skillsFor)
+                ? FieldCatalog.PracticeSkills(skillsFor, environment == "windows") : null,
             legacyTraining = access.Archive, selection = new { id = EditorLesson.Assembly, title = EditorLesson.Find(EditorLesson.Assembly).Title, app = "code",
                 total = EditorProject.Total, available = access.Module("code"), best = access.Best, mission = access.Mission, lessons = access.Lessons(environment) },
             recordedMissions = LiveCourse.Missions.Where(m => m.Id == LiveCourse.RecordedNavigation &&
@@ -194,7 +197,7 @@ internal static partial class LabCatalog
                 new { app, level, available = access.Archive, total = LiveExam.Total, required = LiveExam.Required,
                     bestCorrect = examBests.GetValueOrDefault((app, level)), passed = examBests.GetValueOrDefault((app, level)) >= LiveExam.Required })),
             recommendations = menuOnly ? [] : LiveStartingLevel.Recommend(history, layout, environment), drafts = draftRows,
-            classes = (access.Archive ? VisibleApps(environment) : VisibleApps(environment).Append("circle")).Select(app => new {
+            classes = sections.Select(app => new {
                 review = access.Review(app, environment),
                 assignments = access.Archive ? Array.Empty<object>() : access.Assignments(app, environment),
                 terminalLessons = !access.Archive && app == "terminal"

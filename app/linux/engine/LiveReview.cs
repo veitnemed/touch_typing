@@ -8,7 +8,15 @@ internal static partial class FieldCatalog
 {
     // Derive recommendations from the operations in the current training
     // plans. An assignment never recommends itself or crosses desktop profiles.
-    private sealed record ReviewPlan(string App, EditorLesson Card, LiveAbility[] Skills);
+    private sealed record ReviewPlan(string App, EditorLesson Card, LiveAbility[] Skills)
+    {
+        // Review ranking needs repetitions. The catalog needs each visible name once.
+        public string[] Titles { get; } = Skills.Select(skill => skill.Title).Distinct().ToArray();
+    }
+
+    internal static Dictionary<string, string[]> PracticeSkills(string app, bool windows) =>
+        (windows ? WindowsReview : LinuxReview).Value.Where(plan => plan.App == app)
+            .ToDictionary(plan => plan.Card.Id, plan => plan.Titles);
     private static readonly Lazy<ReviewPlan[]> LinuxReview = new(() => ReviewPlans(false).ToArray());
     private static readonly Lazy<ReviewPlan[]> WindowsReview = new(() => ReviewPlans(true).ToArray());
 

@@ -12,6 +12,11 @@ internal readonly record struct LiveTarget(LiveAbility Ability, string Context, 
 
 internal static class LiveSkillMap
 {
+    private static readonly LiveAbility Comment = new("comment", "Переключение комментария");
+    private static readonly LiveAbility Definition = new("definition", "Переход к определению");
+    private static readonly LiveAbility Back = new("back", "Возврат к вызову");
+    private static readonly LiveAbility Issue = new("issue", "Переход к ошибке");
+    private static readonly LiveAbility FixMark = new("fix", "Исправление опечатки");
     internal static readonly LiveAbility Select = new("select", "Выделение текста");
     internal static readonly LiveAbility Tabs = new("switch", "Переход между вкладками");
     internal static readonly LiveAbility Windows = new("window", "Переключение окон");
@@ -41,17 +46,17 @@ internal static class LiveSkillMap
         FieldOp.Rename => new("rename", "Переименование"),
         FieldOp.Discard => new("discard", "Перенос в корзину"),
         FieldOp.Undo => new("undo", "Отмена действия"),
-        FieldOp.Comment or FieldOp.Uncomment => new("comment", "Переключение комментария"),
+        FieldOp.Comment or FieldOp.Uncomment => Comment,
         FieldOp.DeleteLine => new("delete-line", "Удаление строки"),
-        FieldOp.Definition => new("definition", "Переход к определению"),
-        FieldOp.Back => new("back", "Возврат к вызову"),
+        FieldOp.Definition => Definition,
+        FieldOp.Back => Back,
         FieldOp.Save => new("save", "Сохранение файла"),
         FieldOp.Send => new("send", "Отправка письма"),
         FieldOp.Run when g.Page.Browser => new("submit", "Отправка формы"),
         FieldOp.Run => Execute,
         FieldOp.LineUp or FieldOp.LineDown => new("move-line", "Перемещение строки"),
-        FieldOp.FindIssue => new("issue", "Переход к ошибке"),
-        FieldOp.InsertMark => new("fix", "Исправление опечатки"),
+        FieldOp.FindIssue => Issue,
+        FieldOp.InsertMark => FixMark,
         FieldOp.ReviseLink => new("edit-link", "Замена ссылки"),
         FieldOp.VerifyLink => new("follow", "Проверка ссылки"),
         FieldOp.FindTab => new("tab-search", "Поиск открытой вкладки"),
@@ -64,12 +69,12 @@ internal static class LiveSkillMap
         (EditorLesson.Assembly, _) => Text,
         (EditorLesson.Cells, true) => Tabs,
         (EditorLesson.Cells, false) => Execute,
-        (EditorLesson.Definitions, true) => new("definition", "Переход к определению"),
-        (EditorLesson.Definitions, false) => new("back", "Возврат к вызову"),
-        (EditorLesson.Diagnostics, true) => new("issue", "Переход к ошибке"),
-        (EditorLesson.Diagnostics, false) => new("fix", "Исправление опечатки"),
+        (EditorLesson.Definitions, true) => Definition,
+        (EditorLesson.Definitions, false) => Back,
+        (EditorLesson.Diagnostics, true) => Issue,
+        (EditorLesson.Diagnostics, false) => FixMark,
         (EditorLesson.Comments, true) => Select,
-        (EditorLesson.Comments, false) => new("comment", "Переключение комментария"),
+        (EditorLesson.Comments, false) => Comment,
         (EditorLesson.Search, true) => QuickFile,
         (EditorLesson.Search, false) => new("open-match", "Открытие из результатов"),
         _ => throw new ArgumentOutOfRangeException(nameof(lesson))

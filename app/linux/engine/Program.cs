@@ -185,7 +185,7 @@ internal sealed partial class PracticeService
             case "lab-catalog":
                 return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory,
                     layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords),
-                    profile.LiveMasteredSkills, Access, menuOnly: Flag(message, "menuOnly"));
+                    profile.LiveMasteredSkills, Access, menuOnly: Flag(message, "menuOnly"), skillsFor: Text(message, "skillsFor"));
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);

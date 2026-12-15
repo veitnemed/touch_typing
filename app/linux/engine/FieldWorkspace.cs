@@ -216,7 +216,7 @@ internal static partial class FieldCatalog
     internal static FieldPlan Create(string app, int index, bool windows, Random rng, int ticket, int material = 0) => app switch
     {
         "chrome" => Browser(index, rng, ticket, material),
-        "code" => Studio((StudioLesson)(index + 1), rng, ticket, material),
+        "code" => Studio((StudioLesson)(index + 1), windows, rng, ticket, material),
         "ubuntu" or "windows" => Files(index, windows, rng, ticket, material),
         "workday" or "circle" => Shift(index, app == "circle", windows, rng, ticket, material),
         _ => throw new ArgumentOutOfRangeException(nameof(app))

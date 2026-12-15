@@ -55,7 +55,7 @@ internal sealed class DefinitionProject : EditorNavigationProject
     private Lookup Target => lookups[Solved < 2 ? 0 : 1];
     private string Symbol => Target.Definition.Name;
     private string Caller => Files[Target.Call.File].Name;
-    private string BackShortcut => windows ? "Alt + ←" : "Ctrl + Alt + −";
+    private string BackShortcut => EditorLesson.BackKey(windows).Replace("+", " + ");
     private string BackKey => windows ? "Alt+Left" : "Ctrl+Alt+-";
 
     internal DefinitionProject(Label item, bool windows, int layout, bool alternate)

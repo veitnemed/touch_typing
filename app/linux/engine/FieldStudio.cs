@@ -111,7 +111,7 @@ internal static partial class FieldCatalog
         Diagnostics = 7, Order = 8, QuickOpen = 9, LineEdits = 10, Extract = 11
     }
 
-    private static FieldPlan Studio(StudioLesson lesson, Random rng, int ticket, int material)
+    private static FieldPlan Studio(StudioLesson lesson, bool windows, Random rng, int ticket, int material)
     {
         var job = EditorJobs[material];
         string place = job.Venue, item = job.Item, tag = job.Tag;
@@ -224,7 +224,7 @@ internal static partial class FieldCatalog
             {
                 Start("От вызова к источнику", "Определение и точный возврат",
                     "Соберите два значения из определений и вернитесь к исходным строкам.",
-                    "F12 · Ctrl+L · Назад", $"{place} · {count} мин · зал {room}");
+                    "F12 · Ctrl+L · " + EditorLesson.BackKey(windows), $"{place} · {count} мин · зал {room}");
                 string fn = $"duration_{ticket}", hall = $"room_{ticket}";
                 var duration = File("duration.py", $"def {fn}():", $"    minutes = {count}", "    return minutes", "",
                     $"def {hall}():", $"    place = '{place}'", $"    room = '{room}'", "    return place, room");

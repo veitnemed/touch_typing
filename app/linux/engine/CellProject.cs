@@ -45,12 +45,16 @@ internal sealed class CellProject : EditorNavigationProject
     private string Name => Files[Target].Name;
     private string Interval => Batch == 0 ? series.First : series.Second;
 
+    internal const int TabCount = 4;
+    internal static string Shortcuts => string.Join(" · ", Enumerable.Range(1, TabCount)
+        .Select(n => $"Alt+{n}").Append("Ctrl+Enter"));
+
     // Every four jumps visit all four positions. Avoid a repeated target
     // at a permutation boundary, so the learner has to look at the tabs.
     internal static int[] TabOrder(Random random)
     {
         int[] jumps = new int[Count * 2];
-        int[] positions = [0, 1, 2, 3];
+        int[] positions = Enumerable.Range(0, TabCount).ToArray();
         for (int offset = 0; offset < jumps.Length; offset += positions.Length)
         {
             random.Shuffle(positions);
@@ -68,7 +72,7 @@ internal sealed class CellProject : EditorNavigationProject
         // The distractors are other sample windows, not alternate names for the same cell.
         targets = [firstTab, secondTab];
         int distractor = 3;
-        int[] windows = Enumerable.Range(0, 4)
+        int[] windows = Enumerable.Range(0, TabCount)
             .Select(i => i == firstTab ? 1 : i == secondTab ? 2 : distractor++).ToArray();
         readings = windows.Select(n => n <= 2 ? data.Samples[((n - 1) * 5)..(n * 5)] :
             data.Samples.Skip(n).Take(5).Reverse().ToArray()).ToArray();
@@ -124,7 +128,8 @@ internal sealed class CellProject : EditorNavigationProject
 
     internal EditorAction Press(EditorKey key, long now)
     {
-        bool direct = key.Alt && !key.Ctrl && !key.Shift && key.Key is "1" or "2" or "3" or "4";
+        bool direct = key.Alt && !key.Ctrl && !key.Shift && key.Key is { Length: 1 } &&
+                      key.Key[0] >= '1' && key.Key[0] < '1' + TabCount;
         if (direct || TabKey(key))
         {
             if (direct) Active = key.Key[0] - '1';

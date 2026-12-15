@@ -14,13 +14,15 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     internal const string Diagnostics = "diagnostics";
     internal const string Search = "quick-open";
 
+    internal static string BackKey(bool windows) => windows ? "Alt+←" : "Ctrl+Alt+−";
+
     private static readonly EditorLesson[] All =
     [
         new(Assembly, "Перенос фрагментов", "Переносите строки и блоки между вкладками. Соберите рабочий файл из проверенного исходника.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
             Headline: "Фрагменты перенесены", Outcome: "Исходные файлы сохранены. Готовые программы можно открыть в результатах."),
-        new(Cells, "Запуск ячеек", "Запускайте нужные ячейки в блокнотах. Сведите две серии замеров на одном графике.", "Alt+1…4 · Ctrl+Enter",
+        new(Cells, "Запуск ячеек", "Запускайте нужные ячейки в блокнотах. Сведите две серии замеров на одном графике.", CellProject.Shortcuts,
             Headline: "Графики готовы", Outcome: "Для каждого проекта на графике собраны обе серии измерений."),
-        new(Definitions, "Переход к определению", "Открывайте реализацию из строки вызова и возвращайтесь к ней. Сверьте, какие значения попадут в рабочий результат.", "F12 · Ctrl+Alt+−",
+        new(Definitions, "Переход к определению", "Открывайте реализацию из строки вызова и возвращайтесь к ней. Сверьте, какие значения попадут в рабочий результат.", "F12 · " + BackKey(false),
             Headline: "Значения сверены", Outcome: "Оба значения в каждом проекте проверены по исходному модулю."),
         new(Comments, "Комментарии в коде", "Включайте и отключайте строки, сохраняя текст. Переключите временное поведение на рабочее.", "Ctrl+L · Ctrl+/",
             Headline: "Рабочие блоки включены", Outcome: "Временные строки остались в файлах как комментарии. При запуске отработают рабочие блоки."),
@@ -39,7 +41,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
         All.Select(lesson => new {
             lesson.Id, lesson.Title, lesson.Description, icon = LiveBadges.For(lesson.Id), available = true, total = EditorProject.Total,
             skill = LiveCue.EditorSkill(lesson.Id),
-            shortcuts = lesson.Id == Definitions && environment == "windows" ? "F12 · Alt+←" : lesson.Shortcuts,
+            shortcuts = lesson.Id == Definitions ? "F12 · " + BackKey(environment == "windows") : lesson.Shortcuts,
             best = SelectionTraining.Record(lesson.Best(profile))
         });
 

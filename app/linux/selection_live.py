@@ -1133,9 +1133,22 @@ def catalog_index(item, shortcuts):
                                    item.get("description", ""), shortcuts)))
 
 
+def catalog_match(query, index, skills):
+    """Show the name that explains a hit on a skill from the practice result."""
+    missing = [term for term in query if not term.search(index)]
+    if not missing:
+        return ""
+    for skill in skills:
+        title = catalog_terms(skill)
+        if all(term.search(title) for term in missing):
+            return skill
+    return None
+
+
 class CatalogSearch:
     """Filter existing, numbered controls without changing the course or profile."""
-    def __init__(self, title):
+    def __init__(self, title, skills):
+        self.skills = skills or {}
         self.entry = bind_name(Gtk.SearchEntry(), "Найти занятие в разделе «" + title + "»")
         self.entry.set_valign(Gtk.Align.CENTER)
         self.entry.set_property("placeholder-text", "Навык или клавиши · Ctrl+F")
@@ -1157,7 +1170,8 @@ class CatalogSearch:
         self.groups.append((heading, grid, []))
 
     def add(self, item, card, shortcuts):
-        self.groups[-1][2].append((card, display_shortcut(shortcuts), catalog_index(item, shortcuts)))
+        self.groups[-1][2].append((card, display_shortcut(shortcuts), catalog_index(item, shortcuts),
+                                   self.skills.get(item.get("id"), ())))
 
     @staticmethod
     def show_shortcuts(card, caption):
@@ -1170,6 +1184,8 @@ class CatalogSearch:
             content.append(catalog_copy(caption, "workshop-card-keys"))
         elif not caption and present:
             content.remove(last)
+        elif caption:
+            last.set_label(caption)
 
     def select(self):
         self.entry.grab_focus()
@@ -1185,10 +1201,12 @@ class CatalogSearch:
         count = 0
         for heading, grid, rows in self.groups:
             hits = 0
-            for card, keys, index in rows:
-                match = not query or (card.is_sensitive() and all(term.search(index) for term in query))
+            for card, keys, index, skills in rows:
+                skill = catalog_match(query, index, skills)
+                match = not query or (card.is_sensitive() and skill is not None)
                 card.get_parent().set_visible(match)
-                self.show_shortcuts(card, keys if match and query else "")
+                caption = " · ".join(filter(None, (skill, keys))) if match and query else ""
+                self.show_shortcuts(card, caption)
                 if match and card.is_sensitive():
                     hits += 1
                     if self.first is None:
@@ -1317,7 +1335,7 @@ def make_catalog(host, catalog):
     module = getattr(host, "selection_module", "code")
     course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
     title = course.get("title", "VS Code")
-    search = host.catalog_search = CatalogSearch(title)
+    search = host.catalog_search = CatalogSearch(title, catalog.get("practiceSkills"))
     header = catalog_heading(title, back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet"))
     header.get_first_child().set_end_widget(search.entry)
     content_root.append(catalog_top_control(header))

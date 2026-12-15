@@ -2138,10 +2138,11 @@ class Studio(Gtk.Application):
         if page in ("selection-catalog", "selection-live"):
             if not self.ensure_menu_engine():
                 return
-            catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True)
+            module = getattr(self, "selection_module", "code")
+            catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True,
+                                skillsFor=module if page == "selection-catalog" else "")
             if catalog is None:
                 return
-            module = getattr(self, "selection_module", "code")
             course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
             code_available = bool(course.get("available", False))
             info = catalog.get("selection") or {}

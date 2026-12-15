@@ -48,13 +48,18 @@ class ReviewRoute(EditorWindow):
             if strips:
                 assert strips[0].get_mapped() and strips[0].get_text()
 
-    def search_for(self, query, expected):
+    def search_for(self, query, expected, *, paste=False):
         search = self.catalog_search
         yield from self.until(lambda: search.entry.get_mapped() and search.entry.get_width() > 0)
         yield from self.chord("LCtrl+F")
         assert inside_widget(self.window.get_focus(), search.entry)
-        for char in query:
-            yield from self.chord("LShift+=" if char == "+" else char.upper())
+        if paste:
+            self.window.get_clipboard().set(query)
+            yield from self.chord("LCtrl+V")
+            yield from self.until(lambda: search.entry.get_text() == query)
+        else:
+            for char in query:
+                yield from self.chord("LShift+=" if char == "+" else char.upper())
         assert search.entry.get_text().casefold() == query.casefold(), search.entry.get_text()
         shown = [ident for ident, card in self.selection_training_cards.items()
                  if card.is_sensitive() and card.get_mapped()]
@@ -75,6 +80,20 @@ class ReviewRoute(EditorWindow):
         assert not self.catalog_search.entry.get_text() and not self.catalog_search.summary.get_visible()
         assert all(self.selection_training_cards[ident].get_mapped() for ident in CODE_CARDS)
         self.check_search_labels([])
+        yield from self.search_for("Alt+4", ["run-cells"])
+        yield from self.proof("code-cells-by-key", scale)
+        yield from QA.chord(self, "Esc")
+        for query in ("Ctrl+Alt+-", "Возврат к вызову"):
+            expected = ["field-code-04", "definitions"]
+            yield from self.search_for(query, expected, paste=True)
+            for ident in expected:
+                strip = self.selection_training_cards[ident].get_child().get_last_child().get_text()
+                assert "Ctrl+Alt+−" in strip.replace(" ", ""), strip
+                if query.startswith("Возврат"):
+                    assert query in strip, strip
+            if query.startswith("Возврат"):
+                yield from self.proof("code-by-review-skill", scale)
+            yield from QA.chord(self, "Esc")
         yield from self.search_for("f3", ["field-code-11"])
         yield from QA.chord(self, "Esc")
         self.check_search_labels([])
