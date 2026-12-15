@@ -31,6 +31,13 @@ class ReviewRoute(EditorWindow):
         enabled = [ident for ident, control in self.selection_training_cards.items() if control.is_sensitive()]
         assert enabled == CODE_CARDS, enabled
 
+    def check_search_labels(self, expected):
+        for ident, card in self.selection_training_cards.items():
+            strips = [child for child in card.get_child() if child.has_css_class("workshop-card-keys")]
+            assert len(strips) == int(ident in expected), (ident, expected, strips)
+            if strips:
+                assert strips[0].get_mapped() and strips[0].get_text()
+
     def search_for(self, query, expected):
         yield from QA.chord(self, "LCtrl+F")
         search = self.catalog_search
@@ -41,6 +48,7 @@ class ReviewRoute(EditorWindow):
         shown = [ident for ident, card in self.selection_training_cards.items()
                  if card.is_sensitive() and card.get_mapped()]
         assert shown == expected, (query, shown)
+        self.check_search_labels(expected)
         assert search.summary.get_visible() and self.mode == "selection-catalog"
         if not expected:
             assert "ничего не найдено" in search.summary.get_label()
@@ -55,6 +63,10 @@ class ReviewRoute(EditorWindow):
         yield from QA.chord(self, "Esc")
         assert not self.catalog_search.entry.get_text() and not self.catalog_search.summary.get_visible()
         assert all(self.selection_training_cards[ident].get_mapped() for ident in CODE_CARDS)
+        self.check_search_labels([])
+        yield from self.search_for("f3", ["field-code-11"])
+        yield from QA.chord(self, "Esc")
+        self.check_search_labels([])
         yield from self.search_for("f3", ["field-code-11"])
         yield from QA.chord(self, "Down")
         assert self.selection_training_cards["field-code-11"].has_focus()

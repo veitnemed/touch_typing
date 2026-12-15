@@ -1029,10 +1029,19 @@ class CatalogSearch:
         self.groups.append((heading, grid, []))
 
     def add(self, item, card, shortcuts):
-        keys = catalog_copy(display_shortcut(shortcuts), "workshop-card-keys")
-        keys.set_visible(False)
-        card.get_child().append(keys)
-        self.groups[-1][2].append((card, keys, catalog_index(item, shortcuts)))
+        self.groups[-1][2].append((card, display_shortcut(shortcuts), catalog_index(item, shortcuts)))
+
+    @staticmethod
+    def show_shortcuts(card, caption):
+        # Only search hits need a strip. Keep the ordinary card tree intact
+        # even after a query has been cleared.
+        content = card.get_child()
+        last = content.get_last_child()
+        present = last is not None and last.has_css_class("workshop-card-keys")
+        if caption and not present:
+            content.append(catalog_copy(caption, "workshop-card-keys"))
+        elif not caption and present:
+            content.remove(last)
 
     def select(self):
         self.entry.grab_focus()
@@ -1051,7 +1060,7 @@ class CatalogSearch:
             for card, keys, index in rows:
                 match = not query or (card.is_sensitive() and all(term.search(index) for term in query))
                 card.get_parent().set_visible(match)
-                keys.set_visible(bool(match and query and keys.get_text()))
+                self.show_shortcuts(card, keys if match and query else "")
                 if match and card.is_sensitive():
                     hits += 1
                     if self.first is None:
