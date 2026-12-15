@@ -97,7 +97,11 @@ def main():
         config.mkdir()
         scale.set_percent(70)
         wait_for(lambda: scale.factor > .6)
-        assert scale.percent == 70 and list(config.parent.iterdir()) == [config]
+        assert scale.percent == 70 and scale.save_error and list(config.parent.iterdir()) == [config]
+        config.rmdir()
+        scale.set_percent(70)
+        assert not scale.save_error and UiScale(Gtk.Box()).percent == 70
+        assert list(config.parent.iterdir()) == [config]
         window.destroy()
     print("PASS GTK: compact window, one scale for layout and pointer selection, and persisted preference.")
 

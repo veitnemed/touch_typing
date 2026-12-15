@@ -4,6 +4,10 @@ import ctypes
 import math
 import subprocess
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from ui_scale import PERCENTAGES
 
 from app_update import package_version
 from test_preview2_native import QA, ptr, x
@@ -60,6 +64,8 @@ class DesktopWindow(NativeMixed):
         yield from self.until(lambda: self.typing_progress_view.guide.board.get_mapped())
         board = self.typing_progress_view.guide.board
         self.inside(board)
+        self.inside(self.typing_progress_view.legend)
+        self.inside(self.typing_progress_view.start_button)
         assert {"F1", "Insert", "Delete", "Home", "Left", "Right"} <= set(board.cells)
         assert ("NumPad1" in board.cells) == (profile == "ansi-104")
 
@@ -135,6 +141,32 @@ class DesktopWindow(NativeMixed):
         yield from self.chord("Esc")
         assert self.workout is None
 
+    def scale_retry(self):
+        yield from self.open_navigation("settings")
+        original = self.ui_scale.path
+        with TemporaryDirectory() as directory:
+            dest = Path(directory) / "interface-scale"
+            dest.mkdir()
+            self.ui_scale.path = dest
+            try:
+                self.scale_picker.set_selected(PERCENTAGES.index(120))
+                yield from self.until(lambda: self.retry_scale.get_mapped() and self.retry_scale.get_width() > 0)
+                assert self.ui_scale.save_error and self.ui_scale.percent == 120
+                assert "Не удалось сохранить" in self.scale_status_label.get_label()
+                assert "ограничено размером окна" in self.scale_status_label.get_label()
+                assert self.retry_scale.grab_focus()
+                yield from self.landmark("scale-compact-retry")
+                self.inside(self.retry_scale)
+                assert list(dest.parent.iterdir()) == [dest]
+                dest.rmdir()
+                yield from self.chord("Enter")
+                assert not self.ui_scale.save_error and not self.retry_scale.get_visible()
+                assert dest.read_text(encoding="utf-8").strip() == "120"
+                assert "Не удалось" not in self.scale_status_label.get_label()
+                yield from self.landmark("scale-compact-saved")
+            finally:
+                self.ui_scale.path = original
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
@@ -201,6 +233,7 @@ class DesktopWindow(NativeMixed):
         assert len(self.code_view.rows) == 4 and not self.state["progressDone"]
         yield from self.chord("Esc")
         yield from self.chord("Esc")
+        yield from self.scale_retry()
         print("PASS GTK 100% and 125%: branded header, current version, both ANSI decks and advancing countdown.", flush=True)
 
 

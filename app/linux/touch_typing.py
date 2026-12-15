@@ -38,7 +38,7 @@ from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
 from typing_session import TypedKey, TypingSession
-from ui_scale import PERCENTAGES, UiScale
+from ui_scale import PERCENTAGES, UiScale, scale_status
 from visuals import (arcade_phase, ArcadeMeter, CatalogKeyTitle, CodePracticeView, PracticeLine,
                      arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
@@ -649,6 +649,8 @@ class Studio(Gtk.Application):
         self.course_language = None
         self.progress_language = None
         self.progress_layer = "base"
+        self.progress_choices = {}
+        self.progress_words_only = True
         self.typing_exam_light = False
         self.theme_crossfade = None
         self.typing_origin = None
@@ -1299,9 +1301,18 @@ class Studio(Gtk.Application):
                                  "Масштаб интерфейса")
         self.scale_picker = scale_picker
         scale_picker.set_selected(PERCENTAGES.index(self.ui_scale.percent))
-        scale_picker.connect("notify::selected", lambda picker, _: self.ui_scale.set_percent(
-            PERCENTAGES[picker.get_selected()]) if picker.get_selected() < len(PERCENTAGES) else None)
-        options.append(add(box(gap=4), text("Масштаб интерфейса", "journey-caption"), scale_picker))
+        self.scale_status_label = text("", "journey-caption", wrap=True)
+        self.retry_scale = button("Повторить сохранение", self.retry_scale_setting, "reference-quiet")
+        self.retry_scale.set_halign(Gtk.Align.START)
+        def change_scale(picker, _):
+            index = picker.get_selected()
+            if index < len(PERCENTAGES):
+                self.ui_scale.set_percent(PERCENTAGES[index])
+                self.update_scale_status()
+        scale_picker.connect("notify::selected", change_scale)
+        options.append(add(box(gap=4), text("Масштаб интерфейса", "journey-caption"), scale_picker,
+                           self.scale_status_label, self.retry_scale))
+        self.update_scale_status()
         for label, key, fallback in (("Эффекты в занятиях", "typingVisualEffects", True),
                                      ("Анимация по краям", "typingSideAnimation", True),
                                      ("Краска", "typingPaint", False), ("Звук", "typingSounds", False)):
@@ -1334,6 +1345,21 @@ class Studio(Gtk.Application):
         diagnostics.add_css_class("settings-diagnostics")
         content.append(add(box(Gtk.Orientation.VERTICAL, 0, "studio-settings-card"), diagnostics))
         back.grab_focus()
+
+    def update_scale_status(self):
+        scale = self.ui_scale
+        self._last_scale_factor = scale.factor
+        message = scale_status(scale.percent, scale.factor, scale.save_error)
+        if self.scale_status_label.get_label() != message:
+            self.scale_status_label.set_label(message)
+            bind_name(self.scale_picker, "Масштаб интерфейса. " + message)
+        self.retry_scale.set_visible(scale.save_error)
+
+    def retry_scale_setting(self):
+        self.ui_scale.set_percent(self.ui_scale.percent)
+        self.update_scale_status()
+        if not self.ui_scale.save_error:
+            self.scale_picker.grab_focus()
 
     def aid_setting(self, label, key, prop, default=False):
         control = bind_name(Gtk.Switch(active=bool(self.library.get(prop, default))), label)
@@ -4231,6 +4257,9 @@ class Studio(Gtk.Application):
             width = typing_area_width(width, self.window.get_width(), self.ui_scale.factor)
         geometry = (width, self.body.get_height() or self.window.get_height(), self.mode,
                     bool(self.workout), bool(self.result_kind))
+        if (self.mode == "settings" and hasattr(self, "scale_status_label") and
+                self._last_scale_factor != self.ui_scale.factor):
+            self.update_scale_status()
         if geometry != self._layout_signature:
             self._layout_signature = geometry
             self.reflow_page(*geometry[:2])
@@ -4276,6 +4305,10 @@ class Studio(Gtk.Application):
             else:
                 self.reference_catalog.remove_css_class("compact-catalog")
         if self.mode == "progress":
+            if height <= 650:
+                self.page.add_css_class("compact-height")
+            else:
+                self.page.remove_css_class("compact-height")
             self.typing_progress_view.guide.reflow(width)
         if self.guide:
             if height <= 665:
@@ -4562,11 +4595,17 @@ class Studio(Gtk.Application):
             self.progress_layer_buttons[layer] = choice
             layers.append(choice)
         self.typing_progress_view = TypingProgressView(self.library, self.window.get_width() or self.window_size[0],
-                                                       self.start_key_review)
+                                                       self.start_key_review, self.progress_choices,
+                                                       self.progress_words_only)
+        progress = self.typing_progress_view
+        progress.view_signals.connect(progress.words_only, "toggled", self.remember_word_filter)
         controls = add(row(10), switch, layers)
         controls.set_halign(Gtk.Align.CENTER)
         add(self.page, catalog_heading("Прогресс", controls), self.typing_progress_view)
         self.select_progress_language(self.progress_language or self.course_language or self.layout)
+
+    def remember_word_filter(self, control):
+        self.progress_words_only = control.get_active()
 
     def select_progress_layer(self, layer):
         self.progress_layer = layer
@@ -5131,6 +5170,8 @@ class Studio(Gtk.Application):
         self.typing_origin = None
         if origin and origin[0] == "progress":
             self.navigate("progress")
+            result = self.typing_progress_view
+            (result.start_button if result.start_button.get_sensitive() else result.guide.board).grab_focus()
             return
         if origin and origin[0] in ("editor", "editor-true-type"):
             self.navigate("editor", editor_section="text")

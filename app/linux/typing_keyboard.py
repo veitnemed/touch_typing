@@ -3,7 +3,7 @@
 from gi.repository import Gdk, Gsk, Gtk, Pango
 
 from platform_linux import key_label
-from studio_widgets import ViewSignals, add, bind_name, box, button, row, text
+from studio_widgets import ViewSignals, add, bind_name, box, row, text
 from visuals import HandView
 
 
@@ -304,14 +304,28 @@ class LessonGuide(Gtk.Box):
         self.set_visible(profile["showKeys"] or profile["showHands"])
 
 
+def frequent_mistakes(accuracy, target, words_only):
+    """At most three reviewable keys, ranked by misses in this layer only."""
+    ranked = []
+    for key, sample in (accuracy or {}).items():
+        attempts, correct = sample.get("attempts", 0), sample.get("correct", 0)
+        if not 0 <= correct < attempts:
+            continue
+        value = target(key)
+        if not value or words_only and not value.isalpha():
+            continue
+        ranked.append((correct - attempts, attempts, key, "Пробел" if value == " " else value))
+    return [(key, caption, -negative) for negative, _, key, caption in sorted(ranked)[:3]]
+
+
 class TypingProgressView(Gtk.Box):
-    def __init__(self, profile, width, start_review=None):
+    def __init__(self, profile, width, start_review=None, selections=None, words_only=True):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add_css_class("progress-card")
         self.set_halign(Gtk.Align.CENTER)
         self.profile = {**profile, "showKeys": True, "showHands": False}
         self.bands = profile["typing"]["accuracyBands"]
-        self.guide = LessonGuide(profile["keyboard"], function_row=False)
+        self.guide = LessonGuide(profile["keyboard"], function_row=False, fit_viewport=True)
         self.guide.add_css_class("progress-guide")
         self.guide.paint(self.profile, "EN")
         self.guide.reflow(width)
@@ -326,7 +340,8 @@ class TypingProgressView(Gtk.Box):
         self.accuracy = {}
         self.selected = None
         self.layout, self.layer = "EN", "base"
-        self.selected_keys = {}
+        self.selected_keys = selections if selections is not None else {}
+        self.suggestions = []
         self.start_review = start_review
         self.view_signals = ViewSignals()
         for key, (cell, _) in self.keys.items():
@@ -336,27 +351,28 @@ class TypingProgressView(Gtk.Box):
         keyboard = Gtk.EventControllerKey()
         self.view_signals.connect(keyboard, "key-pressed", self.browse_keys)
         board.add_controller(keyboard)
-        legend = row(15, "progress-legend")
+        self.legend = legend = row(15, "progress-legend")
         legend.set_halign(Gtk.Align.CENTER)
         for band in self.bands:
             marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + band["id"])
             marker.set_valign(Gtk.Align.CENTER)
             legend.append(add(row(6), marker, text(band["title"])))
         practice = box(Gtk.Orientation.VERTICAL, 8, "progress-practice")
-        heading = text("Работа над ошибками", "progress-practice-heading")
-        heading.set_xalign(.5)
+        self.heading = text("Работа над ошибками", "progress-practice-heading")
+        self.heading.set_xalign(.5)
+        self.add_mistakes = self.view_signals.button("", self.add_frequent, "reference-quiet")
         self.selection_note = text("Нажмите буквы на схеме или используйте стрелки и пробел", "progress-selection-note", wrap=True)
         self.selection_note.set_xalign(.5)
         self.words_only = Gtk.CheckButton(label="Только слова в нижнем регистре")
         self.words_only.set_halign(Gtk.Align.CENTER)
-        self.words_only.set_active(True)
+        self.words_only.set_active(words_only)
         self.view_signals.connect(self.words_only, "toggled", lambda *_: self.update_selection())
         self.start_button = self.view_signals.button("Начать тренировку", self.begin_review, "reference-primary")
         self.start_button.set_halign(Gtk.Align.CENTER)
         self.start_button.set_sensitive(False)
         controls = row(12, "progress-practice-controls")
         controls.set_halign(Gtk.Align.CENTER)
-        add(controls, heading, self.words_only, self.start_button)
+        add(controls, self.heading, self.words_only, self.add_mistakes, self.start_button)
         add(practice, controls, self.selection_note)
         add(self, practice, self.guide, self.details, legend)
 
@@ -373,12 +389,30 @@ class TypingProgressView(Gtk.Box):
         value = cap.get(field, "")
         return value if len(value) == 1 else ""
 
+    def add_frequent(self):
+        self.chosen().update(key for key, _, _ in self.suggestions)
+        self.update_selection()
+        (self.start_button if self.start_button.get_sensitive() else self.guide.board).grab_focus()
+
     def update_selection(self):
         selected = self.chosen()
-        invalid_words = self.words_only.get_active() and any(not self.target(key).isalpha() for key in selected)
+        selected.intersection_update(key for key in self.keys if self.target(key))
+        words = self.words_only.get_active()
+        self.suggestions = frequent_mistakes(self.accuracy, self.target, words)
+        self.heading.set_visible(not self.suggestions)
+        self.add_mistakes.set_visible(bool(self.suggestions))
+        summary = "  ·  ".join(f"{caption} ×{misses}" for _, caption, misses in self.suggestions)
+        if self.suggestions:
+            names = ", ".join(caption for _, caption, _ in self.suggestions)
+            self.add_mistakes.set_label("Добавить " + names)
+            self.add_mistakes.set_sensitive(any(key not in selected for key, _, _ in self.suggestions))
+            self.add_mistakes.set_tooltip_text("Частые ошибки — " + summary)
+            bind_name(self.add_mistakes, "Добавить клавиши с частыми ошибками. " + summary)
+        invalid_words = words and any(not self.target(key).isalpha() for key in selected)
         self.start_button.set_sensitive(bool(self.start_review and selected and not invalid_words))
         note = ("Для режима слов выберите только буквы" if invalid_words else
                 f"Выбрано клавиш: {len(selected)} · нажмите ещё раз, чтобы убрать" if selected else
+                "Частые ошибки  ·  " + summary + "     Стрелки и пробел для выбора" if summary else
                 "Выберите клавиши на схеме · используйте также стрелки и пробел")
         self.selection_note.set_label(note)
         for key, (cell, _) in self.keys.items():

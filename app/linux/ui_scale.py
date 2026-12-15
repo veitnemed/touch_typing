@@ -11,6 +11,17 @@ from gi.repository import Gsk, Gtk
 PERCENTAGES = (0, *range(60, 126, 5))
 
 
+def scale_status(percent, factor, save_error=False):
+    requested = percent or 100
+    actual = round(factor * 100)
+    caption = f"В окне {actual}%"
+    if actual < requested:
+        caption += " · ограничено размером окна"
+    if save_error:
+        caption += "\nНе удалось сохранить масштаб. Он действует до закрытия окна."
+    return caption
+
+
 def fitted_scale(percent, width, height):
     requested = (percent or 100) / 100
     return max(0.35, min(requested, width / 960, height / 550))
@@ -58,6 +69,7 @@ class UiScale(Gtk.Box):
         config = Path(dev_profile or os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
         self.path = config / "TouchTypingStudio" / "interface-scale" if persistent else None
         self.percent = 0
+        self.save_error = False
         if self.path is not None:
             try:
                 value = int(self.path.read_text(encoding="utf-8"))
@@ -78,10 +90,12 @@ class UiScale(Gtk.Box):
         return box
 
     def set_percent(self, percent):
-        if percent not in PERCENTAGES or self.percent == percent:
+        if percent not in PERCENTAGES or (self.percent == percent and not self.save_error):
             return
-        self.percent = percent
-        self.queue_resize()
+        self.save_error = False
+        if self.percent != percent:
+            self.percent = percent
+            self.queue_resize()
         if self.path is None:
             return
         temporary = None
@@ -92,6 +106,7 @@ class UiScale(Gtk.Box):
                 handle.write(f"{percent}\n")
             temporary.replace(self.path)
         except OSError:
+            self.save_error = True
             if temporary is not None:
                 try:
                     temporary.unlink(missing_ok=True)

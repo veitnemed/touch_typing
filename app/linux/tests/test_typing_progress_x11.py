@@ -20,7 +20,7 @@ class TypingProgress(NativeMixed):
 
     def assert_keyboard_fits(self):
         view = self.typing_progress_view
-        for widget in (view.guide.board, view.details):
+        for widget in (view.guide.board, view.details, view.legend, view.start_button, view.selection_note):
             measured, bounds = widget.compute_bounds(self.window)
             assert measured
             assert 0 < bounds.get_x() < bounds.get_x() + bounds.get_width() <= self.window.get_width()
@@ -36,6 +36,7 @@ class TypingProgress(NativeMixed):
         view = self.typing_progress_view
         assert view.keys and all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
         assert "первых нажатий" in view.details.get_label()
+        assert not view.add_mistakes.get_visible() and not view.suggestions
         yield from self.landmark("typing-progress-empty")
         self.assert_keyboard_fits()
 
@@ -77,9 +78,26 @@ class TypingProgress(NativeMixed):
         assert view.selected == "H"
         assert view.details.get_label() == f"{view.keys['H'][0].get_label()} · 95% · 95 из 100 верно"
         yield from self.landmark("typing-progress-colors")
+        self.assert_keyboard_fits()
+        assert [item[0] for item in view.suggestions] == ["A", "S", "D"]
+        assert "×31" in view.selection_note.get_label() and not view.chosen()
+        yield from self.chord("Enter")
+        assert view.chosen() == {"H"}
+        yield from self.chord("Shift+Tab")
+        assert view.start_button.has_focus()
+        yield from self.chord("Shift+Tab")
+        assert view.add_mistakes.has_focus()
+        yield from self.chord("Enter")
+        assert view.chosen() == set("ASDH") and view.start_button.has_focus()
+        assert not view.add_mistakes.get_sensitive()
+        yield from self.landmark("typing-progress-added")
+        for key in tuple(view.chosen()):
+            view.toggle_key(key)
+        assert view.guide.board.grab_focus()
 
         view.select_key(None)
         view.paint("EN", None)
+        assert not view.add_mistakes.get_visible() and not view.suggestions
         assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
         assert "Не удалось загрузить статистику" in view.details.get_label()
         yield from self.chord("Right")
@@ -157,9 +175,16 @@ class TypingProgress(NativeMixed):
         self.restart_practice()
         yield from self.wait_for_typing_reply()
         assert self.workout == "typing" and not self.paused and self.state.get("isReview")
-        self.return_from_typing()
+        yield from self.chord("Esc")
+        assert self.paused
+        yield from self.chord("Esc")
         yield from self.wait_for_typing_reply()
         assert self.mode == "progress"
+        returned = self.typing_progress_view
+        assert returned.chosen() == {"A"} and returned.start_button.has_focus()
+        assert returned.words_only.get_active() and returned.start_button.get_sensitive()
+        yield from self.landmark("typing-progress-return")
+        self.assert_keyboard_fits()
         print("PASS GTK progress menu, standard and MateBook geometry, five colors, RU/EN and recorded input", flush=True)
 
 

@@ -58,6 +58,8 @@ namespace TouchTypingStudio
         private string progressReviewLanguage, progressReviewLayer;
         private string[] progressReviewKeys;
         private bool progressReviewWords;
+        private bool progressWordsOnly = true;
+        private readonly Dictionary<string, HashSet<string>> progressSelections = new Dictionary<string, HashSet<string>>();
 
         private void StartProgressReview(string language, string layer, string[] keys, bool words)
         {
@@ -140,10 +142,15 @@ namespace TouchTypingStudio
             selectionNote.TextAlignment = TextAlignment.Center;
             selectionNote.Margin = new Thickness(0, 8, 0, 6);
             practice.Children.Add(selectionNote);
-            var wordsOnly = new CheckBox { Content = "Только слова в нижнем регистре", IsChecked = true,
+            var wordsOnly = new CheckBox { Content = "Только слова в нижнем регистре", IsChecked = progressWordsOnly,
                 HorizontalAlignment = HorizontalAlignment.Center, Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 10) };
             AutomationProperties.SetAutomationId(wordsOnly, "TypingProgressWordsOnly");
             practice.Children.Add(wordsOnly);
+            var addMistakes = PauseAction("", delegate { }, "TypingProgressAddMistakes", false, true);
+            addMistakes.Visibility = Visibility.Collapsed;
+            addMistakes.HorizontalAlignment = HorizontalAlignment.Center;
+            addMistakes.Margin = new Thickness(0, 0, 0, 8);
+            practice.Children.Add(addMistakes);
             var startReview = PauseAction("Начать тренировку", delegate { }, "TypingProgressStartReview", true);
             startReview.ToolTip = null;
             startReview.HorizontalAlignment = HorizontalAlignment.Center;
@@ -155,7 +162,8 @@ namespace TouchTypingStudio
             var buttons = new Dictionary<string, Button>();
             var languages = new Dictionary<string, Button>();
             var layers = new Dictionary<string, Button>();
-            var selections = new Dictionary<string, HashSet<string>>();
+            var selections = progressSelections;
+            string[] suggestions = new string[0];
             string selectedKey = null;
             Func<HashSet<string>> chosen = delegate
             {
@@ -177,10 +185,34 @@ namespace TouchTypingStudio
             Action updateSelection = delegate
             {
                 var selected = chosen();
-                bool invalid = wordsOnly.IsChecked == true && selected.Any(key => target(key).Length != 1 || !char.IsLetter(target(key)[0]));
+                selected.RemoveWhere(key => !buttons.ContainsKey(key) || target(key).Length != 1);
+                progressWordsOnly = wordsOnly.IsChecked == true;
+                bool invalid = progressWordsOnly && selected.Any(key => !char.IsLetter(target(key)[0]));
                 startReview.IsEnabled = selected.Count > 0 && !invalid;
-                selectionNote.Text = invalid ? "Для режима слов выберите только буквы" : selected.Count == 0 ?
-                    "Выберите клавиши на клавиатуре" : "Выбрано клавиш: " + selected.Count;
+                var ranked = (from key in buttons.Keys
+                              let sample = board.Accuracy.D(key)
+                              let attempts = sample.N("attempts")
+                              let correct = sample.N("correct")
+                              where correct >= 0 && correct < attempts
+                              let value = target(key)
+                              where value.Length == 1 && (!progressWordsOnly || char.IsLetter(value[0]))
+                              let misses = attempts - correct
+                              select new { Key = key, Name = value == " " ? "Пробел" : value, Misses = misses, Attempts = attempts })
+                    .OrderByDescending(item => item.Misses).ThenBy(item => item.Attempts)
+                    .ThenBy(item => item.Key, StringComparer.Ordinal).Take(3).ToArray();
+                suggestions = ranked.Select(item => item.Key).ToArray();
+                string summary = string.Join("  ·  ", ranked.Select(item => item.Name + " ×" + item.Misses));
+                addMistakes.Visibility = ranked.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                addMistakes.IsEnabled = suggestions.Any(key => !selected.Contains(key));
+                if (ranked.Length > 0)
+                {
+                    ((TextBlock)addMistakes.Content).Text = "Добавить " + string.Join(", ", ranked.Select(item => item.Name));
+                    AutomationProperties.SetName(addMistakes, "Добавить клавиши с частыми ошибками. " + summary);
+                    addMistakes.ToolTip = "Частые ошибки — " + summary;
+                }
+                selectionNote.Text = invalid ? "Для режима слов выберите только буквы" :
+                    selected.Count > 0 ? "Выбрано клавиш: " + selected.Count :
+                    ranked.Length > 0 ? "Частые ошибки  ·  " + summary : "Выберите клавиши на клавиатуре";
                 foreach (var item in buttons)
                 {
                     bool marked = selected.Contains(item.Key);
@@ -188,6 +220,13 @@ namespace TouchTypingStudio
                     item.Value.BorderBrush = marked ? ReferenceText : Brushes.Transparent;
                     AutomationProperties.SetItemStatus(item.Value, marked ? "Выбрана для тренировки" : "");
                 }
+            };
+            addMistakes.Click += delegate
+            {
+                chosen().UnionWith(suggestions);
+                updateSelection();
+                if (startReview.IsEnabled) startReview.Focus();
+                else wordsOnly.Focus();
             };
             wordsOnly.Checked += delegate { updateSelection(); };
             wordsOnly.Unchecked += delegate { updateSelection(); };
@@ -245,6 +284,7 @@ namespace TouchTypingStudio
                 });
                 if (!board.Accuracy.Exists)
                 {
+                    updateSelection();
                     details.Text = "Не удалось загрузить статистику. Выберите раскладку, чтобы повторить.";
                     return;
                 }

@@ -1,5 +1,8 @@
 """Exercise Pango cell boundaries and completion placement without a window."""
 from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 import gi
@@ -11,7 +14,58 @@ gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Pango, PangoCairo
 from visuals import CodePracticeView, PracticeLine
-from typing_keyboard import _GuideFit, typing_area_width
+from typing_keyboard import _GuideFit, typing_area_width, frequent_mistakes
+from ui_scale import UiScale, scale_status
+
+
+class ProgressSelection(unittest.TestCase):
+    def test_skip_empty_unavailable_pre_upgrade_and_perfect_results(self):
+        for stats in (None, {}, {"A": {"legacyAttempts": 30, "legacyCorrect": 1}},
+                      {"A": {"correct": 3, "attempts": 3}}, {"A": {"correct": 3, "attempts": 2}},
+                      {"A": {"correct": -1, "attempts": 4}}):
+            self.assertEqual([], frequent_mistakes(stats, str.lower, False))
+
+    def test_misses_then_fewer_attempts_then_physical_key(self):
+        stats = {key: {"attempts": n, "correct": n - misses} for key, n, misses in
+                 (("S", 5, 3), ("A", 5, 3), ("F", 60, 3), ("D", 99, 4), ("H", 2, 2))}
+        for order in (stats, dict(reversed(list(stats.items())))):
+            self.assertEqual([("D", "d", 4), ("A", "a", 3), ("S", "s", 3)],
+                             frequent_mistakes(order, str.lower, True))
+
+    def test_filter_before_ranking_follows_the_current_layout_and_layer(self):
+        stats = {key: {"attempts": n, "correct": 0} for key, n in
+                 (("NumPad1", 100), ("Space", 90), ("1", 80), ("A", 40), ("S", 30), ("D", 5))}
+        target = {"1": "1", "Space": " ", "A": "ф", "S": "ы", "D": "в"}.get
+        self.assertEqual([("A", "ф", 40), ("S", "ы", 30), ("D", "в", 5)],
+                         frequent_mistakes(stats, target, True))
+        self.assertEqual([("Space", "Пробел", 90), ("1", "1", 80), ("A", "ф", 40)],
+                         frequent_mistakes(stats, target, False))
+        target = {"1": "!", "A": "Ф"}.get
+        self.assertEqual([("1", "!", 80), ("A", "Ф", 40)], frequent_mistakes(stats, target, False))
+        self.assertEqual([("A", "Ф", 40)], frequent_mistakes(stats, target, True))
+
+    def test_actual_scale_and_retry_without_geometry_change(self):
+        self.assertEqual("В окне 100%", scale_status(0, 1))
+        self.assertEqual("В окне 125%", scale_status(125, 1.25))
+        self.assertIn("95% · ограничено размером окна", scale_status(125, .9491))
+        changes = []
+        with TemporaryDirectory() as root:
+            dest = Path(root) / "interface-scale"
+            dest.mkdir()
+            scale = SimpleNamespace(path=dest, percent=60, save_error=False,
+                                    queue_resize=lambda: changes.append(scale.percent))
+            UiScale.set_percent(scale, 70)
+            self.assertTrue(scale.save_error)
+            self.assertIn("Не удалось сохранить", scale_status(70, .7, scale.save_error))
+            self.assertEqual([dest], list(Path(root).iterdir()))
+            UiScale.set_percent(scale, 73)
+            self.assertTrue(scale.save_error)
+            dest.rmdir()
+            UiScale.set_percent(scale, 70)
+            self.assertFalse(scale.save_error)
+            self.assertEqual("70\n", dest.read_text())
+            self.assertEqual([70], changes)
+
 
 
 class TypingGeometry(unittest.TestCase):

@@ -2565,6 +2565,13 @@ window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
 .arcade-window .editor-form { padding: 17px; }
 .arcade-window .progress-page .terminal-heading { font-size: 32px; margin-bottom: 5px; }
 .arcade-window .progress-page .progress-card { margin-top: 3px; }
+.arcade-window .progress-page.compact-height { padding: 7px 14px 5px; }
+.arcade-window .progress-page.compact-height .progress-card { padding: 9px 15px; margin-top: 0; }
+.arcade-window .progress-page.compact-height .progress-keyboard .cap { min-height: 22px; }
+.arcade-window .progress-page.compact-height .progress-keyboard .cap.small-legend {
+  min-height: 9px; font-size: 9px; margin: 0 1px;
+}
+.arcade-window .progress-page.compact-height .terminal-heading { font-size: 27px; margin-bottom: 0; }
 
 /* Seven quiet stops along the exam coast. */
 .arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {

@@ -14,6 +14,8 @@ namespace TouchTypingStudio
         private readonly string path;
 
         internal int Percent { get; private set; }
+        internal bool SaveFailed { get; private set; }
+        internal event Action Changed;
         internal double Factor { get { return scale.ScaleX; } }
 
         internal InterfaceScale(Window window, FrameworkElement root, bool persistent = true)
@@ -43,6 +45,8 @@ namespace TouchTypingStudio
             if (Math.Abs(scale.ScaleX - value) < 0.005) return;
             scale.ScaleX = value;
             scale.ScaleY = value;
+            var notify = Changed;
+            if (notify != null) notify();
         }
 
         private int ReadPercent()
@@ -60,7 +64,8 @@ namespace TouchTypingStudio
 
         internal void SetPercent(int value)
         {
-            if (Array.IndexOf(Percentages, value) < 0 || Percent == value) return;
+            if (Array.IndexOf(Percentages, value) < 0 || (Percent == value && !SaveFailed)) return;
+            SaveFailed = false;
             Percent = value;
             Apply();
             if (path == null) return;
@@ -72,8 +77,8 @@ namespace TouchTypingStudio
                 if (File.Exists(path)) File.Replace(staged, path, null);
                 else File.Move(staged, path);
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException) { SaveFailed = true; }
+            catch (UnauthorizedAccessException) { SaveFailed = true; }
             finally
             {
                 try { File.Delete(staged); }

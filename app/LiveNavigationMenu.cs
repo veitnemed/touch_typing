@@ -107,11 +107,38 @@ namespace TouchTypingStudio
                 InterfaceScale.Percentages.Select(value => value == 0 ? "Автоматически" : value + "%").ToArray(),
                 Array.IndexOf(InterfaceScale.Percentages, uiScale.Percent));
             ConfigureField(fields, "Масштаб интерфейса", zoom);
+            var scaleStatus = ReferenceLabel("", 13, ReferenceMuted, false);
+            scaleStatus.TextWrapping = TextWrapping.Wrap;
+            AutomationProperties.SetAutomationId(scaleStatus, "StudioScaleStatus");
+            AutomationProperties.SetLiveSetting(scaleStatus, AutomationLiveSetting.Polite);
+            var retry = ActionButton("Повторить сохранение", delegate { });
+            AutomationProperties.SetAutomationId(retry, "StudioScaleRetry");
+            retry.HorizontalAlignment = HorizontalAlignment.Left;
+            fields.Children.Add(scaleStatus);
+            fields.Children.Add(retry);
+            Action refreshScale = delegate
+            {
+                int actual = (int)Math.Round(uiScale.Factor * 100);
+                int requested = uiScale.Percent == 0 ? 100 : uiScale.Percent;
+                scaleStatus.Text = "В окне " + actual + "%" + (actual < requested ? " · ограничено размером окна" : "") +
+                    (uiScale.SaveFailed ? "\nНе удалось сохранить масштаб. Он действует до закрытия окна." : "");
+                retry.Visibility = uiScale.SaveFailed ? Visibility.Visible : Visibility.Collapsed;
+            };
+            scaleStatus.Loaded += delegate { uiScale.Changed += refreshScale; refreshScale(); };
+            scaleStatus.Unloaded += delegate { uiScale.Changed -= refreshScale; };
+            retry.Click += delegate
+            {
+                uiScale.SetPercent(uiScale.Percent);
+                refreshScale();
+                if (!uiScale.SaveFailed) zoom.Focus();
+            };
             zoom.SelectionChanged += delegate
             {
                 if (zoom.SelectedIndex >= 0 && zoom.SelectedIndex < InterfaceScale.Percentages.Length)
                     uiScale.SetPercent(InterfaceScale.Percentages[zoom.SelectedIndex]);
+                refreshScale();
             };
+            refreshScale();
             var keyboardProfiles = library.Items("keyboardProfiles").ToArray();
             int currentKeyboard = Array.FindIndex(keyboardProfiles, item => item.S("id") == library.S("keyboardProfile"));
             var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard",
