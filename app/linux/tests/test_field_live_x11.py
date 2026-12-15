@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 
+from catalog_expectations import CODE_CARDS, assignment_count
 from test_selection_live_x11 import EditorWindow, QA
 from test_field_assignments import RU_KEYS, file_page_keys, guided
 from test_field_terminal import FieldTerminalTests, SHIFTED_KEYS
@@ -246,9 +247,12 @@ class FieldWindow(EditorWindow):
                     yield from self.until(lambda: "field-terminal-01" in self.selection_training_cards)
                 cards = self.selection_training_cards
                 available = [k for k, c in cards.items() if c.is_sensitive()]
-                assert len(available) == (16 if module == "code" else 10), (module, available)
+                if module == "code":
+                    assert available == CODE_CARDS, available
+                else:
+                    assert len(available) == assignment_count(module), (module, available)
                 yield from self.proof(module+"-catalog", scale)
-                indices = range(2 if module == "code" else 1, 11) if self.full else [sample]
+                indices = range(2 if module == "code" else 1, assignment_count(module) + 1) if self.full else [sample]
                 for number in indices:
                     name = f"field-{module}-{number:02}"
                     print("Walking", desktop, name, flush=True)
