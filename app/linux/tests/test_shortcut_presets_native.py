@@ -66,8 +66,15 @@ class PresetsWindow(ShortcutCatalogWindow):
         start, edit = self.preset_cards[new_id]
         assert self.window.get_focus() is start
         yield from self.landmark("06-long-preset")
-        self.visible_control(start)
-        self.visible_control(edit)
+        card = start.get_parent()
+        print("Saved preset bounds", self.visible_control(card), self.visible_control(start),
+              self.visible_control(edit), flush=True)
+        assert card.get_width() < self.window.get_width() * .6
+        assert self.window.get_focus() is start
+        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is edit
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is start
         preset, = (p for p in self.call("shortcut-presets")["presets"] if p["id"] == new_id)
         assert preset["title"] == title and [i["keys"] for i in preset["items"]] == [
             "RCtrl+LAlt+LShift+U", "RCtrl+S"], preset

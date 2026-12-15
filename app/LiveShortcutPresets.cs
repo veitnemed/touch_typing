@@ -77,15 +77,6 @@ namespace TouchTypingStudio
                 edit.ToolTip = "Настроить набор";
                 AutomationProperties.SetName(edit, "Настроить набор «" + title + "»");
                 AutomationProperties.SetAutomationId(edit, "ShortcutPresetEdit-" + id);
-                if (id == shortcutPresetFocus)
-                {
-                    edit.Loaded += delegate
-                    {
-                        edit.BringIntoView();
-                        edit.Focus();
-                        shortcutPresetFocus = "";
-                    };
-                }
                 var heading = new DockPanel { Height = 44 };
                 DockPanel.SetDock(edit, Dock.Right);
                 heading.Children.Add(edit);
@@ -116,6 +107,16 @@ namespace TouchTypingStudio
                 if (preset.S("description").Length > 0) card.ToolTip = preset.S("description");
                 card.Margin = new Thickness(0, 0, 9, 9);
                 grid.Children.Add(card);
+                if (id == shortcutPresetFocus)
+                {
+                    card.Loaded += delegate
+                    {
+                        if (id != shortcutPresetFocus) return;
+                        (start.IsEnabled ? start : edit).Focus();
+                        card.BringIntoView();
+                        shortcutPresetFocus = "";
+                    };
+                }
             }
             return grid;
         }

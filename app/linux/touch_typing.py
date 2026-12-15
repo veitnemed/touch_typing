@@ -2425,6 +2425,9 @@ class Studio(Gtk.Application):
             preview.set_valign(Gtk.Align.CENTER)
             if keys:
                 first = keys[0].split(" → ", 1)[0].split("+")
+                if len(first) >= 4:
+                    preview.add_css_class("many-modifiers")
+                    preview.set_spacing(3)
                 for position, key in enumerate(first):
                     if position:
                         preview.append(text("+", "training-card-label"))
@@ -2444,6 +2447,7 @@ class Studio(Gtk.Application):
             bind_name(edit, "Настроить набор «" + preset["title"] + "»")
             title = text(preset["title"], "training-card-title", wrap=True)
             title.set_lines(2)
+            title.set_max_width_chars(16)
             title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             title.set_ellipsize(Pango.EllipsizeMode.END)
             title.set_tooltip_text(preset["title"])
@@ -2476,9 +2480,32 @@ class Studio(Gtk.Application):
             body.get_parent().set_focusable(False)
             self.preset_cards[preset["id"]] = (start, edit)
         self.page.append(grid)
-        first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
-        if first_start:
-            first_start.grab_focus()
+        if self.preset_edit in self.preset_cards:
+            start, edit = self.preset_cards[self.preset_edit]
+            self.reveal_preset(start if start.get_sensitive() else edit, start.get_parent())
+        else:
+            first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
+            if first_start:
+                first_start.grab_focus()
+
+    def reveal_preset(self, target, card):
+        # A new FlowBox has no row positions until the first allocation.
+        # Asking for focus alone can leave the viewport on the first preset.
+        page = self.page
+        scroller = page.get_ancestor(Gtk.ScrolledWindow)
+        target.grab_focus()
+
+        def reveal(_widget, _clock):
+            if self.page is not page or self.window.get_focus() is not target:
+                return GLib.SOURCE_REMOVE
+            adjustment = scroller.get_vadjustment()
+            placed, bounds = card.compute_bounds(page)
+            if not placed or bounds.get_height() <= 0 or adjustment.get_page_size() <= 0:
+                return GLib.SOURCE_CONTINUE
+            adjustment.clamp_page(bounds.get_y() - 6, bounds.get_y() + bounds.get_height() + 6)
+            return GLib.SOURCE_REMOVE
+
+        scroller.add_tick_callback(reveal)
 
     def build_shortcut_preset_editor(self):
         self.preset_editor = ShortcutPresetEditor(self)

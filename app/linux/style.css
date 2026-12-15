@@ -2548,6 +2548,9 @@ window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
 .preset-grid > flowboxchild { padding: 0; }
 .arcade-window .hotkey-theme .shortcut-set-card { padding: 11px 13px; }
 .arcade-window .hotkey-theme .shortcut-set-card .preset-keycaps { margin: 0; }
+.arcade-window .hotkey-theme .shortcut-set-card .preset-keycaps.many-modifiers .keytile {
+  min-width: 23px; padding: 0 5px; font-size: 15px;
+}
 .preset-empty-record { color: #c7b1c2; font-size: 12px; font-weight: normal; }
 .arcade-window .progress-practice { margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid @arcade_edge; }
 .arcade-window .progress-keyboard .cap.progress-key-available { border-color: #b7a4c9; }

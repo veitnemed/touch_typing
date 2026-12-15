@@ -69,9 +69,7 @@ class ShortcutPresetEditor:
             response = self.host.call(operation, id=self.preset_edit, **payload)
             if response is not None and not self.host.engine.storage_error:
                 selected_id = response.get("selectedId") or self.preset_edit
-                self.host.navigate("shortcut-presets")
-                if selected_id in self.host.preset_cards:
-                    self.host.preset_cards[selected_id][0].grab_focus()
+                self.host.navigate("shortcut-presets", preset_edit=selected_id)
 
         if builtin and preset["modified"]:
             actions.append(button("Сбросить", lambda: self.host.confirm_action("Восстановить исходный состав и частоту?",
