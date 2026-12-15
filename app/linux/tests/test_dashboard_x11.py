@@ -1,4 +1,6 @@
 """Test the primary launcher, all return paths and deferred catalog creation."""
+import subprocess
+
 from test_desktop_289_x11 import DesktopWindow
 from test_editor_workshop import gestures
 from test_preview2_native import QA
@@ -103,6 +105,51 @@ class Dashboard(DesktopWindow):
         print("Dashboard keyboard", label, "stops", stops, "returned to settings",
               self.dashboard_cards["settings"].has_focus(), "scale", self.ui_scale.factor, flush=True)
 
+    def section_shortcuts(self, scale):
+        # Keep the exact same path for the initial measurement and its follow-up.
+        layout = "RU" if scale == 125 else "EN"
+        yield from self.os_layout(layout)
+        yield from self.keyboard("Alt+6", "shortcut-presets")
+        yield from self.until(lambda: self.command_library_tab.get_mapped() and self.command_library_tab.get_width() > 0)
+        assert self.command_library_tab.grab_focus()
+        yield from self.keyboard("Enter", "shortcuts")
+        assert self.command_search.grab_focus()
+        yield from QA.chord(self, "8")
+        query = self.command_search.get_text()
+        assert query == "8", query
+        search = self.command_search
+        nested = self.window.get_focus()
+        for _ in range(4):
+            yield
+        self.capture_widget_png(out / f"section-query-{scale}.png")
+        yield from QA.chord(self, "LCtrl+LAlt+2")
+        preserved = (self.mode == "shortcuts" and self.command_search is search and
+                     self.window.get_focus() is nested and search.get_text() == query)
+        for _ in range(6):
+            yield
+        self.capture_widget_png(out / f"section-modifiers-{scale}.png")
+        yield from self.keyboard("Alt+0", "dashboard")
+        yield from self.ready()
+        assert self.navigation_menu.grab_focus()
+        yield from QA.chord(self, "Space")
+        popup = self.navigation_menu.get_popover()
+        yield from self.until(lambda: popup.get_mapped() and popup.get_width() > 0)
+        for _ in range(5):
+            yield
+        self.capture_widget_png(out / f"section-menu-{scale}.png", popup)
+        yield from QA.chord(self, "Alt+2")
+        for _ in range(8):
+            yield
+        opened = self.mode == "typing" and not popup.get_mapped()
+        print("Section route", scale, "layout", layout, "indicator", self.layout,
+              "query-kept", preserved, "menu-Alt+2", opened, "focus",
+              type(self.window.get_focus()).__name__, flush=True)
+        if popup.get_mapped():
+            yield from QA.chord(self, "Esc")
+        yield from self.keyboard("Alt+0", "dashboard")
+        yield from self.ready()
+        yield from self.os_layout("EN")
+
     def exercise(self):
         self.focus_window()
         assert self.mode == "dashboard"
@@ -163,14 +210,17 @@ class Dashboard(DesktopWindow):
             yield from self.open_navigation("progress")
             assert self.typing_progress_view.guide.board.get_mapped()
             yield from self.go_home()
+            yield from self.section_shortcuts(scale)
         self.ui_scale.set_percent(100)
         yield from self.shrink_to_compact()
         yield from self.ready()
         yield from self.keyboard_return("compact")
+        yield from self.section_shortcuts("compact")
         print("PASS: seven dashboard routes and returns, brand, keyboard, menu, lazy panes at 100/125%.", flush=True)
 
 
 if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
     app = Dashboard()
     status = app.run([])
     raise SystemExit(1 if app.smoke_failure else status)
