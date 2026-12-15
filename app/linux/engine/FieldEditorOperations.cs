@@ -35,12 +35,15 @@ internal sealed partial class FieldBoard
             return;
         }
         BeginEdit();
-        int column = Page.Document.Caret - Page.Document.Text.AsSpan(0, Page.Document.Caret).LastIndexOf('\n') - 1;
-        bool select = Page.Anchor >= 0;
+        var original = Page.Document;
+        int start = Page.Offset(source);
         (Page.Rows[source], Page.Rows[target]) = (Page.Rows[target], Page.Rows[source]);
         Page.Seek(target);
-        if (select) Page.MoveEditor(new("L", true, false, false));
-        else Page.Document.Place(Page.Document.Caret + column);
+        // Preserve a partial or reversed selection as well as a bare caret.
+        // The adjacent row may have a different length. SelectText also
+        // accounts for a whole-line selection ending at the next line's start.
+        int shift = Page.Offset(target) - start;
+        Page.SelectText(original.Anchor + shift, original.Caret + shift);
         CommitEdit();
     }
 

@@ -29,14 +29,7 @@ internal abstract class EditorNavigationProject(string title, string objective) 
     internal virtual void CopyWorkspace(EditorNavigationProject live)
     {
         Active = live.Active;
-        Files = Array.ConvertAll(live.Files, original =>
-        {
-            var document = new AssemblyDocument(original.Name, original.Text);
-            document.Place(original.Anchor);
-            document.Place(original.Caret, true);
-            document.Mark(original.FocusStart, original.FocusEnd);
-            return document;
-        });
+        Files = Array.ConvertAll(live.Files, file => file.Snapshot());
         CopyConfirmedSteps(live);
     }
 
