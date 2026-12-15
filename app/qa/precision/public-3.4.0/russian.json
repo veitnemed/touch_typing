@@ -1,0 +1,20 @@
+{
+  "mode": "lesson:stamina-ru-1",
+  "cycles": [
+    367,
+    396
+  ],
+  "done": 374,
+  "position": 7,
+  "total": 763,
+  "remaining": 389,
+  "errors": [
+    1,
+    1
+  ],
+  "resultErrors": 2,
+  "results": 1,
+  "tapeSha256": "3923c0b26557c96492270e72fb3ef230dc045fe7abd32409842ba6501734810e",
+  "textSha256": "7db63d3c248530c2cd81e5978c29ca42073238ddc49282800bd7026fc9506407",
+  "remainingSha256": "81fcbe79aa33a15f96a2dbcf890b9ffd1ea1d0686c093a9ed426534fa3a75b13"
+}

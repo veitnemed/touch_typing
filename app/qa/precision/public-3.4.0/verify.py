@@ -57,9 +57,9 @@ def check_inputs(ubuntu):
     for version in ("2.6.0", "2.8.14", "2.9.0", "3.1.10", "3.3.6"):
         pairs["from-" + version] = version
     routes = read_csv("routes.csv")
-    expected = {"clock", "classic", "known", "edited", "journal", "files", "tour", "direct", "pairs", "catalog"}
+    expected = {"clock", "russian", "classic", "known", "edited", "journal", "files", "tour", "direct", "pairs", "catalog"}
     assert {r["route"] for r in routes} == set(pairs) | expected
-    assert len(routes) == len({r["check"] for r in routes}) == 19
+    assert len(routes) == len({r["check"] for r in routes}) == 20
     assert len({r["artifact_id"] for r in routes}) == len(routes)
     for r in routes:
         assert re.fullmatch(r"https://github\.com/veitnemed/touch_typing/actions/runs/\d+/job/\d+", r["check"])
@@ -71,7 +71,7 @@ def check_inputs(ubuntu):
         assert r["artifact_id"].isdecimal()
         legacy_tabs = {"2.6.0": "9", "3.3.14": "0", "3.3.15": "0"}
         assert r["restart_tabs"] == (legacy_tabs.get(version, "8") if version else "")
-    print("PASS public Ubuntu digest for all 19 routes and seven pinned baselines")
+    print("PASS public Ubuntu digest for all 20 routes and seven pinned baselines")
 
 
 def check_settings():
@@ -141,6 +141,26 @@ def check_lesson(name, regions):
         path = HERE / f"{name}-{moment}.png"
         assert visible_hash(path, regions[name]) == record["tapeSha256"], path
     print("PASS", name, record["done"], "of", record["total"], "remaining", record["remaining"])
+
+
+def check_russian():
+    record = read_json("russian.json")
+    fragments = read_json("passages.json")
+    a, b = fragments["passages"]
+    assert [len(a), len(b)] == record["cycles"]
+    assert all(350 <= len(t) <= 550 and set(t) <= set("ваол ") for t in (a, b))
+    assert record["position"] == 7 and record["done"] == len(a) + 7
+    assert record["total"] == len(a + b) and record["remaining"] == len(b) - 7
+    assert record["mode"] == "lesson:stamina-ru-1" and record["results"] == 1
+    assert record["errors"] == [1, 1] and record["resultErrors"] == sum(record["errors"])
+    assert sha256((a + b).encode()).hexdigest() == record["textSha256"]
+    assert sha256(b[7:].encode()).hexdigest() == record["remainingSha256"]
+    for name in ("before", "continued"):
+        path = HERE / f"russian-{name}.png"
+        with Image.open(path) as frame:
+            assert frame.size == (960, 600)
+        assert visible_hash(path, fragments["regions"]) == record["tapeSha256"]
+    print("PASS two Russian cycles, two errors and one result at 960 by 600")
 
 
 def check_catalog():
@@ -265,6 +285,7 @@ def main():
     assert set(regions) == {"classic", "carry", "known", "edited"}
     for name in sorted(regions):
         check_lesson(name, regions)
+    check_russian()
     check_catalog()
     check_retries()
     check_time()

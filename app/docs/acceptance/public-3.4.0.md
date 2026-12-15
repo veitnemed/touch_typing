@@ -34,6 +34,18 @@
 
 В [редакторе при 960×600](https://github.com/veitnemed/touch_typing/actions/runs/49656346644/job/152942664032) после ввода буквы в конце 399 знаков ни «Начать печать», ни «Объём и таймер», ни True Type не запустили старую версию. Фокус вернулся на [«Сохранить набор»](../../qa/precision/public-3.4.0/unsaved.png). Ctrl+S и Enter запустили 400 знаков, в том числе последнюю букву x. После перезапуска одна запись.
 
+### Русский урок с двумя ошибками при 960×600
+
+В [отдельном прогоне на Ubuntu](https://github.com/veitnemed/touch_typing/actions/runs/49665619013/job/152975758136) открыли из меню урок «ва ол». На четвёртой позиции каждого цикла вместо «о» нажали «а». Курсор остался на месте и после раннего нажатия правильной буквы. Подсказка «Введите выделенный символ» появилась через 3,36 и 3,33 с. После неё ввод продолжился. Видны [первая ошибка](../../qa/precision/public-3.4.0/russian-correction-1.png), [смена цикла](../../qa/precision/public-3.4.0/russian-boundary.png) и [вторая ошибка](../../qa/precision/public-3.4.0/russian-correction-2.png).
+
+| Циклы | До выхода | При запуске с рабочего стола | После Enter | Осталось |
+|---|---:|---|---:|---:|
+| 367 + 396 | [374/763](../../qa/precision/public-3.4.0/russian-before.png) | [Продолжить · 374/763](../../qa/precision/public-3.4.0/russian-resume-catalog.png) | [374/763](../../qa/precision/public-3.4.0/russian-continued.png) | 389 |
+
+[Сценарий](../../linux/tests/check_russian_cycles.py) сверил оба учебных отрывка, место каждой ошибки в черновике, позицию 7, оставшиеся знаки и идентификатор попытки. После повторного запуска в [итоге](../../qa/precision/public-3.4.0/russian-completed.png) учтены две ошибки на 763 знака. При следующем входе осталась одна запись, черновик снят. Сохранены [исходные учебные строки и границы областей в пикселях](../../qa/precision/public-3.4.0/passages.json) и [хэши текста, остатка и изображения](../../qa/precision/public-3.4.0/russian.json). Сравнивались внутренние области строки и полосы прогресса. Время и анимированный фон в них не входят.
+
+[Первая версия проверки](https://github.com/veitnemed/touch_typing/actions/runs/49664025780/job/152970076195) ожидала ввод до окончания трёхсекундной паузы. [Вторая](https://github.com/veitnemed/touch_typing/actions/runs/49664519507/job/152971837399) приняла логические координаты GTK за пиксели X11 в уменьшенном окне. В [итоговом сценарии](https://github.com/veitnemed/touch_typing/blob/6aaa16f75e0a30bafd4730b5a6910bc37b8f05ab/.github/workflows/ubuntu-route-reference.yml) проверены обе фазы исправления и обе области в пикселях. Во всех трёх запусках использован тот же архив выпуска.
+
 ## Обновление из приложения через GitHub
 
 Для каждого из девяти переходов старый архив проверяли по SHA-256, устанавливали в пустой профиль и создавали данные в обычном окне. С карточки «Обновления» приложение скачивало последнюю версию из GitHub. Все 315 установленных файлов [сопоставлены с публичным архивом](../../linux/tests/check_public_handoff.py). Проверены смена процесса, исходные ярлыки и повторный вход. Числа Tab в таблице относятся только к переходу на «Перезапустить» после загрузки.
@@ -96,13 +108,13 @@
 
 ## Как перепроверить
 
-В [таблице по 19 сценариям](../../qa/precision/public-3.4.0/routes.csv) есть SHA-256 входных файлов, ссылки на успешные задания, коммиты проверок и хэши архивов с результатами. Колонка `check_sha` указывает на код запуска проверки. Код приложения закреплён тегом выпуска. Для повторной сверки сохранённых данных из корня этой ветки нужны Python 3.10 или новее и Pillow.
+В [таблице по 20 сценариям](../../qa/precision/public-3.4.0/routes.csv) есть SHA-256 входных файлов, ссылки на успешные задания, коммиты проверок и хэши архивов с результатами. Колонка `check_sha` указывает на код запуска проверки. Код приложения закреплён тегом выпуска. Для повторной сверки сохранённых данных из корня этой ветки нужны Python 3.10 или новее и Pillow.
 
 ```sh
 python3 -B app/qa/precision/public-3.4.0/verify.py
 ```
 
-Эта команда читает сохранённые данные без сети. [Повтор в реальном окне](../../linux/tests/check_installed_classic.py) требует Ubuntu с GTK 4, AT-SPI, Python Xlib, Xvfb и D-Bus. Положите файлы выпуска в одну папку. В следующем примере переменная `release` указывает на эту папку. Из корня проекта можно проверить два цикла и открытие одного из своих текстов.
+Эта команда читает сохранённые данные без сети. [Повтор в реальном окне](../../linux/tests/check_installed_classic.py) требует Ubuntu с GTK 4, AT-SPI, Python Xlib, Xvfb и D-Bus. Положите файлы выпуска в одну папку. В следующем примере переменная `release` указывает на эту папку. Из корня проекта можно проверить два цикла, один из своих текстов и русский урок с ошибками.
 
 ```sh
 set -eu
@@ -111,10 +123,10 @@ archive="$release/touch-typing-v3.4.0-linux-x64.tar.gz"
 test "$(cat "$release/SOURCE-SHA.txt")" = "23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1"
 echo "5316ea930fbd91dad9a6903e85895584ea05ab5d612df7989c90c99a321f7a98  $archive" | sha256sum -c -
 proof="$(mktemp -d)"
-for script in check_installed_classic check_known_lesson; do
+for script in check_installed_classic check_known_lesson check_russian_cycles; do
     mkdir "$proof/$script"
     cp "$release/SOURCE-SHA.txt" "$proof/$script/"
-    xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+    xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp -noreset" dbus-run-session -- \
         /usr/bin/python3 -B "app/linux/tests/$script.py" "$archive" "$proof/$script"
 done
 printf '%s\n' "$proof"
