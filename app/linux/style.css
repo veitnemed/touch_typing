@@ -1142,7 +1142,9 @@ window.reference-light .preset-command spinbutton:focus-within { outline: 2px so
 .studio-settings-card switch slider { background: #c4d1d5; border-color: transparent; }
 .studio-settings-card switch:checked { background: @graph_cta; border-color: @graph_cta; }
 .studio-settings-card switch:checked slider { background: #f5fffb; }
-.studio-settings-card switch:focus-visible { outline: 2px solid @graph_accent; outline-offset: 2px; }
+.studio-settings-card switch:focus-visible,
+.studio-update-card button:focus-visible,
+.studio-update-card .studio-update-progress:focus-visible { outline: 2px solid @graph_accent; outline-offset: 2px; }
 window.reference-light .reference-header .reference-more > button { color: #2f494e; }
 window.reference-light .reference-header .reference-more > button:hover,
 window.reference-light .reference-header .reference-more > button:checked { background: #d2e4de; }
@@ -1154,7 +1156,9 @@ window.reference-light .studio-utility-popover button.studio-utility-item:focus-
 window.reference-light .studio-settings-card switch:not(:checked) { background: #dce6e2; border-color: #9cb5ab; }
 window.reference-light .studio-settings-card switch slider { background: #fff; }
 window.reference-light .reference-header .reference-more > button:focus-visible,
-window.reference-light .studio-settings-card switch:focus-visible { outline-color: #2c624b; }
+window.reference-light .studio-settings-card switch:focus-visible,
+window.reference-light .studio-update-card button:focus-visible,
+window.reference-light .studio-update-card .studio-update-progress:focus-visible { outline-color: #2c624b; }
 window.reference-light .page button.reference-quiet:focus-visible,
 window.reference-light .reference-settings-page button.reference-quiet:focus-visible { outline-color: #2c624b; }
 

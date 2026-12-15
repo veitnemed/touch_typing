@@ -408,6 +408,7 @@ class UpdateCard(Gtk.Box):
     def __init__(self, client, restart):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.add_css_class("studio-settings-card")
+        self.add_css_class("studio-update-card")
         self.client = client
         self.restart = restart
         self.title = text("", "journey-name", wrap=True)
@@ -469,12 +470,24 @@ class UpdateCard(Gtk.Box):
             detail = f"{received / 1e6:.1f} МБ".replace(".", ",")
         self.title.set_label(title)
         self.details.set_label(detail)
+        # Give an active request a focus target before hiding its button.
+        # A background check or an intervening Tab must not move focus back.
+        busy = state in ("checking", "downloading", "verifying", "installing")
+        if busy:
+            bind_name(self.bar, title)
+            self.bar.set_visible(True)
+            if self.action.has_focus() or self.recheck.has_focus():
+                self.bar.set_focusable(True)
+                self.bar.grab_focus()
         self.action.set_visible(bool(action))
         self.recheck.set_visible(state == "error" and bool(target))
         if action:
             self.action.set_label(action)
-        busy = state in ("checking", "downloading", "verifying", "installing")
-        self.bar.set_visible(busy)
+        if not busy:
+            if action and self.bar.has_focus():
+                self.action.grab_focus()
+            self.bar.set_focusable(False)
+            self.bar.set_visible(False)
         moving = self.get_settings().get_property("gtk-enable-animations")
         if not busy or not moving:
             self.stop_ticks()
@@ -3907,6 +3920,10 @@ class Studio(Gtk.Application):
                 controls[(index + delta) % len(controls)].grab_focus()
                 return True
             return False
+        if (repeat and self.update_card and keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space)
+                and inside_widget(self.window.get_focus(), self.update_card)):
+            # Checking, downloading and restarting each need a fresh key.
+            return True
         if repeat and self.workout == "shortcuts":
             return True
         if self.workout == "typing" and repeat and (keycode in self.typing_recovery_keys or self.paused and key == "Space"):

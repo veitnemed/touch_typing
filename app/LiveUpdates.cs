@@ -13,6 +13,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -360,6 +361,12 @@ namespace TouchTypingStudio
             status = Copy("", 24, LiveArcadeStyle.Ink);
             status.Margin = new Thickness(0, 6, 0, 3);
             status.FontWeight = FontWeights.SemiBold;
+            status.Focusable = true;
+            KeyboardNavigation.SetIsTabStop(status, false);
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space)) e.Handled = true;
+            };
             AutomationProperties.SetAutomationId(status, "AppUpdateStatus");
             AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
             content.Children.Add(status);
@@ -480,12 +487,16 @@ namespace TouchTypingStudio
             transfer.Text = measured ? Math.Floor(percent).ToString(culture) + "%  ·  " + received + " из " +
                 (model.Total / 1000000).ToString("0.0", culture) + " МБ" : model.Received > 0 ? received + " МБ" : "Подключаемся…";
             SetMotion(IsLoaded && measured && LiveArcadeStyle.AnimationEnabled && (allowMotion == null || allowMotion()));
+            bool newCheck = (state == "launch-error" || state == "error" && model.RetryDownload) && !model.Busy;
+            if ((model.Busy && action.IsKeyboardFocused) ||
+                (secondary.IsKeyboardFocused && !model.CanCancel && !newCheck))
+                status.Focus();
             action.Content = button;
             action.IsEnabled = !model.Busy;
             action.Visibility = state == "preview" || model.Busy && state != "ready" ? Visibility.Collapsed : Visibility.Visible;
-            bool newCheck = (state == "launch-error" || state == "error" && model.RetryDownload) && !model.Busy;
             secondary.Content = newCheck ? "Проверить версию" : "Отменить";
             secondary.Visibility = model.CanCancel || newCheck ? Visibility.Visible : Visibility.Collapsed;
+            if (!model.Busy && status.IsKeyboardFocused && action.IsVisible) action.Focus();
             if (stageChanged && IsLoaded && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             {
                 var peer = UIElementAutomationPeer.CreatePeerForElement(status);
