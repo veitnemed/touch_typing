@@ -41,7 +41,7 @@ GTK_SUITES = (
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
     "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
     "test_shortcut_catalog_native", "test_shortcut_review_native", "test_theme_transition_x11",
-    "test_route_lifetime_x11",
+    "test_route_lifetime_x11", "test_guide_x11",
 )
 
 
