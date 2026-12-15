@@ -34,7 +34,9 @@ class Workshop(EditorWindow):
         start = view.state
         assert start["lessonId"] == lesson and start["waitingForInput"]
         assert start["solved"] == 0 and not start["errors"] and not start["hint"]
-        self.inside(view.progress_row)
+        self.check_editor_status(view.info_overlay, view.editor_row, view.task, view.pause_button, self.scale)
+        self.inside(view.practice_status)
+        assert view.practice_status.get_mapped() and view.practice_status.get_text() == "0/20"
         yield from self.proof(lesson)
         if lesson == "diagnostics":
             yield from self.chord("Tab")
@@ -95,6 +97,10 @@ class Workshop(EditorWindow):
                     yield from self.os_layout("RU")
             assert view.state["solved"] == step + 1, (lesson, step, view.state["task"], view.state["feedback"])
             assert sum(s.has_css_class("done") for s in view.segments) == step + 1
+            if step < 19:
+                assert view.practice_status.get_mapped() and view.practice_status.get_text() == f"{step + 1}/20"
+            else:
+                assert not view.practice_status.get_mapped() and view.state["finished"]
             if (step + 1) % 4 == 0 and step < 19:
                 receipt = view.state["completedProject"]
                 assert receipt["title"] == project and receipt["output"] and receipt["code"]
