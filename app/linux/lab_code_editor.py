@@ -299,6 +299,31 @@ class CodeEditorSurface:
         self.label(title, x + 33, y + (h - 17) / 2, 12, CODE_FG if focused else CODE_MUTED,
                    width=w - 46, bold=focused)
 
+    def code_find_bar(self, window, left, top, pane):
+        """Use the breadcrumb row so that both tabs and all matches stay visible."""
+        query = window.get("input") or ""
+        status = window.get("status") or ""
+        missing = status == "Совпадений нет"
+        result = status.removeprefix("Совпадение ") if query and (missing or status.startswith("Совпадение ")) else ""
+        # Reserve a steady column as the search switches from a count to a miss.
+        # On narrow split panes the tab still shows the full active file name.
+        width = min(pane - 12, 410)
+        x = left + pane - 6 - width
+        legend = 51 if width >= 300 else 0
+        report = 113
+        field = width - legend - report
+        if legend:
+            self.label("Найти", x, top + 5, 12, CODE_FG, width=legend - 6)
+        x += legend
+        self.fill(CODE_FOCUS, x, top + 2, field, 23, 3)
+        self.fill(CODE_INSET, x + 1, top + 3, field - 2, 21, 2)
+        self.field(query, window, x + 6, top + 4, field - 12, 13, CODE_FG, mono=False)
+        if result:
+            self.label(result, x + field + 8, top + 5, 11, "#ffb6af" if missing else CODE_FG, width=report - 8)
+        elif not query and not legend:
+            self.label("Найти", x + field + 8, top + 5, 11, CODE_FG, width=report - 8)
+        return width + 6
+
     def code(self, window, x, y, w, h):
         # Only an immersive, comfortably wide editor gets the desktop-style
         # title bar. The editor embedded in lessons keeps its compact chrome.
@@ -489,6 +514,8 @@ class CodeEditorSurface:
                                 "Закрыть «" + tab_title + "»", first_tab + i)
             left += tab_width
         name = tabs[active_index]["title"] if tabs else ""
+        inline_find = (native_status and window.get("focus") == "find"
+                       and not window.get("notebook") and pane >= 214)
         body_top = tab_h + 29
         bottom = h * .54 if window.get("panel") else h - status_height
         lines_visible = max(1, int((bottom - body_top) / line_h))
@@ -500,7 +527,10 @@ class CodeEditorSurface:
                 self.notebook_page(window, notebook, path, left, y + tab_h, pane,
                                    (h * .54 if window.get("panel") else h - status_height - 1) - tab_h, active)
                 return
-            self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
+            reserved = self.code_find_bar(window, left, y + tab_h, pane) if inline_find and active else 0
+            if pane - reserved >= 80:
+                self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED,
+                           width=pane - 22 - reserved)
             cursor = window.get("bodyCursor", 0) if active else 0
             encoded_body = body.encode("utf-16-le")
             line_num = encoded_body[:cursor * 2].decode("utf-16-le", "ignore").count("\n")
@@ -648,7 +678,8 @@ class CodeEditorSurface:
             titles = {"palette": "Палитра команд", "clone-url": "Git: Clone · HTTPS-ссылка (учебная копия)", "quick-open": "Открыть файл", "symbols": "Символы файла",
                       "find": "Найти", "replace-find": "Найти для замены", "replace-with": "Заменить на",
                       "project-search": "Поиск по проекту", "goto-line": "Перейти к строке"}
-            self.editor_picker(window, x, y, w, h, titles[focus])
+            if not inline_find:
+                self.editor_picker(window, x, y, w, h, titles[focus])
         if native_status:
             return
         self.fill(CODE_BG, x, y + h - 19, w, 19)

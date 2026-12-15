@@ -84,8 +84,14 @@ def explore(server, window, proof):
             snapshot(window, proof, "miss")
             message = f"Поиск «{ticket}x». Совпадений нет."
             assert any(focused and name.endswith(message) for name, focused in accessible())
+            window.configure(width=960, height=600)
+            server.sync()
+            wait_for(lambda: window.get_geometry().width == 960 and window.get_geometry().height == 600,
+                     "the installed editor did not fit the small window")
+            snapshot(window, proof, "miss-small")
             press(server, "BackSpace")
             wait_for(lambda: match() == selected, "correcting the query did not restore the first match")
+            snapshot(window, proof, "restored-small")
         if "· архив" in selected:
             moved += 1
             press(server, "F3")
