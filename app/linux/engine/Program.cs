@@ -180,7 +180,7 @@ internal sealed partial class PracticeService
                         .Select(id => KeyValuePair.Create(id, bindings.GetProperty(id).GetString())));
                 if (message.TryGetProperty("dock", out var pinned) && pinned.ValueKind == JsonValueKind.Array)
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
-                return Library();
+                return Library(includeKeyboard: !Flag(message, "keepKeyboard"));
             case "circle-settings": return CircleSettings(message);
             case "lab-catalog":
                 return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory,
@@ -680,7 +680,7 @@ internal sealed partial class PracticeService
         cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
     };
 
-    private object Library(string selectedId = "")
+    private object Library(string selectedId = "", bool includeKeyboard = true)
     {
         var history = profile.ShortcutHistory.ToLookup(item => item.Skill);
         return new
@@ -688,14 +688,15 @@ internal sealed partial class PracticeService
             layout, forward, backward, rightAltMode, selectedId,
             skills = Skills().Select(skill => new { skill, editable = !skill.BuiltIn, score = ShortcutScore.From(history[skill.Id]) }),
             shortcutPresetRules = ShortcutPresetRules,
-            keyboard = TypingKeyboard.Rows.Select(row => row.Select(cap => new
+            // Only the physical cap definitions are fixed for the life of this engine.
+            keyboard = !includeKeyboard ? null : TypingKeyboard.Rows.Select(row => row.Select(cap => new
             {
                 key = ShortcutCatalog.KeyName(cap), cap.Units, cap.Finger, cap.Anchor,
                 en = cap.English, ru = cap.Russian, enShift = cap.EnglishShift, ruShift = cap.RussianShift
             })),
-            keyboardAux = TypingKeyboard.Auxiliary.Select(DescribeKeyboardCap),
-            matebookDeck = TypingKeyboard.MateBookDeck.Select(DescribeKeyboardCap),
-            keyboardProfiles = TypingKeyboard.Profiles.Select(model => new
+            keyboardAux = !includeKeyboard ? null : TypingKeyboard.Auxiliary.Select(DescribeKeyboardCap),
+            matebookDeck = !includeKeyboard ? null : TypingKeyboard.MateBookDeck.Select(DescribeKeyboardCap),
+            keyboardProfiles = !includeKeyboard ? null : TypingKeyboard.Profiles.Select(model => new
             {
                 model.Id, model.Title, model.SupportsFn, model.Columns, model.Rows,
                 deck = model.Deck.Select(DescribeKeyboardCap)

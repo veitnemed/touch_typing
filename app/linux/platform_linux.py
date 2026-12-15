@@ -373,6 +373,24 @@ def keyboard_layout_for_event(Gdk, display, character, effective_group, probe=_L
     return layout_for_group(Gdk, display, effective_group, probe)
 
 
+KEYBOARD_TABLES = ("keyboard", "keyboardAux", "matebookDeck", "keyboardProfiles")
+
+
+def refresh_library(call, previous, **options):
+    """Refresh mutable data, reusing only complete keyboard tables from this process."""
+    ready = isinstance(previous, dict) and all(
+        isinstance(previous.get(name), list) and previous[name] for name in KEYBOARD_TABLES)
+    if not ready:
+        return call("configure", **options)
+    result = call("configure", keepKeyboard=True, **options)
+    if result:
+        for name in KEYBOARD_TABLES:
+            # Engines predating keepKeyboard send the full reply. Prefer those values.
+            if result.get(name) is None:
+                result[name] = previous[name]
+    return result
+
+
 class EngineError(Exception):
     pass
 

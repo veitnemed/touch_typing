@@ -26,7 +26,7 @@ from paint import command_paint_action, typing_paint_action
 
 from platform_linux import (
     APP_ID, ROOT, Engine, EngineError, FINGERS, FocusedX11Keyboard, InputSources, MODIFIERS, PhysicalKeyboard,
-    active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
+    active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event, refresh_library,
 )
 from lab_page import LabPage
 from exam_art import ExamArt
@@ -2058,8 +2058,9 @@ class Studio(Gtk.Application):
 
     def refresh(self):
         forward, backward = self.sources.bindings()
-        result = self.call("configure", layout=self.layout, forward=forward, backward=backward,
-                           dock=self.sources.dock(), desktopBindings=self.sources.desktop_bindings(), freshAttempts=True)
+        result = refresh_library(self.call, self.library, layout=self.layout, forward=forward, backward=backward,
+                                 dock=self.sources.dock(), desktopBindings=self.sources.desktop_bindings(),
+                                 freshAttempts=True)
         if result:
             self.library = result
         return result is not None

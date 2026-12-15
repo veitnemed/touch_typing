@@ -1,6 +1,7 @@
 """Test the primary launcher, all return paths and deferred catalog creation."""
 import subprocess
 
+from platform_linux import KEYBOARD_TABLES
 from test_desktop_289_x11 import DesktopWindow
 from test_editor_workshop import gestures
 from test_preview2_native import QA
@@ -176,9 +177,15 @@ class Dashboard(DesktopWindow):
             yield from self.keyboard_return(scale)
             yield from self.dashboard_shortcuts()
             for destination in self.sections:
+                previous = self.library
                 yield from self.click_card(self.dashboard_cards[destination])
                 yield from self.until(lambda: self.mode == destination)
                 assert not self.navigation_menu.get_popover().get_visible()
+                if destination == "typing":
+                    assert self.library is not previous
+                    assert all(self.library[name] is previous[name] for name in KEYBOARD_TABLES)
+                    assert self.library == self.call("library")
+                    print("PASS dashboard keyboard tables reused with fresh results", scale, flush=True)
                 if destination == "typing" and scale == 100:
                     yield from self.verify_lazy_catalog()
                 elif destination == "home":
