@@ -1,4 +1,4 @@
-"""Read the Files exercise as delivered in the installed Ubuntu app."""
+"""Choose six files from the installed Ubuntu course using only XTest keys and focused AT-SPI text."""
 import os
 from pathlib import Path
 import re
@@ -23,6 +23,11 @@ def open_file_practice(server, window, proof):
     wait_for(lambda: name_present("Одно задание"), "catalog did not open")
     reach(server, "Одно задание")
     press(server, "Return")
+    press(server, "Control_L", "f")
+    enter(server, "f10")
+    press(server, "Return")
+    focused(r"Тренировка 8\. Отбор файла по размеру\..+большой.+маленький.+F10")
+    snapshot(window, proof, "01-search")
 
 
 def focused(pattern, *, description=False):
@@ -107,7 +112,8 @@ def transfer(server, target, *, move=False):
 def enclosure(server, window, proof):
     extra = focused(r"Скопируйте из «(.+?)» в (\S+) ([a-z0-9.-]+)\.", description=True)
     tab(server, extra[1])
-    assert any(entry[3] == extra[3] for entry in entries(server))
+    chosen = next((entry for entry in entries(server) if entry[3] == extra[3]), None)
+    assert chosen, extra[3]
     snapshot(window, proof, "09-enclosure")
     transfer(server, extra[2])
     return extra[2]
@@ -151,15 +157,16 @@ def exercise(server, window, proof, size):
         focused(re.escape(rename[3]))
         press(server, "Return")
         snapshot(window, proof, "08-renamed")
-        assert enclosure(server, window, proof) == target
-    else:
-        assert (attachment or attached_folder(server, window, proof)) == target
+        attachment = enclosure(server, window, proof)
+    elif not attachment:
+        attachment = attached_folder(server, window, proof)
+    assert attachment == target
     snapshot(window, proof, "10-done")
     focused("Готово · ")
     focused("Точность 100%", description=True)
     press(server, "Escape")
     snapshot(window, proof, "11-return")
-    return source
+    return source, (action, goal)
 
 
 def explore(server, window, proof):
@@ -167,15 +174,22 @@ def explore(server, window, proof):
     for index, title in ((8, "размеру"), (9, "дате")):
         lesson = f"Тренировка {index}. Отбор файла по {title}."
         reach(server, lesson)
-        sources = set()
+        if index == 9:
+            focused(r"Тренировка 9\. Отбор файла по дате\..+ранний.+свежий.+F10")
+        sources, requests = set(), set()
         for attempt in range(3):
             folder = proof / f"{index}-{attempt}"
             folder.mkdir()
             snapshot(window, folder, "01-lesson")
             press(server, "Return")
-            sources.add(exercise(server, window, folder, index == 8))
+            source, request = exercise(server, window, folder, index == 8)
+            sources.add(source)
+            requests.add(request)
             focused(re.escape(lesson))
         assert len(sources) == 3, sources
+        expected = ({("Скопируйте", "большой"), ("Переместите", "большой"), ("Переместите", "маленький")}
+                    if index == 8 else {("Скопируйте", "ранний"), ("Скопируйте", "свежий")})
+        assert requests == expected, requests
         print("PASS all three file assignments", title, sorted(sources), flush=True)
 
 

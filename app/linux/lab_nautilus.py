@@ -15,6 +15,10 @@ def file_readout(window):
     page = window.get("fieldPage") or {}
     controls = {"location": "Меню папки", "search": "Поиск", "layout": "Вид списка или сетки",
                 "view": "Параметры вида"}
+    confirm = page.get("confirmation") or {}
+    if confirm.get("kind") == "delete":
+        choice = "Отмена" if confirm.get("cancel") else "В корзину"
+        return f'Переместить в корзину? {confirm["name"]}. Выбрано «{choice}».'
     if props := page.get("properties"):
         return "Свойства. " + " · ".join(props[k] for k in ("name", "type", "size", "location", "modified")
                                          if props.get(k))
@@ -34,7 +38,8 @@ def file_readout(window):
              "file-name": "Имя новой папки" if page.get("field") == "folder" else "Имя файла"}.get(focus)
     if field:
         value = window.get("input") or ""
-        return f"{field}. {value or 'Пустое поле'}"
+        no_hits = focus == "file-search" and value and not window.get("entries")
+        return f"{field}. {value or 'Пустое поле'}" + (". Нет совпадений" if no_hits else "")
     entries = window.get("entries") or []
     if not entries:
         return "Нет совпадений" if focus == "file-results" else "Папка пуста"
@@ -350,7 +355,8 @@ class NautilusSurface:
             amount = len(indices)
             ending = "объект" if amount % 10 == 1 and amount % 100 != 11 else (
                 "объекта" if 2 <= amount % 10 <= 4 and not 12 <= amount % 100 <= 14 else "объектов")
-            caption = f"Выделено {amount} {ending}"
+            verb = "Выделен" if ending == "объект" else "Выделено"
+            caption = f"{verb} {amount} {ending}"
             sizes = []
             for index in indices:
                 entry = entries[index]

@@ -112,9 +112,8 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             self.scene = scene
             self.queue_draw()
             active = next((w for w in scene.get("windows", []) if w.get("active")), {})
-            # Gtk's generic custom widget is omitted from AT-SPI. Give the
-            # focused terminal its native role so its live completion label is
-            # actually discoverable by a screen reader.
+            # Gtk omits generic widgets from AT-SPI. Give the terminal,
+            # editor and Files a role while they expose the current focus.
             document = scene.get("_nativeEditorStatus") and active.get("app") == "code"
             files = scene.get("_nativeFileStatus") and active.get("app") == "files" and not scene.get("examMode")
             role = (Gtk.AccessibleRole.TERMINAL if active.get("app") == "terminal" else
