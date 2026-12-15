@@ -120,7 +120,7 @@ class ReviewWindow(TypingCycles):
         assert "EN · s → x · ×4" in set(visible_labels(self.window))
         yield from self.landmark("review-01b-substitutions")
         yield from self.chord("Enter")
-        assert not details.get_expanded()
+        assert not details.get_expanded() and details.get_child() is None
         self.save_typing_error_pause(1)
         yield from self.chord("Tab")
         assert self.correction_button.has_focus()

@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ui_scale import PERCENTAGES
+from practice_widgets import inside_widget
 
 from app_update import package_version
 from test_preview2_native import QA, ptr, x
@@ -149,14 +150,23 @@ class DesktopWindow(NativeMixed):
             dest.mkdir()
             self.ui_scale.path = dest
             try:
+                assert self.scale_picker.grab_focus()
+                yield from self.until(lambda: inside_widget(self.window.get_focus(), self.scale_picker))
                 self.scale_picker.set_selected(PERCENTAGES.index(120))
                 yield from self.until(lambda: self.retry_scale.get_mapped() and self.retry_scale.get_width() > 0)
                 assert self.ui_scale.save_error and self.ui_scale.percent == 120
                 assert "Не удалось сохранить" in self.scale_status_label.get_label()
                 assert "ограничено размером окна" in self.scale_status_label.get_label()
-                assert self.retry_scale.grab_focus()
+                yield from self.landmark("scale-compact-error")
+                for control in (self.scale_picker, self.scale_status_label, self.retry_scale):
+                    self.inside(control)
+                yield from self.chord("Tab")
+                assert self.retry_scale.has_focus(), self.window.get_focus()
                 yield from self.landmark("scale-compact-retry")
-                self.inside(self.retry_scale)
+                for control in (self.scale_picker, self.scale_status_label, self.retry_scale):
+                    self.inside(control)
+                yield from self.chord("Enter")
+                assert self.ui_scale.save_error and self.retry_scale.has_focus()
                 assert list(dest.parent.iterdir()) == [dest]
                 dest.rmdir()
                 yield from self.chord("Enter")
@@ -164,6 +174,9 @@ class DesktopWindow(NativeMixed):
                 assert dest.read_text(encoding="utf-8").strip() == "120"
                 assert "Не удалось" not in self.scale_status_label.get_label()
                 yield from self.landmark("scale-compact-saved")
+                assert inside_widget(self.window.get_focus(), self.scale_picker)
+                self.inside(self.scale_picker)
+                self.inside(self.scale_status_label)
             finally:
                 self.ui_scale.path = original
 

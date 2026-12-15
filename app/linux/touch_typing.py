@@ -1186,6 +1186,8 @@ class Studio(Gtk.Application):
                 self.dictionary_controls[layout][0].grab_focus()
 
     def build_settings(self):
+        from practice_widgets import reveal_setting
+
         self.page.add_css_class("studio-settings")
         content = box(Gtk.Orientation.VERTICAL, 14)
         content.set_halign(Gtk.Align.CENTER)
@@ -1304,11 +1306,14 @@ class Studio(Gtk.Application):
         self.scale_status_label = text("", "journey-caption", wrap=True)
         self.retry_scale = button("Повторить сохранение", self.retry_scale_setting, "reference-quiet")
         self.retry_scale.set_halign(Gtk.Align.START)
+        self.retry_scale.connect("notify::has-focus", lambda action, _:
+                                 reveal_setting(action.get_parent()) if action.has_focus() else None)
         def change_scale(picker, _):
             index = picker.get_selected()
             if index < len(PERCENTAGES):
                 self.ui_scale.set_percent(PERCENTAGES[index])
                 self.update_scale_status()
+                reveal_setting(picker.get_parent())
         scale_picker.connect("notify::selected", change_scale)
         options.append(add(box(gap=4), text("Масштаб интерфейса", "journey-caption"), scale_picker,
                            self.scale_status_label, self.retry_scale))
@@ -6278,7 +6283,7 @@ class Studio(Gtk.Application):
         if analysis.get_first_child() is not None:
             details = Gtk.Expander(label="Разбор попытки")
             details.add_css_class("reference-result-details")
-            details.set_child(analysis)
+            expander_content(details, analysis)
             panel.append(details)
         actions = row(8, "reference-modal-actions")
         actions.set_halign(Gtk.Align.CENTER)

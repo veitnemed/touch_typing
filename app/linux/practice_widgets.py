@@ -11,8 +11,8 @@ from studio_widgets import add, box, row, text
 from typing_keyboard import needs_fn
 
 
-def _reveal_focused_dropdown(widget):
-    """Reveal a clipped dropdown immediately, retaining the target across layout frames."""
+def reveal_scroll_target(widget):
+    """Reveal a clipped control or group in its enclosing viewports."""
     targets = []
     if widget is None or not widget.get_mapped():
         return targets
@@ -36,6 +36,25 @@ def _reveal_focused_dropdown(widget):
                             targets.append((adjustment, target, delta > 0))
         ancestor = ancestor.get_parent()
     return targets
+
+
+def reveal_setting(group):
+    """Show the selected value, status and available action after a change."""
+    # The retry action can appear during the same layout as the new scale.
+    # GTK may also have queued a focus scroll for just the DropDown button.
+    frames = 0
+
+    def allocated(control, _clock):
+        nonlocal frames
+        window = control.get_root()
+        if not isinstance(window, Gtk.Window) or not inside_widget(window.get_focus(), control):
+            return GLib.SOURCE_REMOVE
+        frames += 1
+        if control.get_height() > 0:
+            reveal_scroll_target(control)
+        return GLib.SOURCE_CONTINUE if frames < 3 else GLib.SOURCE_REMOVE
+
+    group.add_tick_callback(allocated)
 
 
 def _settle_focused_dropdown(controller, targets):
@@ -66,7 +85,7 @@ def dropdown(names, change=None):
             stop_waiting()
             return
         state["frames"] += 1
-        if _reveal_focused_dropdown(control) and state["frames"] < 3:
+        if reveal_scroll_target(control) and state["frames"] < 3:
             control.queue_draw()
             return
         activate = state["queued"]
@@ -81,7 +100,7 @@ def dropdown(names, change=None):
                 control.activate()
 
     def entered(controller):
-        targets = _reveal_focused_dropdown(controller.get_widget())
+        targets = reveal_scroll_target(controller.get_widget())
         if not targets:
             return
         GLib.idle_add(_settle_focused_dropdown, controller, targets, priority=GLib.PRIORITY_HIGH_IDLE)
