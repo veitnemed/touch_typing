@@ -23,6 +23,12 @@ class ReviewRoute(EditorWindow):
         yield from self.until(lambda: view.state["finished"] and view.state["practice"]["done"])
         assert not view.state["practice"]["saveError"]
 
+    def verify_cards(self):
+        enabled = [ident for ident, control in self.selection_training_cards.items() if control.is_sensitive()]
+        expected = ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + [
+            "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
+        assert enabled == expected, enabled
+
     def exercise(self):
         first = os.environ["REVIEW_VISIT"] == "first"
         scale = 125 if first else 100
@@ -34,7 +40,8 @@ class ReviewRoute(EditorWindow):
         yield from self.until(lambda: self.mode == "home" and self.home_cards["code"].get_mapped())
         yield from self.tab_to_card(self.home_cards["code"])
         yield from self.until(lambda: self.mode == "selection-catalog")
-        assert self.lab_desktop_profile() == "ubuntu" and len(self.selection_training_cards) == 16
+        assert self.lab_desktop_profile() == "ubuntu"
+        self.verify_cards()
         if first:
             assert self.selection_review_card is None
             yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
@@ -48,12 +55,14 @@ class ReviewRoute(EditorWindow):
             yield from self.proof("result", scale)
             yield from self.tab_to_card(view.practice_result_controls["catalog"])
             yield from self.until(lambda: self.mode == "selection-catalog" and self.selection_review_card)
+            yield from self.until(self.selection_review_card.get_mapped)
             yield from self.proof("code-catalog", scale)
             print("PASS result saved on the first launch", flush=True)
             return
 
         card = self.selection_review_card
-        assert card is not None and "Переход между ошибками" in card.get_child().get_label()
+        yield from self.until(lambda: card is not None and card.get_mapped())
+        assert "Переход между ошибками" in card.get_child().get_label()
         yield from self.choose_one_assignment()
         assert not card.get_visible()
         yield from self.tab_to_card(self.live_duration_controls["ten"])
@@ -80,7 +89,8 @@ class ReviewRoute(EditorWindow):
         yield from self.proof("transferred", scale)
         yield from self.tab_to_card(view.practice_result_controls["catalog"])
         yield from self.until(lambda: self.mode == "selection-catalog")
-        assert self.selection_review_card is None and len(self.selection_training_cards) == 16
+        assert self.selection_review_card is None
+        self.verify_cards()
         print("PASS restarted via dashboard and VS Code, selected review, fixed another file, returned to all 16 cards", flush=True)
 
 
