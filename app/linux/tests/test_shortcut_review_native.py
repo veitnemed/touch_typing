@@ -1,5 +1,6 @@
 """Exercise the GTK shortcut review from its usual result screen with real keys."""
 from test_shortcut_catalog_native import ShortcutCatalogWindow
+from test_live_outcomes_x11 import labels
 
 
 class ShortcutReviewWindow(ShortcutCatalogWindow):
@@ -10,9 +11,16 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         self.set_group("edit-copy")
         yield from self.activate_button(self.start_button)
         yield from self.chord("RCtrl+J")
+        yield from self.chord("LCtrl+C")
+        assert self.state["mistakeKey"] == self.state["highlightMistakeKey"] == "LCtrl"
         yield from self.chord("RCtrl+C")
         yield from self.chord("F10")
         assert self.result_kind == "shortcuts"
+        result = self.call("shortcut-result")
+        assert result.get("actionsPerMinute") is None
+        assert "От 2 действий" in labels(self.result_overlay)
+        mistake, = result["shortcutMistakes"]
+        assert "правый Ctrl" in mistake["sideHint"] and mistake["errors"] == 2 and mistake["attempts"] == 3
         assert self.correction_button.get_label() == "Работа над ошибками · 40 заданий"
         yield from self.landmark("shortcut-review-offer")
         assert self.correction_button.has_focus() and self.correction_button.has_css_class("reference-primary")
@@ -35,6 +43,8 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         result = self.call("shortcut-result")
         assert result["solved"] == 40 and result["shortcutReview"]["stage"] == 3
         assert result["shortcutMistakes"] == []
+        if result.get("actionsPerMinute") is not None:
+            assert f'{result["actionsPerMinute"]:.1f}'.replace(".", ",") in labels(self.result_overlay)
         yield from self.landmark("shortcut-review-complete")
         yield from self.activate_button(self.result_again)
         assert self.state["solved"] == 0 and self.state["shortcutReview"]["stage"] == 1

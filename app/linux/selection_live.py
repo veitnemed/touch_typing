@@ -271,7 +271,8 @@ def practice_result_widget(practice, *, make_button=button, repeat, catalog, ext
     takeaway = takeaway if isinstance(takeaway, dict) else None
     controls = {}
     if takeaway:
-        if takeaway.get("title") and str(takeaway["title"]).strip().casefold() != str(lesson_title or "").strip().casefold():
+        if (takeaway.get("title") and takeaway.get("reason") != "clean" and
+                str(takeaway["title"]).strip().casefold() != str(lesson_title or "").strip().casefold()):
             content.append(text(str(takeaway["title"]), "live-practice-result-skill", wrap=True))
         if takeaway.get("text"):
             content.append(text(str(takeaway["text"]), "live-practice-result-copy", wrap=True))

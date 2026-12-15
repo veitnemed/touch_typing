@@ -357,7 +357,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             "hint" => "Вы открывали подсказку. Теперь можно без неё.",
             "error" when row.Solved == 0 => "Этот шаг остался незавершённым.",
             "error" => row.Errors == 1 ? "На этом действии была одна ошибка." : $"Ошибок в этом действии — {row.Errors}.",
-            _ => $"Лучшая серия без ошибок и подсказок — {row.LongestCleanRun}."
+            _ => $"Лучшая серия по навыку «{row.Ability.Title}» — {row.LongestCleanRun} без ошибок и подсказок."
         };
         return new { ability = row.Ability.Id, row.Ability.Title, text, reason };
     }

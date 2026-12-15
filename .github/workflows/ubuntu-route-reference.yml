@@ -38,6 +38,17 @@ jobs:
           echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
             /usr/bin/python3 -B app/linux/tests/check_installed_tour.py "$archive" "$proof"
+      - name: Check short and long shortcut sessions and the skill named in a Live streak
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -B - <<'PY'
+          from app import check
+          from pathlib import Path
+          import os
+          temp = Path(os.environ["RUNNER_TEMP"])
+          check.GTK_SUITES = ("test_shortcut_review_native", "test_live_outcomes_x11")
+          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
