@@ -84,8 +84,11 @@ internal sealed partial class FieldBoard : FieldSession
         if (g.Page.Files && g.Action is (FieldOp.Copy or FieldOp.Move) && (pending ?? clip)?.FoundInFileSearch == true)
             Practice?.Used(LiveSkillMap.Search);
         AcceptBrowserFind(g);
-        if (g.EditorSearch.Length > 0 && (transferred ?? pending ?? clip) is { } source)
+        // A tentative selection can be replaced before the paste. Evidence
+        // belongs to the accepted transfer, including an earlier notebook paste.
+        if (g.Action == FieldOp.Copy && g.Page.Editor && (transferred ?? pending ?? clip) is { } source)
         {
+            Practice?.Used(LiveSkillMap.Copy);
             if (source.FoundInEditor) Practice?.Used(LiveSkillMap.Search);
             if (source.SelectedInEditor) Practice?.Used(LiveSkillMap.Select);
         }
@@ -452,9 +455,9 @@ internal sealed partial class FieldBoard : FieldSession
                 partial = selected != str && selected != str + "\n";
                 if (partial) str = selected;
             }
+            selectedInEditor = !partial && document.Anchor != document.Caret;
             if (TracksEditorSearch && !partial)
             {
-                selectedInEditor = document.Anchor != document.Caret;
                 int start = selectedInEditor ? Math.Min(document.Anchor, document.Caret) : Page.Offset(Page.Cursor);
                 int end = selectedInEditor ? Math.Max(document.Anchor, document.Caret) : start + str.Length;
                 foundInEditor = editorFindEvidence.Copied(document, start, end);
@@ -467,10 +470,10 @@ internal sealed partial class FieldBoard : FieldSession
         {
             if (link) Practice.Used(LiveSkillMap.Address);
             else if (Page.Files && rows.Length > 1) Practice.Used(LiveSkillMap.Group);
-            else if (!Page.Files && !siteAction)
+            else if (!Page.Files && !Page.Editor && !siteAction)
             {
                 Practice.Used(LiveSkillMap.Copy);
-                if (Page.Anchor >= 0 && !TracksEditorSearch) Practice.Used(LiveSkillMap.Select);
+                if (Page.Anchor >= 0) Practice.Used(LiveSkillMap.Select);
             }
         }
         if (UsesNotebook && Page.Editor)
