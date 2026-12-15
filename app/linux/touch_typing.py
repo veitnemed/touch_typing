@@ -408,6 +408,7 @@ class UpdateCard(Gtk.Box):
     def __init__(self, client, restart):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.add_css_class("studio-settings-card")
+        self.add_css_class("studio-update-card")
         self.client = client
         self.restart = restart
         self.title = text("", "journey-name", wrap=True)

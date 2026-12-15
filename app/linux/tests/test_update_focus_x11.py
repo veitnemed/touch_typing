@@ -39,7 +39,7 @@ class UpdateFocus(QA):
         calls = []
 
         def show(phase):
-            self.updater.state = {"state": phase, "received": 50, "total": 100}
+            self.updater.state = {"state": phase, "received": 25_000_000, "total": 50_000_000}
             self.refresh_update()
 
         def start(operation):
@@ -63,6 +63,8 @@ class UpdateFocus(QA):
         try:
             yield from opened(lambda: calls == ["download"])
             assert card.bar.has_focus() and card.bar.get_visible()
+            yield from opened(lambda: card.bar.get_fraction() == .5)
+            assert card.bar.has_visible_focus()
             self.capture_widget_png(out / "update-focus-busy.png")
             show("verifying")
             show("installing")
@@ -78,6 +80,7 @@ class UpdateFocus(QA):
         while time.monotonic() < deadline:
             yield
         assert calls == ["download"] and card.action.has_focus(), calls
+        assert card.action.has_visible_focus()
         self.capture_widget_png(out / "update-focus-ready.png")
         yield from self.chord("Enter")
         yield from opened(lambda: calls == ["download", "restart"])
@@ -88,6 +91,9 @@ class UpdateFocus(QA):
         assert card.bar.has_focus()
         show("error")
         assert card.action.has_focus() and card.action.get_label() == "Повторить"
+        for _ in range(8):
+            yield
+        assert card.action.has_visible_focus()
         self.capture_widget_png(out / "update-focus-again.png")
         show("downloading")
         assert card.bar.has_focus()
@@ -99,6 +105,16 @@ class UpdateFocus(QA):
         show("checking")
         show("available")
         assert self.window.get_focus() is elsewhere
+        assert card.action.grab_focus()
+        show("downloading")
+        assert card.bar.has_focus()
+        yield from self.chord("Alt+0")
+        yield from opened(lambda: self.mode == "dashboard")
+        assert self.update_card is None
+        current = self.dashboard_cards["updates"]
+        assert current.has_focus()
+        show("ready")
+        assert current.has_focus()
         print("PASS update request keeps focus, held Enter does not restart, Tab and background checks preserve choice",
               flush=True)
 
