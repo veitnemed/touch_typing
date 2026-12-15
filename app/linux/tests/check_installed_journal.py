@@ -6,7 +6,9 @@ import sys
 import tempfile
 from time import sleep
 
+import pyatspi
 from Xlib import display
+from check_settings_diagnostics import focused, labels
 
 from check_installed_launch import installed_home, install, launch, press, picture, wait_for
 from check_public_handoff import accessible, name_present
@@ -21,8 +23,10 @@ def snapshot(window, proof, name):
 
 def reach(server, title):
     for n in range(25):
-        items = [name for name, focused in accessible() if focused]
-        print("TAB", n, [name[:85] for name in items], flush=True)
+        accessible()
+        node = focused(pyatspi.Registry.getDesktop(0))
+        items = labels(node) if node is not None else []
+        print("TAB", n, node.getRoleName() if node else "", repr(node.name) if node else "", items[:6], flush=True)
         if any(title in name for name in items):
             return
         press(server, "Tab")
