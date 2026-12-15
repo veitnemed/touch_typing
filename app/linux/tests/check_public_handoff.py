@@ -163,15 +163,18 @@ def run(server, env, app, menu, desktop, proof, target, published):
     window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
                       data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
     server.flush()
-    wait_for(lambda: not find_window(server) and not Path(f"/proc/{pid}/exe").exists(), "restart did not exit")
+    wait_for(lambda: not find_window(server) and not Path(f"/proc/{child}/exe").exists(), "restart did not exit")
     assert desktop.read_bytes() == menu.read_bytes() == initial
     with launch(server, desktop, env, updated) as reopened:
         picture(reopened, proof/"08-reopen.png")
         assert saved(env) == original
         try:
-            focus(server, "Обновления")
+            wait_for(lambda: name_present("Установлена последняя версия") and name_present("Версия " + target),
+                     "the original shortcut should now launch the latest version")
+            for _ in range(6):
+                press(server, "Tab")
             press(server, "Return")
-            wait_for(lambda: name_present("Установлена актуальная версия") and name_present("Версия " + target),
+            wait_for(lambda: name_present("Установлена актуальная версия"),
                      "expected the installed target to be current")
             picture(reopened, proof/"09-current.png")
         except Exception:

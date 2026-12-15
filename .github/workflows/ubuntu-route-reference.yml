@@ -53,7 +53,7 @@ jobs:
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("test_arcade_surfaces_x11",)
+          check.GTK_SUITES = ("test_update_focus_x11",)
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa/focus")
           PY
       - uses: actions/upload-artifact@v4

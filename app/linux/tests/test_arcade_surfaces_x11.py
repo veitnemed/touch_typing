@@ -1,12 +1,11 @@
 """Check the ancillary arcade panels on the native GTK surface."""
 import os
-import time
 from pathlib import Path
 
 import touch_typing
 from touch_typing import Gtk
 from app_update import UpdateClient, package_version
-from test_preview2_native import QA, codes, out, ptr, x, xt
+from test_preview2_native import QA, out
 
 
 def descendants(parent):
@@ -28,74 +27,6 @@ class ArcadeSurfaces(QA):
         assert bounds.get_width() > 0
         assert bounds.get_x() >= 0, (panel, bounds.get_x(), bounds.get_width())
         assert bounds.get_x() + bounds.get_width() <= self.window.get_width()
-
-    def transfer_focus(self):
-        # The network phases are local fixtures. X11 delivers the actual keys.
-        card = self.update_card
-        calls = []
-        def show(phase):
-            self.updater.state = {"state": phase, "received": 50, "total": 100}
-            self.refresh_update()
-
-        def start(operation):
-            calls.append(operation)
-            show("downloading" if operation == "download" else "checking")
-
-        def opened(condition):
-            timeout = time.monotonic() + 4
-            while not condition():
-                assert time.monotonic() < timeout, (self.updater.state, calls, self.window.get_focus())
-                yield
-
-        self.updater.start = start
-        card.restart = lambda: calls.append("restart")
-        show("available")
-        assert card.action.grab_focus()
-        code = codes["Enter"]
-        prior = self.received.get((code, True), 0)
-        assert xt.XTestFakeKeyEvent(ptr, code, 1, 0)
-        x.XFlush(ptr)
-        try:
-            yield from opened(lambda: calls == ["download"])
-            assert card.bar.has_focus() and card.bar.get_visible()
-            self.capture_widget_png(out / "update-focus-busy.png")
-            show("verifying")
-            show("installing")
-            assert card.bar.has_focus()
-            show("ready")
-            assert card.action.has_focus() and card.action.get_label() == "Перезапустить"
-            yield from opened(lambda: self.received.get((code, True), 0) > prior + 2)
-        finally:
-            xt.XTestFakeKeyEvent(ptr, code, 0, 0)
-            x.XFlush(ptr)
-        yield from opened(lambda: code not in self.physical_keyboard.down)
-        deadline = time.monotonic() + .4
-        while time.monotonic() < deadline:
-            yield
-        assert calls == ["download"] and card.action.has_focus(), calls
-        self.capture_widget_png(out / "update-focus-ready.png")
-        yield from self.chord("Enter")
-        yield from opened(lambda: calls == ["download", "restart"])
-        show("error")
-        assert card.recheck.grab_focus()
-        yield from self.chord("Enter")
-        yield from opened(lambda: calls[-1] == "check")
-        assert card.bar.has_focus()
-        show("error")
-        assert card.action.has_focus() and card.action.get_label() == "Повторить"
-        self.capture_widget_png(out / "update-focus-again.png")
-        show("downloading")
-        assert card.bar.has_focus()
-        yield from self.chord("LShift+Tab")
-        elsewhere = self.window.get_focus()
-        assert elsewhere and elsewhere is not card.bar
-        show("ready")
-        assert self.window.get_focus() is elsewhere
-        show("checking")
-        show("available")
-        assert self.window.get_focus() is elsewhere
-        print("PASS update request keeps focus, held Enter does not restart, Tab and background checks preserve choice",
-              flush=True)
 
     def exercise(self):
         warnings = []
@@ -133,7 +64,6 @@ class ArcadeSurfaces(QA):
             self.check_panel(self.update_card)
             assert self.update_card.action.get_label() == caption
         self.capture_widget_png(out / "arcade-updates.png")
-        yield from self.transfer_focus()
 
         self.navigate("components")
         for _ in range(12):
