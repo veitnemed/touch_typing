@@ -142,6 +142,17 @@ def workbook(server, window, proof):
         for chord in chords:
             press(server, *chord.split("+"))
 
+    def focus(cell, editing=False):
+        label = current()
+        mode = "редактирование" if editing else "выбор ячейки"
+        assert f"check.ipynb — Visual Studio Code. Блокнот · ячейка {cell} из 7 · {mode}." in label, label
+        return label
+
+    def printed(cell, value, *, changed=False):
+        label = focus(cell, editing=changed)
+        kind = "Предыдущий вывод" if changed else "Вывод"
+        assert f". {kind}: {value} Блокнот:" in label, label
+
     def copy(cell):
         prompt = current(True)
         task = re.search(r"Перенесите из (\w+\.py) в check\.ipynb (строку|2 строки с) «([^»]+)»", prompt)
@@ -157,16 +168,27 @@ def workbook(server, window, proof):
         if count.startswith("2"):
             use("Control_L+l")
         snapshot(window, proof, f"35-{cell}-lines")
-        assert wanted in current() and "Выделен" in current(), current()
+        selection = current()
+        if count.startswith("2"):
+            match = re.search(r"Выделены строки \d+–\d+\. (.+) · (.+)$", selection)
+            assert match and match[1] == wanted, selection
+            block = "\n".join(match.groups())
+        else:
+            assert f"Выделено «{wanted}»" in selection, selection
+            block = wanted
         use("Control_L+c", "Alt_L+1")
         snapshot(window, proof, f"36-{cell}-notebook")
+        focus(cell)
         use("Return", "Control_L+v")
         snapshot(window, proof, f"37-{cell}-paste")
+        assert block in focus(cell, editing=True), current()
         use("Escape")
         snapshot(window, proof, f"38-{cell}-selection")
+        assert block in focus(cell), current()
         use("Shift_L+Return")
         snapshot(window, proof, f"39-{cell}-run")
-        return wanted
+        focus(cell + 1)
+        return block
 
     wait_for(lambda: "panels.py" in current(True), "first source missing")
     snapshot(window, proof, "34-begin")
@@ -175,21 +197,26 @@ def workbook(server, window, proof):
     use("Control_L+Return")
     snapshot(window, proof, "40-quantity")
     expected = int(pieces.split()[-1]) * int(boxes.split()[-1])
-    print("EXPECTED", expected, "RESULT", current(), flush=True)
-    use("Return","Control_L+End","space")
+    printed(3, expected)
+    use("Return", "Control_L+End", "space")
     snapshot(window, proof, "40b-changed")
-    use("Control_L+z","Escape")
+    printed(3, expected, changed=True)
+    use("Control_L+z", "Escape")
     snapshot(window, proof, "40c-back")
+    printed(3, expected)
     use("Down")
-    copy(4)
+    venue = copy(4)
+    place, time = re.findall(r"= '([^']+)'", venue)
     use("Control_L+Return")
     snapshot(window, proof, "41-venue")
+    printed(5, f"{place} {time}")
     use("Down")
-    copy(6)
+    details = copy(6)
+    unit = re.search(r"unit = '([^']+)'", details)[1]
     use("Control_L+Return")
     snapshot(window, proof, "42-total")
-    assert "Готово" in current() and str(expected) in current(), current()
-    assert "Точность 100%" in current(True), current(True)
+    assert current().endswith(f"Готово · {place} · {time} · {unit}: {expected}"), current()
+    assert "Точность 100%" in current(True) and "Esc — к тренировкам" in current(True), current(True)
     use("Escape")
     snapshot(window, proof, "43-return")
     assert "Строки для сводки" in current(), current()

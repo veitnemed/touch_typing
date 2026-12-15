@@ -335,14 +335,14 @@ internal sealed partial class LiveNotebook
         {
             var cell = Document.LiveCell(index);
             int runs = Document.Runs(index);
-            string output = Document.LiveOutput(index);
-            bool failed = Document.Failed(index), stale = Document.LiveOutputStale(index);
+            var result = Document.CellOutput(index);
+            bool failed = Document.Failed(index);
             return new
             {
                 cell.Id, cell.Kind, cell.Source, code = cell.Source, runs, execution = runs,
-                status = failed ? "error" : runs > 0 ? "success" : "idle", failed, stale, output,
-                outputLabel = stale ? "Предыдущий вывод" : runs == 0 && output.Length > 0 ? "Скопированный вывод" : "Вывод",
-                traceback = failed ? output : "", syntax = cell.Kind == "code" ? PythonHighlight.For(cell.Source, "cell.py") : []
+                status = failed ? "error" : runs > 0 ? "success" : "idle", failed,
+                stale = result.Stale, output = result.Text, outputLabel = result.Label,
+                traceback = failed ? result.Text : "", syntax = cell.Kind == "code" ? PythonHighlight.For(cell.Source, "cell.py") : []
             };
         }).ToArray()
     };

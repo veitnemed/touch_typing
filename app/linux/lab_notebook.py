@@ -662,9 +662,8 @@ class NotebookSurface:
             top = row+source_h+5
             failed = cell.get("failed")
             self.fill("#25191d" if failed else "#11161d",content_x,top,content_width,output_h-2,3)
-            kind = cell.get("outputLabel") or "Вывод"
-            stale = bool(cell.get("stale"))
-            suffix = " · ошибка" if failed else " · до перезапуска" if stale else ""
+            kind = cell.get("outputLabel") or ("Предыдущий вывод" if cell.get("stale") else "Вывод")
+            suffix = " · ошибка" if failed else ""
             self.label(kind + suffix,start,top+3,11,NB_ERROR if failed else NB_MUTED,width=width)
             first = max(0,int((clip[1]-top-39)/NB_LINE))
             for i in range(first,len(output)):

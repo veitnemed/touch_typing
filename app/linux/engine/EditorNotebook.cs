@@ -172,10 +172,19 @@ internal sealed partial class EditorNotebook
     internal bool Fresh(int i) => executions.TryGetValue(Id(i), out var run) &&
         !staleFiles.Contains(Id(i)) && kernel.Fresh(run, Source(i), null);
     private bool Stale(int i) => executions.ContainsKey(Id(i)) && !Fresh(i);
-    // Display metadata only. A saved nbformat output is useful evidence of a *past*
-    // kernel, but it must not read like a result reproduced from current variables.
-    private string OutputLabel(int i) => !executions.ContainsKey(Id(i)) && (Runs(i) > 0 || Output(i) != "") ? "Сохранённый вывод" :
-        Stale(i) ? "Предыдущий вывод" : "Вывод";
+    // The visible cell and its accessible name must describe the same execution.
+    // A live lesson tracks runs separately from an opened nbformat document.
+    internal (string Text, string Label, bool Stale) CellOutput(int i)
+    {
+        bool live = liveExecutions != null;
+        string text = live ? LiveOutput(i) : Output(i);
+        bool stale = live ? LiveOutputStale(i) : Stale(i);
+        string label = stale ? "Предыдущий вывод" :
+            live && Runs(i) == 0 && text.Length > 0 ? "Скопированный вывод" :
+            !live && !executions.ContainsKey(Id(i)) && (Runs(i) > 0 || text.Length > 0) ? "Сохранённый вывод" :
+            "Вывод";
+        return (text, label, stale);
+    }
 
     internal bool RunAndAdvance(Func<string, string> read = null)
     {
@@ -186,11 +195,21 @@ internal sealed partial class EditorNotebook
 
     internal object Snapshot(bool canPasteCell = false) => LiveSnapshot?.Invoke() ?? (object)new { simulated = true, selected = Selected, editing = Editing, caret = Caret, anchor = Anchor,
         kernel = KernelSnapshot(), canUndo = CanUndo, canRedo = CanRedo, canPasteCell,
-        cells = Enumerable.Range(0, Cells.Count).Select(i => new { id = Id(i), kind = Kind(i), source = Source(i),
-            runs = Runs(i), stale = Stale(i), outputLabel = OutputLabel(i), output = Output(i), failed = Failed(i),
-            traceback = Traceback(i), syntax = Kind(i) == "code" ? PythonHighlight.For(Source(i), "cell.py") : [] }).ToArray() };
-    internal string Describe() => Problem.Length > 0 ? Problem : "Блокнот · ячейка " + (Selected + 1) + " из " + Cells.Count +
-        (Editing ? " · редактирование" : " · выбор ячейки") + ". " + Source(Selected) +
-        (Output(Selected) != "" ? ". " + OutputLabel(Selected) + ": " + Output(Selected) :
-            Runs(Selected) > 0 ? ". " + OutputLabel(Selected) + ": без вывода" : "");
+        cells = Enumerable.Range(0, Cells.Count).Select(i =>
+        {
+            var result = CellOutput(i);
+            return new { id = Id(i), kind = Kind(i), source = Source(i), runs = Runs(i),
+                stale = result.Stale, outputLabel = result.Label, output = result.Text, failed = Failed(i),
+                traceback = Traceback(i), syntax = Kind(i) == "code" ? PythonHighlight.For(Source(i), "cell.py") : [] };
+        }).ToArray() };
+
+    internal string Describe()
+    {
+        if (Problem.Length > 0) return Problem;
+        var result = CellOutput(Selected);
+        string value = result.Text.Length > 0 ? result.Text : Runs(Selected) > 0 ? "без вывода" : "";
+        return "Блокнот · ячейка " + (Selected + 1) + " из " + Cells.Count +
+            (Editing ? " · редактирование" : " · выбор ячейки") + ". " + Source(Selected) +
+            (value.Length > 0 ? ". " + result.Label + ": " + value : "");
+    }
 }
