@@ -1,6 +1,5 @@
 """Compare the entire saved plan with two known passages from the Ubuntu editor."""
 
-import sys
 from time import monotonic, sleep
 
 from Xlib import X, XK
@@ -194,5 +193,35 @@ def known_cycles(server, window, proof):
     return PARTS if first == PARTS[0][0] else PARTS[::-1]
 
 
+def edit_library(server, window, proof):
+    """Replace the personal set while its original two-cycle lesson is saved."""
+    reach(server, "Редактор упражнений")
+    press(server, "Return")
+    reach(server, "Тексты и символы")
+    press(server, "Return")
+    reach(server, "Найти в библиотеке")
+    press(server, "Tab")
+    press(server, "Return")
+    wait_for(lambda: name_present("Начать печать"), "personal set did not open")
+    picture(window, proof / "library-original.png")
+    reach(server, "Содержимое набора печати")
+    press(server, "Control_L", "a")
+    replacement = "replacement set " * 25 + "today"
+    write(server, replacement)
+    press(server, "Control_L", "s")
+    wait_for(lambda: any(name == "Начать печать" and active for name, active in accessible()),
+             "edited personal set was not saved")
+    picture(window, proof / "library-edited.png")
+    return replacement
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:], start=known_cycles)
+    from argparse import ArgumentParser
+
+    parser = ArgumentParser()
+    parser.add_argument("archive")
+    parser.add_argument("proof")
+    parser.add_argument("--edit-between-launches", action="store_true")
+    args = parser.parse_args()
+    main(args.archive, args.proof, start=known_cycles,
+         edit_library=edit_library if args.edit_between_launches else None)

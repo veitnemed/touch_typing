@@ -288,7 +288,7 @@ def reject(server, window, cancel, proof):
     server.sync()
 
 
-def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=None):
+def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=None, edit_library=None):
     path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
     assert not path.exists()
     subprocess.run(["gio", "launch", menu], env=env, cwd=env["HOME"], check=True, timeout=10)
@@ -344,6 +344,15 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=Non
     assert remaining.startswith(attempts[-1]["target"][7:])
     assert remaining[0] == before[2]
     print("SAVED fragment", len(first), len(second), attempts[-1]["position"], len(remaining), flush=True)
+    if edit_library:
+        assert source and not upgrade
+        with launch(server, desktop, env, app) as editor:
+            replacement = edit_library(server, editor, proof)
+        updated = ElementTree.parse(path)
+        assert replacement in [item.text for item in updated.iter()]
+        assert updated.findtext("ClassicTypingDraft") == draft
+        assert not updated.findall("Results/TypingResult")
+        print("PASS changed personal set, pending lesson unchanged", flush=True)
     if upgrade:
         app = upgrade()
         transferred = ElementTree.parse(path)
@@ -373,6 +382,8 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=Non
     def completed():
         result = ElementTree.parse(path)
         assert not result.findtext("ClassicTypingDraft")
+        if edit_library:
+            assert replacement in [item.text for item in result.iter()]
         row, = result.findall("Results/TypingResult")
         assert row.findtext("Activity") == "TypingPractice" and row.findtext("Completed") == "true"
         assert row.findtext("PracticeAttemptId") == expected_id
@@ -408,7 +419,9 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=Non
                   cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
-    if upgrade:
+    if edit_library:
+        report.update(libraryEditPreserved=True)
+    elif upgrade:
         report.update(transferred=True)
     elif not source:
         report.update(replacementRetried=True, discardConfirmed=True)
@@ -416,7 +429,7 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=Non
     print("PASS exact text, position, remaining input, original identity and one result", report, flush=True)
 
 
-def main(archive, proof, *, start=two_cycles):
+def main(archive, proof, *, start=two_cycles, edit_library=None):
     assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
     proof = Path(proof)
     server = display.Display()
@@ -428,7 +441,7 @@ def main(archive, proof, *, start=two_cycles):
             app, menu, desktop = install(archive, home, env)
             assert (app.parent / "BUILD_SHA").read_text().strip() == (proof / "SOURCE-SHA.txt").read_text().strip()
             try:
-                run(server, app, menu, desktop, env, proof, start=start)
+                run(server, app, menu, desktop, env, proof, start=start, edit_library=edit_library)
             except Exception:
                 print("LABELS", [s[:75] for s, f in accessible()][:25], flush=True)
                 if (window := find_window(server)) is not None:
