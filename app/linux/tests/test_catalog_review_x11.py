@@ -31,6 +31,16 @@ class ReviewRoute(EditorWindow):
         enabled = [ident for ident, control in self.selection_training_cards.items() if control.is_sensitive()]
         assert enabled == CODE_CARDS, enabled
 
+    def check_catalog_heading(self):
+        entry = self.catalog_search.entry
+        scroller = entry.get_ancestor(Gtk.ScrolledWindow)
+        for control in (entry, *self.live_duration_controls.values()):
+            found, bounds = control.compute_bounds(scroller)
+            top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+            assert found and 0 <= top < bottom <= scroller.get_height(), (control, top, bottom)
+        print("PASS visible query and duration", self.window.get_width(), scroller.get_vadjustment().get_value(),
+              flush=True)
+
     def check_search_labels(self, expected):
         for ident, card in self.selection_training_cards.items():
             strips = [child for child in card.get_child() if child.has_css_class("workshop-card-keys")]
@@ -189,6 +199,7 @@ class ReviewRoute(EditorWindow):
         yield from self.tab_to_card(self.live_duration_controls["ten"])
         assert not card.get_visible() and self.live_practice_seconds == 600
         yield from self.proof("code-filter", scale)
+        self.check_catalog_heading()
         yield from QA.chord(self, "Esc")
         assert card.get_visible() and self.live_practice_seconds == 600
         yield from self.choose_one_assignment()
@@ -210,6 +221,7 @@ class ReviewRoute(EditorWindow):
         yield from self.tab_to_card(self.live_duration_controls["ten"])
         assert card.get_visible() and self.live_practice_seconds == 600
         yield from self.proof("reopened", scale)
+        self.check_catalog_heading()
         yield from self.tab_to_card(card)
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         view = self.selection

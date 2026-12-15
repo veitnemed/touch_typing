@@ -956,6 +956,29 @@ class ArtifactArt(ReferenceCanvas):
         cr.restore()
 
 
+def catalog_top_control(widget):
+    # On the way back from the last card GTK may scroll just far enough
+    # to show the focused toggle, clipping both the title and the query.
+    # Bring the short pair of rows back together, leaving regular cards
+    # and deliberate scrolling alone.
+    def reveal(focus):
+        control = focus.get_widget()
+        if control is not None and control.get_mapped() and focus.contains_focus():
+            parent = control.get_ancestor(Gtk.ScrolledWindow)
+            if parent:
+                adjustment = parent.get_vadjustment()
+                adjustment.set_value(adjustment.get_lower())
+        return GLib.SOURCE_REMOVE
+
+    def entered(focus):
+        GLib.idle_add(reveal, focus)
+
+    controller = Gtk.EventControllerFocus()
+    controller.connect("enter", entered)
+    widget.add_controller(controller)
+    return widget
+
+
 def reveal_catalog_card(card, *_):
     if not card.get_mapped() or not card.get_root() or not card.has_focus():
         return
@@ -1192,8 +1215,8 @@ def make_catalog(host, catalog):
     search = host.catalog_search = CatalogSearch(title)
     header = catalog_heading(title, back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet"))
     header.get_first_child().set_end_widget(search.entry)
-    content_root.append(header)
-    content_root.append(duration_switch(host))
+    content_root.append(catalog_top_control(header))
+    content_root.append(catalog_top_control(duration_switch(host)))
     add_catalog_review(host, content_root, module, course, selected)
     content_root.append(search.summary)
     if module == "terminal" and "terminalLessons" in course:
