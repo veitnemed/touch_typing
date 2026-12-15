@@ -142,8 +142,8 @@ jobs:
                           surface.write_to_png(str(out / ("pause-" + name + ".png")))
                           data = bytes(surface.get_data())
                           fill = bytes.fromhex("684724")
-                          offsets = [m.start() for m in re.finditer(fill, data) if not m.start() % 4]
-                          assert len(offsets) > 1500
+                          offsets = [m.start() for m in re.finditer(re.escape(fill), data) if not m.start() % 4]
+                          assert len(offsets) > 1500, (name, len(offsets))
                           xs = [offset % surface.get_stride() // 4 for offset in offsets]
                           return data, (min(xs), max(xs))
 
@@ -226,7 +226,7 @@ jobs:
                               walk(server, window, out)
                           except Exception:
                               print("FAILED", current(), [(n[:110], f) for n, f in accessible()][:20], flush=True)
-                              picture(window, out / "interrupted.png")
+                              sample(window)[1].write_to_png(str(out / "interrupted.png"))
                               raise
                       with launch(server, desktop, env, app) as reopened:
                           for k in ("Tab", "Tab", "Return"):
