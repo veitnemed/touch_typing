@@ -1,0 +1,44 @@
+{
+  "source": "23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1",
+  "archive": "5316ea930fbd91dad9a6903e85895584ea05ab5d612df7989c90c99a321f7a98",
+  "run": 49651945468,
+  "job": 152927636476,
+  "artifact": 16934391328,
+  "artifact_sha256": "02d7bdf4631ecdc2363a3e3779c215bfbe6ed4fdb1d71d015412cd6db6b083df",
+  "files": {
+    "course": "1f46d22f6fb625ead92a0fa7b8c3dc6db29a359eb1e60ad1d92277fea835801a",
+    "skills": "2d241f7ae2c9a6c8d1f1926e68303f6c63839d08669454a912d9979e2dbcb8c7",
+    "archive": "aaca1a4b78caa499de862c3e29b4a757bbbb3c625b60aa9f527615066f816ab4"
+  },
+  "report": {
+    "course": {
+      "expected": 318,
+      "measured": 318,
+      "differences": []
+    },
+    "skills": {
+      "expected": 1849,
+      "measured": 1849,
+      "differences": []
+    },
+    "archive": {
+      "expected": 110,
+      "measured": 110,
+      "differences": []
+    },
+    "abilities": 54,
+    "credits": {
+      "solved": 26377,
+      "independent": 4487,
+      "assisted": 21890,
+      "transfer": 2492,
+      "returning": 72,
+      "withHint": 20812,
+      "guided": 1078,
+      "withDemo": 0,
+      "withPointer": 0,
+      "corrected": 0,
+      "errors": 0
+    }
+  }
+}

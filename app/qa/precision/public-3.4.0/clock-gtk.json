@@ -1,0 +1,306 @@
+{
+  "checkpoints": [
+    {
+      "active_s": 0,
+      "engine_kib": 95876,
+      "errors": 0,
+      "events": 0,
+      "gtk_kib": 168368,
+      "pending": 0,
+      "polls": 0,
+      "rounds": 0,
+      "solved": 0,
+      "wall_s": 0
+    },
+    {
+      "active_s": 93,
+      "engine_kib": 118504,
+      "errors": 0,
+      "events": 112,
+      "gtk_kib": 168572,
+      "pending": 0,
+      "polls": 89,
+      "rounds": 1,
+      "solved": 20,
+      "wall_s": 93.34
+    },
+    {
+      "active_s": 191,
+      "engine_kib": 121972,
+      "errors": 0,
+      "events": 232,
+      "gtk_kib": 174368,
+      "pending": 0,
+      "polls": 182,
+      "rounds": 2,
+      "solved": 40,
+      "wall_s": 191.31
+    },
+    {
+      "active_s": 289,
+      "engine_kib": 124032,
+      "errors": 0,
+      "events": 344,
+      "gtk_kib": 173168,
+      "pending": 0,
+      "polls": 275,
+      "rounds": 3,
+      "solved": 60,
+      "wall_s": 289.24
+    },
+    {
+      "active_s": 387,
+      "engine_kib": 126028,
+      "errors": 0,
+      "events": 458,
+      "gtk_kib": 173188,
+      "pending": 0,
+      "polls": 368,
+      "rounds": 4,
+      "solved": 80,
+      "wall_s": 387.19
+    },
+    {
+      "active_s": 485,
+      "engine_kib": 127976,
+      "errors": 0,
+      "events": 568,
+      "gtk_kib": 173216,
+      "pending": 0,
+      "polls": 461,
+      "rounds": 5,
+      "solved": 100,
+      "wall_s": 485.29
+    },
+    {
+      "active_s": 583,
+      "engine_kib": 129584,
+      "errors": 0,
+      "events": 676,
+      "gtk_kib": 174892,
+      "pending": 0,
+      "polls": 554,
+      "rounds": 6,
+      "solved": 120,
+      "wall_s": 583.22
+    },
+    {
+      "active_s": 600,
+      "engine_kib": 129808,
+      "errors": 0,
+      "events": 676,
+      "gtk_kib": 174948,
+      "pending": 0,
+      "polls": 570,
+      "rounds": 6,
+      "solved": 120,
+      "wall_s": 600.93
+    }
+  ],
+  "replies": {
+    "key": {
+      "count": 676,
+      "p50_ms": 0.508,
+      "p95_ms": 1.111,
+      "p99_ms": 2.074
+    },
+    "timer": {
+      "count": 570,
+      "p50_ms": 0.615,
+      "p95_ms": 0.916,
+      "p99_ms": 1.08
+    }
+  },
+  "catalog": [
+    {
+      "cycle": 1,
+      "engine_kib": 100028,
+      "gtk_kib": 170964,
+      "inputs": 1,
+      "pending": 0,
+      "retired": {
+        "artifact_art": 0,
+        "catalog": 0,
+        "dashboard": 0,
+        "editor": 0,
+        "editor_content": 0,
+        "info_overlay": 0,
+        "live": 0,
+        "map": 0,
+        "presets": 0,
+        "progress": 0,
+        "return": 0,
+        "scale": 0,
+        "typing": 0,
+        "typing-options": 0,
+        "typing_controls": 0,
+        "typing_hero": 0,
+        "typing_paint_toggle": 0,
+        "typing_text": 0,
+        "workspace": 0
+      }
+    },
+    {
+      "cycle": 3,
+      "engine_kib": 113336,
+      "gtk_kib": 188076,
+      "inputs": 3,
+      "pending": 0,
+      "retired": {
+        "artifact_art": 0,
+        "catalog": 0,
+        "dashboard": 0,
+        "editor": 0,
+        "editor_content": 0,
+        "info_overlay": 0,
+        "live": 0,
+        "map": 0,
+        "presets": 0,
+        "progress": 0,
+        "return": 0,
+        "scale": 0,
+        "typing": 0,
+        "typing-options": 0,
+        "typing_controls": 0,
+        "typing_hero": 0,
+        "typing_paint_toggle": 0,
+        "typing_text": 0,
+        "workspace": 0
+      }
+    },
+    {
+      "cycle": 6,
+      "engine_kib": 114032,
+      "gtk_kib": 195244,
+      "inputs": 6,
+      "pending": 0,
+      "retired": {
+        "artifact_art": 0,
+        "catalog": 0,
+        "dashboard": 0,
+        "editor": 0,
+        "editor_content": 0,
+        "info_overlay": 0,
+        "live": 0,
+        "map": 0,
+        "presets": 0,
+        "progress": 0,
+        "return": 0,
+        "scale": 0,
+        "typing": 0,
+        "typing-options": 0,
+        "typing_controls": 0,
+        "typing_hero": 0,
+        "typing_paint_toggle": 0,
+        "typing_text": 0,
+        "workspace": 0
+      }
+    },
+    {
+      "cycle": 9,
+      "engine_kib": 114284,
+      "gtk_kib": 196760,
+      "inputs": 9,
+      "pending": 0,
+      "retired": {
+        "artifact_art": 0,
+        "catalog": 0,
+        "dashboard": 0,
+        "editor": 0,
+        "editor_content": 0,
+        "info_overlay": 0,
+        "live": 0,
+        "map": 0,
+        "presets": 0,
+        "progress": 0,
+        "return": 0,
+        "scale": 0,
+        "typing": 0,
+        "typing-options": 0,
+        "typing_controls": 0,
+        "typing_hero": 0,
+        "typing_paint_toggle": 0,
+        "typing_text": 0,
+        "workspace": 0
+      }
+    },
+    {
+      "cycle": 12,
+      "engine_kib": 114500,
+      "gtk_kib": 196896,
+      "inputs": 12,
+      "pending": 0,
+      "retired": {
+        "artifact_art": 0,
+        "catalog": 0,
+        "dashboard": 0,
+        "editor": 0,
+        "editor_content": 0,
+        "info_overlay": 0,
+        "live": 0,
+        "map": 0,
+        "presets": 0,
+        "progress": 0,
+        "return": 0,
+        "scale": 0,
+        "typing": 0,
+        "typing-options": 0,
+        "typing_controls": 0,
+        "typing_hero": 0,
+        "typing_paint_toggle": 0,
+        "typing_text": 0,
+        "workspace": 0
+      }
+    }
+  ],
+  "transitions": {
+    "dashboard": {
+      "count": 61,
+      "first_ms": 2.656,
+      "p50_ms": 2.129,
+      "p95_ms": 2.841
+    },
+    "home": {
+      "count": 12,
+      "first_ms": 121.723,
+      "p50_ms": 10.831,
+      "p95_ms": 15.634
+    },
+    "progress": {
+      "count": 12,
+      "first_ms": 61.203,
+      "p50_ms": 39.934,
+      "p95_ms": 54.151
+    },
+    "selection-catalog": {
+      "count": 24,
+      "first_ms": 32.293,
+      "p50_ms": 14.3,
+      "p95_ms": 16.018
+    },
+    "selection-live": {
+      "count": 12,
+      "first_ms": 33.855,
+      "p50_ms": 6.5,
+      "p95_ms": 7.232
+    },
+    "settings": {
+      "count": 12,
+      "first_ms": 18.513,
+      "p50_ms": 15.873,
+      "p95_ms": 20.597
+    },
+    "shortcut-presets": {
+      "count": 12,
+      "first_ms": 39.999,
+      "p50_ms": 12.79,
+      "p95_ms": 26.462
+    },
+    "typing": {
+      "count": 12,
+      "first_ms": 57.974,
+      "p50_ms": 52.195,
+      "p95_ms": 55.624
+    }
+  }
+}
