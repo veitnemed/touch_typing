@@ -42,6 +42,8 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         assert self.result_kind == "shortcuts" and self.correction_button is None
         result = self.call("shortcut-result")
         assert result["solved"] == 40 and result["shortcutReview"]["stage"] == 3
+        assert self.exit_hint.get_label() == "40/40"
+        assert not self.shortcut_review_stage.get_visible() and not self.feedback.get_visible()
         assert result["shortcutMistakes"] == []
         if result.get("actionsPerMinute") is not None:
             assert f'{result["actionsPerMinute"]:.1f}'.replace(".", ",") in labels(self.result_overlay)
