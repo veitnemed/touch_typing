@@ -235,6 +235,7 @@ namespace TouchTypingStudio
                 ActiveFieldIssue(previous).Exists != ActiveFieldIssue(state).Exists) return false;
             var scene = state.D("scene");
             if (!scene.Exists) return false;
+            UpdateEditorPosition(state);
             fieldScene.Update(scene, scene.S("presentationApp", labApp), state.D("story"));
             return true;
         }
@@ -251,6 +252,7 @@ namespace TouchTypingStudio
             if (previousParent != null) previousParent.Children.Remove(sceneView);
             string presentation = scene.S("presentationApp", labApp);
             sceneView.FieldFinished = state.B("finished");
+            sceneView.NativeEditorStatus = UsesEditorStatus && !state.B("finished");
             sceneView.SetFieldEditorSwitcher(!scene.B("switcher") && state.I("preview", -1) >= 0 ? state.D("switcher") : Data.Empty, state.I("preview", -1));
             // The same FrameworkElement is reparented on every redraw. The previous
             // header shifted its attached row, so restore the scene row before reuse.

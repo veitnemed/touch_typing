@@ -205,6 +205,7 @@ class DispatchWindow(EditorWindow):
             view = self.selection
             assert view.state["waitingForInput"] and not self.reference_title_handle.get_visible()
             yield from self.proof("00-start", scale)
+            self.check_editor_status(view.night_demo_overlay, view.canvas, view.night_instruction, view.night_pause, scale)
             assert self.demonstration_requests == requests and not view.demo_active
             yield from self.check_optional_help(view)
             # UiScale rounds the inner allocation up to the nearest logical

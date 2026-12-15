@@ -12,7 +12,7 @@ gi.require_version("Pango", "1.0")
 from lab_code_editor import CodeEditorSurface
 from lab_render import CODE_BG, CODE_LINE_NO, CODE_ROW, CODE_STATUS, LIGHT_FOREGROUND, LIGHT_SURFACES
 from practice_widgets import ReferenceGlyph
-from selection_live import ActivityMark
+from selection_live import ActivityMark, editor_caption, editor_position
 
 
 def luminance(rgb):
@@ -22,6 +22,25 @@ def luminance(rgb):
 
 
 class StudioSymbols(unittest.TestCase):
+    def test_status_counts_utf16_and_preserves_the_notebook_context(self):
+        win = {"body": "привет\n🔍запись", "bodyCursor": 10, "url": "notes.py"}
+        self.assertEqual("Стр 2, стлб 4   UTF-8   Python", editor_position(win))
+        win.update(notebook={"cells": [{}, {}], "selected": 1}, focus="body")
+        self.assertEqual("Ячейка 2/2  ·  Выбор ячеек", editor_position(win))
+        win["notebook"]["editing"] = True
+        self.assertTrue(editor_position(win).endswith("Редактирование"))
+        win["focus"] = "find"
+        self.assertTrue(editor_position(win).endswith("Фокус вне блокнота"))
+
+    def test_timer_and_step_count_are_mutually_exclusive(self):
+        state = {"solved": 3, "total": 12}
+        self.assertEqual("3/12", editor_caption(state))
+        state["practice"] = {"duration": 600, "remaining": 519}
+        self.assertEqual("08:39", editor_caption(state))
+        state["practice"]["remaining"] = 0
+        self.assertEqual("00:00", editor_caption(state))
+        self.assertEqual("", editor_caption({}))
+
     def test_distinct_shapes_fit_in_their_slots_at_both_scales(self):
         color = SimpleNamespace(red=1, green=1, blue=1, alpha=1)
         widget = SimpleNamespace(get_style_context=lambda: SimpleNamespace(get_color=lambda: color))

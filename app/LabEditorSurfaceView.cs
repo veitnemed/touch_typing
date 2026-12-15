@@ -80,6 +80,8 @@ namespace TouchTypingStudio
             }
         }
 
+        public bool NativeEditorStatus { get; set; }
+
         private void DrawCode(Data window, double w, double h)
         {
             const double tabsTop = 29, tabsHeight = 35, breadcrumbY = 70, firstRowY = 92, rowPitch = 20;
@@ -96,8 +98,12 @@ namespace TouchTypingStudio
             string focus = window.S("focus");
             bool sidebar = window.B("sidebar", true);
             double x = sidebar ? activityWidth + Math.Min(226, Math.Max(116, w * .20)) : activityWidth;
-            DrawCodeActivity(window, activityWidth, h);
-            if (sidebar) DrawCodeSidebar(window, activityWidth, x - activityWidth, h);
+            // The Live file lessons have a native status bar shared with the
+            // standalone editor. Other desktop scenes still paint their own.
+            bool nativeStatus = NativeEditorStatus && window.B("active");
+            double sideHeight = nativeStatus ? h + 21 : h;
+            DrawCodeActivity(window, activityWidth, sideHeight);
+            if (sidebar) DrawCodeSidebar(window, activityWidth, x - activityWidth, sideHeight);
             double fullWidth = w;
             if (window.B("secondarySidebar") && (!pairedFiles || w >= 1050))
             {
@@ -185,7 +191,7 @@ namespace TouchTypingStudio
             int caretLine = code.Substring(0, caret).Count(c => c == '\n');
             int caretColumn = caret - (caret == 0 ? -1 : code.LastIndexOf('\n', caret - 1));
             bool maximizedPanel = window.B("panel") && window.B("panelMaximized");
-            double bottom = maximizedPanel ? tabsTop : window.B("panel") ? Math.Max(155, h * .55) : h - 22;
+            double bottom = maximizedPanel ? tabsTop : window.B("panel") ? Math.Max(155, h * .55) : h - (nativeStatus ? 0 : 22);
             int visible = maximizedPanel ? 0 : Math.Max(1, (int)((bottom - firstRowY) / rowPitch));
             if (window.D("notebook").Exists && !maximizedPanel)
                 DrawNotebookPage(window, window.D("notebook"), window.S("url"), primary, firstRowY - 7, editorWidth, bottom - firstRowY + 7, true);
@@ -193,7 +199,7 @@ namespace TouchTypingStudio
             if (window.B("panel"))
             {
                 double terminalY = bottom;
-                Rectangle(x, terminalY, w - x, h - terminalY - 21, CodeInset);
+                Rectangle(x, terminalY, w - x, h - terminalY - (nativeStatus ? 0 : 21), CodeInset);
                 Rectangle(x, terminalY, w - x, 1, CodeBorder);
                 if (scene.B("diagnosticWorkspace") && window.S("focus") != "terminal")
                 {
@@ -205,7 +211,7 @@ namespace TouchTypingStudio
                 }
                 else
                 {
-                    DrawCodeTerminal(window, x, terminalY, w - x, h - terminalY - 21);
+                    DrawCodeTerminal(window, x, terminalY, w - x, h - terminalY - (nativeStatus ? 0 : 21));
                 }
             }
             if (split && !maximizedPanel)
@@ -226,7 +232,7 @@ namespace TouchTypingStudio
                 }
                 Rectangle(x + editorWidth, ruleTop, 1, Math.Max(1, bottom - ruleTop), "#414854");
             }
-            DrawCodeStatus(window, fullWidth, h, caretLine + 1, caretColumn, file);
+            if (!nativeStatus) DrawCodeStatus(window, fullWidth, h, caretLine + 1, caretColumn, file);
             string terminalNotice = window.S("terminalNotice");
             if (terminalNotice.Length > 0 && (focus == "terminal" || focus == "body"))
             {

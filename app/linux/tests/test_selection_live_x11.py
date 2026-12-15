@@ -8,7 +8,7 @@ from test_preview2_native import QA, codes, ptr, x, xt
 from test_selection_live import source_gestures
 from test_typing_mixed_native import out
 from gi.repository import GdkX11, Graphene, Gtk
-from selection_live import SelectionLive
+from selection_live import EditorStatus, SelectionLive
 
 
 class EditorWindow(DesktopWindow):
@@ -58,6 +58,24 @@ class EditorWindow(DesktopWindow):
         for _ in range(5):
             yield
         self.capture_widget_png(out / f"{name}-{scale}.png")
+
+    def check_editor_status(self, bar, document, task, pause, scale):
+        assert isinstance(bar, EditorStatus) and bar.get_mapped() and bar.get_visible()
+        assert pause.is_ancestor(bar) and task.is_ancestor(bar) and bar.position.is_ancestor(bar)
+        assert task.get_mapped() and task.get_text() and pause.get_mapped() and bar.position.get_text()
+        assert not task.get_layout().is_ellipsized() and task.get_layout().get_pixel_size()[1] <= task.get_height() + 1
+        assert bar.get_height() < 82, (task.get_text(), bar.get_height())
+        ok, status = bar.compute_bounds(self.window)
+        visible, file = document.compute_bounds(self.window)
+        assert ok and visible and file.get_y() + file.get_height() <= status.get_y() + 2
+        for widget in (bar, task, bar.position, pause):
+            ok, bounds = widget.compute_bounds(self.window)
+            assert ok and widget.get_mapped()
+            assert bounds.get_x() >= -2 and bounds.get_y() >= -2
+            assert bounds.get_y() + bounds.get_height() <= self.window.get_height() + 2
+            assert bounds.get_x() + bounds.get_width() <= self.window.get_width() + 2
+        print("PASS editor status", self.selection.state["lessonId"], scale, "height", bar.get_height(),
+              "document", document.get_width(), document.get_height(), flush=True)
 
     def check_completed_walkthrough(self, view, trigger):
         # The completed mission still owns the keyboard. F7 must have neither
@@ -229,6 +247,9 @@ class EditorWindow(DesktopWindow):
             assert not view.state["errors"] and view.state["waitingForInput"]
             yield from self.chord("F1")
             assert view.hint.get_visible() and "Ctrl + L" in view.hint.get_label()
+            yield from self.proof("editor-hint", scale)
+            assert view.hint.is_ancestor(view.info_overlay) and view.hint.get_mapped()
+            self.check_editor_status(view.info_overlay, view.editor_row, view.task, view.pause_button, scale)
             yield from self.chord("F1")
             assert not view.hint.get_visible()
             editor_height = view.editor_row.get_height()
@@ -240,6 +261,7 @@ class EditorWindow(DesktopWindow):
             assert view.editor_notice.get_label() == view.state["feedback"] == view.editor_notice.get_tooltip_text()
             assert view.editor_row.get_height() == editor_height and not view.editor_notice.get_layout().is_ellipsized()
             self.inside(view.editor_notice)
+            self.check_editor_status(view.info_overlay, view.editor_row, view.task, view.pause_button, scale)
             print("PASS editor notice without a penalty or resizing the document", scale, flush=True)
             for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
                 board.set("QA clipboard " + layout)

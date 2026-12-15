@@ -593,7 +593,7 @@ namespace TouchTypingStudio
             var editor = new Grid { Background = Ui.Brush("#0D1117") };
             var explorerColumn = new ColumnDefinition { Width = new GridLength(154) };
             editor.ColumnDefinitions.Add(explorerColumn); editor.ColumnDefinitions.Add(new ColumnDefinition());
-            editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition()); editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition());
             if (problemsOpen)
             {
                 var panelRow = new RowDefinition { Height = new GridLength(145) };
@@ -700,36 +700,6 @@ namespace TouchTypingStudio
                     restoreApplied = true;
                 };
             }
-            var status = new DockPanel { Background = Ui.Brush("#161B22"), LastChildFill = true };
-            string positionText = "";
-            if (activeFile >= 0 && activeFile < files.Length)
-            {
-                var active = files[activeFile]; string body = active.S("text");
-                var notebook = selectionLessonId == "run-cells" ? selectionState.D("notebook") : Data.Empty;
-                var cells = notebook.Items("cells").ToArray(); int selected = notebook.I("selected", -1);
-                if (notebook.Exists && selected >= 0 && selected < cells.Length) body = cells[selected].S("source");
-                int caret = Math.Max(0, Math.Min(body.Length, notebook.Exists ? notebook.I("caret") : active.I("caret")));
-                int row = body.Substring(0, caret).Count(ch => ch == '\n') + 1;
-                int previousBreak = caret == 0 ? -1 : body.LastIndexOf('\n', caret - 1);
-                string language = selectionLessonId == "run-cells" ? "Jupyter" : active.S("name").EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python";
-                positionText = language + "  ·  UTF-8" + (!notebook.Exists ? "     Ln " + row + ", Col " + (caret - previousBreak) : "");
-            }
-            var position = ReferenceLabel(positionText, 11, Ui.Brush("#A4AEB9"), false);
-            position.Margin = new Thickness(12, 4, 12, 4);
-            DockPanel.SetDock(position, Dock.Right);
-            AutomationProperties.SetAutomationId(position, "SelectionEditorStatus"); status.Children.Add(position);
-            string feedbackText = selectionDemoActive ? "" : selectionState.S("editorNotice");
-            var notice = ReferenceLabel(feedbackText, 12, Ui.Brush("#E2EAF3"), false);
-            notice.TextWrapping = TextWrapping.NoWrap; notice.TextTrimming = TextTrimming.CharacterEllipsis;
-            notice.Margin = new Thickness(12, 3, 0, 3);
-            if (feedbackText.Length > 0)
-            {
-                notice.ToolTip = feedbackText;
-                AutomationProperties.SetAutomationId(notice, "SelectionFeedback");
-                AutomationProperties.SetName(notice, feedbackText);
-            }
-            status.Children.Add(notice);
-            Grid.SetRow(status, problemsOpen ? 3 : 2); Grid.SetColumnSpan(status, 2); editor.Children.Add(status);
             Grid.SetRow(editor, 2); main.Children.Add(editor);
             var switcher = selectionState.D("switcher");
             if (switcher.Exists)
@@ -767,7 +737,7 @@ namespace TouchTypingStudio
                 if (chartData.Length > 0)
                 {
                     var chartRow = new RowDefinition { Height = new GridLength(110) };
-                    editor.RowDefinitions.Insert(2, chartRow); Grid.SetRow(status, 3);
+                    editor.RowDefinitions.Insert(2, chartRow);
                     var result = new Grid { Background = Ui.Brush("#161B22"), Margin = new Thickness(0), ClipToBounds = true };
                     result.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) }); result.ColumnDefinitions.Add(new ColumnDefinition());
                     var summary = new StackPanel { Margin = new Thickness(14, 8, 8, 6) };

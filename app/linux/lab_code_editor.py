@@ -252,6 +252,10 @@ class CodeEditorSurface:
         wide = self.presentation_app == "code" and w >= 870
         rail, tab_h, line_h = (48, 34, 20) if wide else (35, 28, 22)
         self.fill(CODE_BG, x, y, w, h)
+        # Only the dedicated file lessons supply the native status bar.
+        # Other appearances of Code on the desktop keep their own chrome.
+        native_status = bool(self.scene.get("_nativeEditorStatus") and window.get("active"))
+        status_height = 0 if native_status else 19
         if wide:
             self.app_icon("code", x + 9, y + 7, 16)
             self.label("File  Edit  Selection  View  Go  Run  Terminal  Help", x + 35, y + 6, 12, CODE_FG, width=385)
@@ -272,11 +276,11 @@ class CodeEditorSurface:
         split = window.get("split", False)
         other = window.get("otherTab") or {}
         paired_files = window.get("comparisonSplit")
-        self.fill(CODE_BG, x, y, rail, max(1, h - 19))
-        self.fill(CODE_BORDER, x + rail - 1, y, 1, h - 19)
+        self.fill(CODE_BG, x, y, rail, max(1, h - status_height))
+        self.fill(CODE_BORDER, x + rail - 1, y, 1, h - status_height)
         step = 44 if wide else 33
         for i, icon in enumerate(("files", "search", "branch", "terminal", "extensions", "editors")):
-            if y + 28 + i * step >= y + h - 19:
+            if y + 28 + i * step >= y + h - status_height:
                 break
             active_icon = {"explorer": 0, "project-search": 1, "changes": 2, "extensions": 4}.get(window.get("view"), 0)
             if i == active_icon and window.get("sidebar", True):
@@ -304,8 +308,8 @@ class CodeEditorSurface:
         show_tree = window.get("explorerActions") and window.get("focus") in ("explorer", "file-name", "project-search", "project-results")
         sidebar = (min(225,int(w*.24)) if wide else min(155,int(w*.36))) if window.get("sidebar",True) and (w>450 or show_tree and w>275) else 0
         if sidebar:
-            self.fill(CODE_INSET, x + rail, y, sidebar, h - 19)
-            self.fill(CODE_BORDER, x + rail - 1 + sidebar, y, 1, h - 19)
+            self.fill(CODE_INSET, x + rail, y, sidebar, h - status_height)
+            self.fill(CODE_BORDER, x + rail - 1 + sidebar, y, 1, h - status_height)
             self.label({"extensions": "РАСШИРЕНИЯ", "project-search": "ПОИСК", "changes": "SOURCE CONTROL"}.get(
                 window.get("view"), "ПРОВОДНИК"), x + rail + 12, y + 10, 10, CODE_FG)
             if wide:
@@ -357,7 +361,7 @@ class CodeEditorSurface:
                             self.label(entry.get("title",""), left, row_y+2, 12, CODE_FG, width=width)
                     shown = []
                 for i, name in enumerate(shown):
-                    if y + 80 + 22 * i >= y + h - 18:
+                    if y + 80 + 22 * i >= y + h - status_height + 1:
                         break
                     if view == "explorer" and name == window.get("projectRelative"):
                         self.fill(CODE_LIST_SELECTION, x + rail, y + 55 + 22 * i, sidebar - 2, 22)
@@ -373,13 +377,15 @@ class CodeEditorSurface:
         editor_w = w - rail - sidebar - secondary_width
         if secondary_width:
             right = x + w - secondary_width
-            self.fill(CODE_INSET, right, y, secondary_width, h - 19)
-            self.fill(CODE_BORDER, right, y, 1, h - 19)
+            self.fill(CODE_INSET, right, y, secondary_width, h - status_height)
+            self.fill(CODE_BORDER, right, y, 1, h - status_height)
             self.label("ДОПОЛНИТЕЛЬНАЯ ПАНЕЛЬ", right + 9, y + 10, 10, CODE_MUTED,
                        bold=True, width=secondary_width - 18)
         if window.get("focus") in ("changes", "scm-message", "scm-menu") and self.code_working_diff(
                 window.get("sourceControl") or {}, editor_x, y, editor_w, h, tab_h):
-            self.fill(CODE_INSET, x, y + h - 19, w, 19)
+            if native_status:
+                return
+            self.fill(CODE_INSET, x, y + h - status_height, w, 19)
             self.label("Git · " + self.scene.get("terminal",{}).get("branch","main"), x + 9, y + h - 17, 10, CODE_MUTED)
             return
         self.fill(CODE_INSET, editor_x, y, editor_w, tab_h)
@@ -431,7 +437,7 @@ class CodeEditorSurface:
             left += tab_width
         name = tabs[active_index]["title"] if tabs else ""
         body_top = tab_h + 29
-        bottom = h * .54 if window.get("panel") else h - 19
+        bottom = h * .54 if window.get("panel") else h - status_height
         lines_visible = max(1, int((bottom - body_top) / line_h))
         if window.get("active"):
             self._code_diagnostics_visible = []
@@ -439,7 +445,7 @@ class CodeEditorSurface:
         def document(path, body, left, active, syntax, notebook):
             if notebook:
                 self.notebook_page(window, notebook, path, left, y + tab_h, pane,
-                                   (h * .54 if window.get("panel") else h - 20) - tab_h, active)
+                                   (h * .54 if window.get("panel") else h - status_height - 1) - tab_h, active)
                 return
             self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
             cursor = window.get("bodyCursor", 0) if active else 0
@@ -531,7 +537,7 @@ class CodeEditorSurface:
             self.fill(CODE_BORDER, editor_x + pane, y + rule_top, 1, max(1, bottom - rule_top))
         if window.get("panel"):
             panel_top = y if window.get("panelMaximized") else y + h * .54
-            panel_height = y + h - 19 - panel_top
+            panel_height = y + h - status_height - panel_top
             self.fill(CODE_INSET, editor_x, panel_top, editor_w, panel_height)
             if self.scene.get("diagnosticWorkspace") and window.get("focus") != "terminal":
                 self.label("ПРОБЛЕМЫ" if self.scene.get("examMode") else "ПРОБЛЕМЫ · F8",
@@ -590,6 +596,8 @@ class CodeEditorSurface:
                       "find": "Найти", "replace-find": "Найти для замены", "replace-with": "Заменить на",
                       "project-search": "Поиск по проекту", "goto-line": "Перейти к строке"}
             self.editor_picker(window, x, y, w, h, titles[focus])
+        if native_status:
+            return
         self.fill(CODE_BG, x, y + h - 19, w, 19)
         self.fill(CODE_BORDER, x, y + h - 19, w, 1)
         right = min(286, max(110, w * .56))

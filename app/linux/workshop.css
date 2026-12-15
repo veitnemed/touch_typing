@@ -440,3 +440,29 @@ button.shift-folder-item:focus-visible { outline: 2px solid #ceb5ed; outline-off
 .shift-folder-paragraph { color: #ece9ef; font-size: 16px; line-height: 1.4; margin-bottom: 8px; }
 .shift-folder-voice .shift-folder-paragraph { color: #f2e5ce; }
 .shift-folder-meta { color: #b6adbf; font-size: 13px; margin-bottom: 5px; }
+
+/* One live status bar in the simulated editor. No content covers a line of code. */
+.workbench-status { background: #161b22; border-top: 1px solid #30363d; }
+.workbench-status-line { padding: 3px 9px; }
+.workbench-status .workbench-status-marks, .workbench-status .workbench-position {
+    color: #acb7c4; font-size: 11px;
+}
+.workbench-status .workbench-instruction { color: #e6edf3; font-size: 13px; font-weight: 600; }
+.workbench-status .workbench-instruction.selection-wrong { color: #ffb3b7; }
+.workbench-status .workbench-note { color: #edcf93; font-size: 12px; font-weight: 500; }
+.workbench-status .workbench-note.wrong, .workbench-status .workbench-note.field-live-error { color: #ffb3b7; }
+.workbench-status .selection-editor-notice { color: #a7d5fa; }
+.workbench-status .workbench-clock { color: #c9d1d9; font-size: 12px; font-weight: 500; }
+.arcade-window .workbench-status button.workbench-pause,
+.arcade-window .workbench-status button.live-demo-skip {
+    min-height: 22px; padding: 2px 8px; border: 0; border-radius: 3px;
+    background: #212832; color: #d7e3f1; font-size: 12px; font-weight: 500;
+}
+.arcade-window .workbench-status button:hover { background: #32445b; }
+.arcade-window .workbench-status button:focus-visible { outline: 2px solid #79bef4; outline-offset: -2px; }
+.workbench-status .live-demo-panel.live-demo-inline {
+    background: #161b22; border: 0; min-height: 0; padding: 1px 6px;
+}
+.workbench-status .live-demo-action { color: #e6edf3; font-size: 13px; }
+.workbench-status .live-demo-keys { color: #c3e5ff; font-size: 13px; }
+.workbench-status .live-night-result { padding: 12px 18px; }

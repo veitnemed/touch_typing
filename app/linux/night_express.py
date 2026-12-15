@@ -331,8 +331,8 @@ class ExpressCanvas(ReferenceCanvas):
             ),
         )
         hit(w - 90, 0, 30, 25, lambda: self.owner.host.window.minimize())
-        rect(0, 25, 36, h - 48, BAR)
-        rule(35, 25, 1, h - 48)
+        rect(0, 25, 36, h - 25, BAR)
+        rule(35, 25, 1, h - 25)
         # Activity bar: thin vector strokes, matching the native editor icons.
         color("#c6cbd2")
         cr.set_line_width(1.25)
@@ -367,11 +367,11 @@ class ExpressCanvas(ReferenceCanvas):
         cr.move_to(12.5, h - 75)
         cr.curve_to(13, h - 81, 23, h - 81, 23.5, h - 75)
         cr.stroke()
-        label(9, h - 46, "⚙", 18, FG)
+        label(9, h - 23, "⚙", 18, FG)
         side = 147
         left = 36 + side
-        rect(36, 25, side, h - 48, "#0c1118")
-        rule(left - 1, 25, 1, h - 48)
+        rect(36, 25, side, h - 25, "#0c1118")
+        rule(left - 1, 25, 1, h - 25)
         label(52, 35, "EXPLORER", 9)
         label(left - 26, 32, "···", 14)
         label(43, 56, "⌄  NIGHT-EXPRESS", 10, FG, bold=True)
@@ -385,9 +385,9 @@ class ExpressCanvas(ReferenceCanvas):
             label(73, y + 1, file.get("name", ""), 11)
             hit(36, y - 1, side, 18, lambda i=i: self.owner.select_tab(i))
         rule(36, h - 60, side)
-        label(43, h - 56, "›  OUTLINE", 9)
-        rule(36, h - 42, side)
-        label(43, h - 38, "›  TIMELINE", 9)
+        label(43, h - 33, "›  OUTLINE", 9)
+        rule(36, h - 19, side)
+        label(43, h - 15, "›  TIMELINE", 9)
         # Tabs; widths remain legible as the window changes size.
         rect(left, 25, w - left, 27, "#0b1017")
         rule(left, 51, w - left)
@@ -426,22 +426,6 @@ class ExpressCanvas(ReferenceCanvas):
                 mark(left + 100, 58)
                 label(left + 115, 58, files[active].get("name", ""), 9, MUTED)
             self.csv(cr, w, h, left, 77, rect, label, rule)
-        rect(0, h - 23, w, 23, "#101720")
-        rule(0, h - 23, w)
-        label(14, h - 19, "⎇  main", 10)
-        suffix = f"{state.get('solved',0)} / {state.get('total', len((state.get('notebook') or {}).get('cells') or []))}       " + (
-            f"Cell {(state.get('notebook') or {}).get('selected',0)+1} of {len((state.get('notebook') or {}).get('cells') or [])}"
-            if active == 0
-            else self.csv_status()
-        )
-        label(max(left + 10, w - 220), h - 19, suffix, 9)
-        hint = state.get("feedback") if state.get("wrong") else ""
-        if hint:
-            cr.save()
-            cr.rectangle(left + 8, h - 23, max(0, w - left - 230), 23)
-            cr.clip()
-            label(left + 8, h - 19, str(hint), 9, GREEN if state.get("finished") else MUTED)
-            cr.restore()
         if state.get("switcher"):
             sw = state["switcher"]
             sx = max(left + 20, (w - 260) / 2)
@@ -495,7 +479,7 @@ class ExpressCanvas(ReferenceCanvas):
         caret = max(0, min(len(src), f.get("caret", 0)))
         current = src.count("\n", 0, caret)
         line_h = 18
-        visible = max(1, int((h - top - 27) / line_h))
+        visible = max(1, int((h - top - 4) / line_h))
         start = self.owner.csv_scroll.get(active)
         changed = self.owner.csv_caret.get(active) != caret
         resized = self.owner.csv_viewport.get(active) != visible
@@ -505,7 +489,7 @@ class ExpressCanvas(ReferenceCanvas):
         self.owner.csv_caret[active] = caret
         self.owner.csv_viewport[active] = visible
         cr.save()
-        cr.rectangle(left, top, w - left, h - top - 23)
+        cr.rectangle(left, top, w - left, h - top)
         cr.clip()
         offset = sum(len(x) + 1 for x in lines[:start])
         xtext = left + 60
@@ -575,12 +559,12 @@ class ExpressCanvas(ReferenceCanvas):
             label(x + fw - 20, y + 8, "↓", 9)
             label(x + fw - 10, y + 8, "×", 9)
         if len(lines) > visible:
-            rect(w - 4, top, 3, h - top - 23, "#151c25")
+            rect(w - 4, top, 3, h - top, "#151c25")
             rect(
                 w - 4,
-                top + (h - top - 23) * start / max(1, len(lines)),
+                top + (h - top) * start / max(1, len(lines)),
                 3,
-                max(20, (h - top - 23) * visible / max(1, len(lines))),
+                max(20, (h - top) * visible / max(1, len(lines))),
                 "#44536a",
             )
 
@@ -590,7 +574,7 @@ class ExpressCanvas(ReferenceCanvas):
         cells = nb.get("cells") or []
         selected = nb.get("selected", 0)
         line_height, gap = 19, 12
-        viewport_bottom = h - 23
+        viewport_bottom = h
         viewport = viewport_bottom - top
         text_x = left + 85
         text_right = w - 12

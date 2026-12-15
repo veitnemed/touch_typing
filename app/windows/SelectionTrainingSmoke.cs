@@ -549,6 +549,12 @@ internal static partial class LiveUiSmoke
             var scene = Find("FieldScene").Current.BoundingRectangle;
             var progress = Find("SelectionProgress").Current.BoundingRectangle;
             var frame = window.Current.BoundingRectangle;
+            if (SelectionVisible("SelectionEditorStatus"))
+            {
+                var position = Find("SelectionEditorStatus").Current.BoundingRectangle;
+                return scene.Height >= frame.Height * .55 && scene.Top >= frame.Top - 2 &&
+                    scene.Bottom <= position.Top + 2 && position.Bottom <= progress.Bottom + 2 && progress.Bottom <= frame.Bottom + 2;
+            }
             double usable = frame.Bottom-progress.Bottom;
             return usable > 0 && scene.Height >= usable*.55 && scene.Top >= progress.Bottom-3 &&
                 scene.Top <= progress.Bottom+30 && scene.Bottom <= frame.Bottom+2;
@@ -556,6 +562,14 @@ internal static partial class LiveUiSmoke
         var sceneBounds = Find("FieldScene").Current.BoundingRectangle;
         var progressBounds = Find("SelectionProgress").Current.BoundingRectangle;
         var outer = window.Current.BoundingRectangle;
+        if (SelectionVisible("SelectionEditorStatus"))
+        {
+            var position = Find("SelectionEditorStatus").Current.BoundingRectangle;
+            Check(sceneBounds.Height >= outer.Height * .55 && sceneBounds.Top >= outer.Top - 2 &&
+                sceneBounds.Bottom <= position.Top + 2 && position.Bottom <= progressBounds.Bottom + 2 &&
+                progressBounds.Bottom <= outer.Bottom + 2, "file area above the editor status bar " + step);
+            return;
+        }
         double available = outer.Bottom - progressBounds.Bottom;
         Check(available > 0 && sceneBounds.Height >= available*.55 &&
             sceneBounds.Top >= progressBounds.Bottom-3 && sceneBounds.Top <= progressBounds.Bottom+30 &&
@@ -573,9 +587,12 @@ internal static partial class LiveUiSmoke
         var skip = Find("SelectionDemoSkip").Current.BoundingRectangle;
         var progress = Find("SelectionProgress").Current.BoundingRectangle;
         var workspace = Find(workspaceId).Current.BoundingRectangle;
+        bool editor = SelectionVisible("SelectionEditorStatus");
+        bool separate = editor ? workspace.Bottom <= Math.Min(instruction.Top, skip.Top) + 2
+            : progress.Bottom <= workspace.Top + 3;
         Check(instruction.Bottom <= progress.Bottom + 2 && skip.Bottom <= progress.Bottom + 2 &&
-            progress.Bottom <= workspace.Top + 3 && instruction.Right <= skip.Left + 2,
-            "demonstration header is separate from controls and workspace");
+            separate && instruction.Right <= skip.Left + 2,
+            "demonstration is separate from controls and workspace");
     }
 
     private static void CheckRequestedDemo()
@@ -2244,7 +2261,7 @@ internal static partial class LiveUiSmoke
         var panelRect = Find("SelectionProblems").Current.BoundingRectangle;
         var demoRect = Find("SelectionDemoSkip").Current.BoundingRectangle;
         var demoRow = Find("SelectionProblemRow-1").Current.BoundingRectangle;
-        Check(demoRect.Bottom <= panelRect.Top + 2 && demoRow.Top >= panelRect.Top && demoRow.Bottom <= panelRect.Bottom,
+        Check(panelRect.Bottom <= demoRect.Top + 2 && demoRow.Top >= panelRect.Top && demoRow.Bottom <= panelRect.Bottom,
             "F7 leaves the selected problem visible and does not cover the panel");
         CheckDemoHeaderLayout("SelectionEditor");
         CaptureReferenceFrame("problems-demo-" + percent);
@@ -2761,7 +2778,7 @@ internal static partial class LiveUiSmoke
                 string before = Find("SelectionEditor").Current.HelpText, progress = Name("SelectionProgress");
                 Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "scaled editor demonstration starts");
                 var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var code = Find("SelectionEditor").Current.BoundingRectangle;
-                Check(demo.Bottom <= code.Top + 2, "demonstration does not cover editor at " + percent);
+                Check(code.Bottom <= demo.Top + 2, "demonstration does not cover editor at " + percent);
                 CheckDemoHeaderLayout("SelectionEditor");
                 CaptureReferenceFrame("p27-selection-demo-" + percent);
                 Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionEditor", node => node.Current.HelpText == before) && Name("SelectionProgress") == progress; }, "demonstration returns to editor at " + percent);
@@ -2816,7 +2833,7 @@ internal static partial class LiveUiSmoke
                 string progress = Name("SelectionProgress"), notebook = Find("SelectionEditor").Current.HelpText;
                 Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "express demonstration starts at " + percent);
                 var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var current = Find("SelectionEditor").Current.BoundingRectangle;
-                Check(demo.Bottom <= current.Top + 2, "express demonstration does not cover the notebook");
+                Check(current.Bottom <= demo.Top + 2, "express demonstration does not cover the notebook");
                 CheckDemoHeaderLayout("SelectionEditor");
                 CaptureReferenceFrame("p27-express-demo-" + percent);
                 Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && Name("SelectionProgress") == progress && SelectionMatches("SelectionEditor", node => node.Current.HelpText == notebook); }, "express demonstration restores notebook state");

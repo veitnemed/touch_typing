@@ -13,6 +13,85 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
+        private TextBlock editorPosition, editorProblems;
+
+        private bool UsesEditorStatus
+        {
+            get { return !selectionLessonId.StartsWith("field-", StringComparison.Ordinal) ||
+                         selectionLessonId.StartsWith("field-code-", StringComparison.Ordinal); }
+        }
+
+        private static string ActiveFilePosition(Data state)
+        {
+            var window = state.D("scene").Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "code");
+            var files = state.Items("files").ToArray();
+            int index = state.I("active");
+            var file = index >= 0 && index < files.Length ? files[index] : Data.Empty;
+            var notebook = window != null ? window.D("notebook") : state.D("notebook");
+            if (notebook.Exists && (window != null || !state.S("lessonId").Equals("night-express") || index == 0))
+            {
+                int count = notebook.Items("cells").Count();
+                string mode = window != null && window.S("focus") != "body" ? "Фокус вне блокнота"
+                    : notebook.B("editing") ? "Редактирование" : "Выбор ячеек";
+                if (count > 0) return "Ячейка " + (notebook.I("selected") + 1) + "/" + count + "  ·  " + mode;
+            }
+            string body = window == null ? file.S("text") : window.S("body");
+            int caret = Math.Max(0, Math.Min(body.Length, window == null ? file.I("caret") : window.I("bodyCursor")));
+            int row = body.Substring(0, caret).Count(ch => ch == '\n') + 1;
+            int previous = caret == 0 ? -1 : body.LastIndexOf('\n', caret - 1);
+            string path = (window == null ? file.S("name") : window.S("url")).ToLowerInvariant();
+            string language = path.EndsWith(".py") ? "Python" : path.EndsWith(".json") ? "JSON" :
+                path.EndsWith(".csv") ? "CSV" : path.EndsWith(".md") ? "Markdown" : "Текст";
+            return language + "  ·  UTF-8    Ln " + row + ", Col " + (caret - previous);
+        }
+
+        private void UpdateEditorPosition(Data state)
+        {
+            if (editorPosition != null) editorPosition.Text = ActiveFilePosition(state);
+            if (editorProblems != null)
+            {
+                int issues = state.D("scene").I("diagnosticProblemCount");
+                editorProblems.Text = issues.ToString();
+                AutomationProperties.SetName(editorProblems, "Проблем в файлах · " + issues);
+            }
+        }
+
+        private void AddEditorContext(DockPanel line)
+        {
+            var state = selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length
+                ? selectionDemoSteps[selectionDemoIndex].D("state") : selectionState;
+            editorPosition = ExpressText("", 11, "#acb7c4");
+            editorPosition.Margin = new Thickness(10, 0, 6, 0);
+            AutomationProperties.SetAutomationId(editorPosition, "SelectionEditorStatus");
+            DockPanel.SetDock(editorPosition, Dock.Right); line.Children.Add(editorPosition);
+            if (!selectionDemoActive && selectionLessonId.StartsWith("field-code-", StringComparison.Ordinal))
+            {
+                var marks = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 12, 0) };
+                var branch = ExpressText(state.D("scene").D("terminal").S("branch", "main"), 11, "#acb7c4");
+                branch.MaxWidth = 78; branch.TextTrimming = TextTrimming.CharacterEllipsis;
+                marks.Children.Add(branch);
+                var icon = new System.Windows.Shapes.Path {
+                    Data = Geometry.Parse("M7 1 A6,6 0 1 1 6.99,1 M4.5 4.5 L9.5 9.5 M4.5 9.5 L9.5 4.5"),
+                    Stroke = Ui.Brush("#acb7c4"), StrokeThickness = 1.2, Width = 14, Height = 14,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 3, 0) };
+                marks.Children.Add(icon);
+                editorProblems = ExpressText("", 11, "#acb7c4");
+                AutomationProperties.SetAutomationId(editorProblems, "SelectionEditorProblems");
+                marks.Children.Add(editorProblems);
+                DockPanel.SetDock(marks, Dock.Left); line.Children.Add(marks);
+            }
+            UpdateEditorPosition(state);
+            string noticeText = selectionDemoActive ? "" : state.S("editorNotice");
+            if (noticeText.Length > 0)
+            {
+                var notice = ExpressText(noticeText, 12, "#a7d5fa");
+                notice.ToolTip = noticeText; notice.TextWrapping = TextWrapping.Wrap; notice.MaxWidth = 270;
+                AutomationProperties.SetAutomationId(notice, "SelectionFeedback");
+                DockPanel.SetDock(notice, Dock.Right); line.Children.Add(notice);
+            }
+        }
+
         private int livePracticeSeconds = 600;
         private DispatcherTimer selectionPollTimer;
         private DateTime selectionLastPoll = DateTime.MinValue;
@@ -99,10 +178,10 @@ namespace TouchTypingStudio
             selectionScrollPositions.Clear(); selectionEditorScroll = null;
             selectionScrollFile = selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
         }
-        private static string SelectionPracticeCaption(Data practice)
+        private static string SelectionPracticeCaption(Data practice, bool compact = false)
         {
             int remaining = Math.Max(0, practice.I("remaining"));
-            string value = "Осталось " + (remaining / 60).ToString("00") + ":" + (remaining % 60).ToString("00");
+            string value = (compact ? "" : "Осталось ") + (remaining / 60).ToString("00") + ":" + (remaining % 60).ToString("00");
             return value;
         }
         private void UpdateSelectionPracticeStatus()
@@ -119,6 +198,7 @@ namespace TouchTypingStudio
         }
         private string SelectionHeaderCaption(Data practice)
         {
+            if (UsesEditorStatus) return SelectionPracticeCaption(practice, compact: true);
             string caption = SelectionPracticeCaption(practice);
             var story = selectionState.D("story");
             if (story.Exists && story.I("required") > 0)
@@ -136,12 +216,22 @@ namespace TouchTypingStudio
         {
             selectionPracticeStatus = null;
             var practice = selectionState.D("practice");
-            foreach (UIElement child in frame.Children) Grid.SetRow(child, Grid.GetRow(child) + 1);
-            frame.RowDefinitions.Insert(0, new RowDefinition { Height = GridLength.Auto });
-            var band = new StackPanel { Background = Ui.Brush("#202a37") };
-            var line = new DockPanel { Margin = new Thickness(18, 10, 18, 8), LastChildFill = true };
+            bool editor = UsesEditorStatus;
+            int row = editor ? frame.RowDefinitions.Count : 0;
+            if (!editor)
+                foreach (UIElement child in frame.Children) Grid.SetRow(child, Grid.GetRow(child) + 1);
+            frame.RowDefinitions.Insert(row, new RowDefinition { Height = GridLength.Auto });
+            var band = new StackPanel { Background = Ui.Brush(editor ? "#161b22" : "#202a37") };
+            var line = new DockPanel { Margin = editor ? new Thickness(9, 3, 9, 3) : new Thickness(18, 10, 18, 8),
+                LastChildFill = true };
             string pauseLabel = selectionState.S("app") == "terminal" ? "Пауза · F9" : ActiveFieldIssue(selectionState).Exists ? "Пауза" : "Пауза · Esc";
             var pause = ActionButton(pauseLabel, PauseSelection); selectionPauseButton = pause;
+            if (editor)
+            {
+                pause.MinHeight = 24; pause.Padding = new Thickness(7, 2, 7, 2);
+                pause.Margin = new Thickness(6, 0, 0, 0); pause.FontSize = 12;
+                pause.Background = Ui.Brush("#212832"); pause.BorderBrush = Ui.Brush("#30363d");
+            }
             pause.GotKeyboardFocus += delegate { SetSelectionNotebookHostActive(false); };
             pause.LostKeyboardFocus += delegate { SetSelectionNotebookHostActive(true); };
             AutomationProperties.SetAutomationId(pause, "SelectionPause");
@@ -158,11 +248,17 @@ namespace TouchTypingStudio
             }
             if (practice.Exists && !practice.B("done"))
             {
-                selectionPracticeStatus = ExpressText(SelectionHeaderCaption(practice), 14, "#c6d9e7");
+                selectionPracticeStatus = ExpressText(SelectionHeaderCaption(practice), editor ? 12 : 14, "#c6d9e7");
                 selectionPracticeStatus.Margin = new Thickness(12, 0, 14, 0);
                 AutomationProperties.SetAutomationId(selectionPracticeStatus, "LivePracticeStatus");
                 DockPanel.SetDock(selectionPracticeStatus, Dock.Right); line.Children.Add(selectionPracticeStatus);
             }
+            else if (editor && selectionState.I("total") > 0)
+            {
+                var count = ExpressText(selectionState.I("solved") + "/" + selectionState.I("total"), 12, "#c9d1d9");
+                DockPanel.SetDock(count, Dock.Right); line.Children.Add(count);
+            }
+            if (editor) AddEditorContext(line);
             string instruction = selectionState.S("task");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("objective");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("hint");
@@ -190,7 +286,7 @@ namespace TouchTypingStudio
             }
             else
             {
-                var task = ExpressText(instruction, 17, "#f0f5f8", true);
+                var task = ExpressText(instruction, editor ? 14 : 17, "#f0f5f8", true);
                 task.TextWrapping = TextWrapping.Wrap; task.Margin = new Thickness(0, 0, 16, 0);
                 AutomationProperties.SetAutomationId(task, "SelectionTask"); line.Children.Add(task);
             }
@@ -221,10 +317,10 @@ namespace TouchTypingStudio
             }
             if (!String.IsNullOrWhiteSpace(hintText))
             {
-                var hint = ExpressText(hintText, 14, "#f3d09a"); hint.TextWrapping = TextWrapping.Wrap; hint.LineHeight = 20;
-                hint.Margin = new Thickness(18, 0, 18, 8); AutomationProperties.SetAutomationId(hint, showCorrection ? "SelectionFeedback" : showEntryCue ? "SelectionEntryCue" : "SelectionHint"); band.Children.Add(hint);
+                var hint = ExpressText(hintText, editor ? 13 : 14, "#f3d09a"); hint.TextWrapping = TextWrapping.Wrap; hint.LineHeight = 20;
+                hint.Margin = editor ? new Thickness(9, 0, 9, 3) : new Thickness(18, 0, 18, 8); AutomationProperties.SetAutomationId(hint, showCorrection ? "SelectionFeedback" : showEntryCue ? "SelectionEntryCue" : "SelectionHint"); band.Children.Add(hint);
             }
-            var bar = new ProgressBar { Height = 4, Minimum = 0, Maximum = Math.Max(1, selectionState.I("total", 1)),
+            var bar = new ProgressBar { Height = editor ? 2 : 4, Minimum = 0, Maximum = Math.Max(1, selectionState.I("total", 1)),
                 Value = Math.Min(Math.Max(0, selectionState.I("solved")), Math.Max(1, selectionState.I("total", 1))),
                 Foreground = Ui.Brush("#b9d8e9"), Background = Ui.Brush("#344555"), Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(bar, "SelectionProgress");
@@ -232,7 +328,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(bar, progress);
             AutomationProperties.SetHelpText(bar, "Выполнено " + progress);
             band.Children.Add(bar);
-            Grid.SetRow(band, 0); frame.Children.Add(band);
+            Grid.SetRow(band, row); frame.Children.Add(band);
         }
         private void FinishSelectionPractice()
         {

@@ -20,9 +20,9 @@ from lab_view import DesktopView
 
 class ActivityMark(ReferenceCanvas):
     """Non-interactive counterpart of the workbench rail in the file exercises."""
-    def __init__(self, name):
+    def __init__(self, name, size=18):
         self.name = name
-        super().__init__(self.draw, 18)
+        super().__init__(self.draw, size)
         self.set_halign(Gtk.Align.CENTER)
         if name == "files":
             self.add_css_class("selection-vscode-active")
@@ -45,6 +45,87 @@ class ActivityMark(ReferenceCanvas):
             cr.set_line_width(outer - inner)
             cr.arc(cx, cy, (outer + inner) / 2, 0, math.tau)
             cr.stroke()
+
+
+def editor_caption(state):
+    """The timer and step count are alternatives, never two progress meters."""
+    practice = state.get("practice") or {}
+    if practice.get("duration"):
+        return practice_label(practice)
+    total = state.get("total") or 0
+    return f'{state.get("solved", 0)}/{total}' if total else ""
+
+
+def editor_position(window):
+    """Read the same UTF-16 caret and notebook mode as the file surface."""
+    notebook = window.get("notebook")
+    if notebook:
+        mode = ("Фокус вне блокнота" if window.get("focus") != "body" else
+                "Редактирование" if notebook.get("editing") else "Выбор ячеек")
+        return f'Ячейка {notebook.get("selected", 0) + 1}/{len(notebook.get("cells") or [])}  ·  {mode}'
+    before = (window.get("body") or "").encode("utf-16-le")[:max(0, window.get("bodyCursor", 0)) * 2]
+    before = before.decode("utf-16-le", "ignore")
+    line = before.count("\n") + 1
+    col = len(before.rsplit("\n", 1)[-1].encode("utf-16-le")) // 2 + 1
+    path = window.get("url") or ""
+    language = "Python" if path.lower().endswith(".py") else "Текст"
+    return f"Стр {line}, стлб {col}   UTF-8   {language}"
+
+
+class EditorStatus(Gtk.Overlay):
+    """One workbench status bar. The instruction never becomes part of a file."""
+    def __init__(self, task, notes, position, clock, pause, *, branch=False, issues=False, notice=None):
+        super().__init__()
+        self.set_hexpand(True)
+        self.add_css_class("workbench-status")
+        bind_name(self, "Строка состояния редактора")
+        self.body = row(12, "workbench-status-line")
+        self.markers = row(7, "workbench-status-marks")
+        self.position = position
+        if branch:
+            self.branch = text("main")
+            self.branch.set_max_width_chars(10)
+            self.branch.set_ellipsize(Pango.EllipsizeMode.END)
+            add(self.markers, ActivityMark("branch", 14), self.branch)
+        if issues:
+            self.issues = text("0")
+            add(self.markers, ActivityMark("error", 14), self.issues, ActivityMark("warning", 14), text("0"))
+        if branch or issues:
+            self.body.append(self.markers)
+        messages = box(Gtk.Orientation.VERTICAL, 1)
+        messages.set_valign(Gtk.Align.CENTER)
+        for message in (task, *notes):
+            message.set_xalign(0)
+            message.set_width_chars(1)
+            message.set_wrap(True)
+            message.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            message.add_css_class("workbench-instruction" if message is task else "workbench-note")
+            if notice is not None and message is task:
+                notice.set_max_width_chars(40)
+                messages.append(add(row(10), expand(task), notice))
+            else:
+                messages.append(message)
+        position.add_css_class("workbench-position")
+        clock.add_css_class("workbench-clock")
+        pause.add_css_class("workbench-pause")
+        pause.set_valign(Gtk.Align.CENTER)
+        add(self.body, expand(messages), position, clock, pause)
+        self.set_child(self.body)
+
+    def demonstration(self, visible):
+        self.body.set_opacity(0.0 if visible else 1.0)
+        self.body.set_can_target(not visible)
+
+    def document(self, scene, active, finished):
+        self.markers.set_visible(not finished)
+        self.position.set_visible(not finished)
+        if finished:
+            return
+        self.branch.set_label((scene.get("terminal") or {}).get("branch") or "main")
+        problems = str(scene.get("diagnosticProblemCount", 0))
+        self.issues.set_label(problems)
+        bind_name(self.issues, "Проблем в файлах · " + problems)
+        self.position.set_label(editor_position(active))
 
 
 def display_shortcut(value):
@@ -528,7 +609,9 @@ class LiveDemonstration:
         add(self.panel, heading, self.frame_revealer)
         self.panel.set_visible(False)
         overlay.add_overlay(self.panel)
-        overlay.set_measure_overlay(self.panel, False)
+        # The editor has no fixed demo dock. Measure wrapped F7 text in the
+        # status bar and return the space to the document on dismissal.
+        overlay.set_measure_overlay(self.panel, isinstance(overlay, EditorStatus))
         click = Gtk.GestureClick()
         click.set_button(0)
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -1415,15 +1498,12 @@ class SelectionLive(Gtk.Box):
         self.eyebrow = text("VS CODE", "selection-eyebrow")
         self.cue = LiveCue()
         self.task = text("", "selection-task", wrap=True)
-        heading = add(box(Gtk.Orientation.VERTICAL, 0), self.task)
-        self.pause_button = button("Пауза  Esc", self.pause, "reference-quiet")
-        self.pause_button.set_valign(Gtk.Align.START)
+        self.pause_button = button("Пауза  Esc", self.pause, "workbench-pause")
         self.demo_button = button("Показать · F7", self.toggle_demo, "live-demo-trigger")
         self.demo_button.set_valign(Gtk.Align.START)
         self.demo_button.set_visible(False)
         self.practice_status = text("", "live-practice-status")
         self.practice_status.set_visible(False)
-        self.header = None
         self.progress = text("", "selection-progress")
         self.segments = []
         self.segment_groups = row(9, "selection-segment-groups")
@@ -1434,31 +1514,13 @@ class SelectionLive(Gtk.Box):
                 group.append(segment)
                 self.segments.append(segment)
             self.segment_groups.append(group)
-        self.practice_meter = Gtk.ProgressBar()
-        self.practice_meter.add_css_class("live-minimal-progress")
-        self.practice_meter.set_hexpand(False)
-        self.progress_row = add(row(0), self.practice_meter)
-        self.progress_row.set_size_request(150, -1)
-        hud_controls = add(box(Gtk.Orientation.VERTICAL, 3), self.practice_status, self.progress_row, self.pause_button)
-        self.pause_button.remove_css_class("reference-quiet")
-        self.pause_button.add_css_class("live-minimal-pause")
-        self.header = add(row(12), expand(heading), self.demo_button, hud_controls)
-        # One reserved two-line status area: goal/clipboard, feedback and F1
-        # share the same allocation so errors and completed stages do not jump.
         self.meta = text("", "selection-meta", wrap=True)
         self.meta.set_lines(2)
         self.meta.set_max_width_chars(70)
         self.meta.set_ellipsize(Pango.EllipsizeMode.END)
         self.feedback = text("", "selection-feedback", wrap=True)
-        self.feedback.set_lines(2)
-        self.feedback.set_max_width_chars(48)
-        self.feedback.set_ellipsize(Pango.EllipsizeMode.END)
         self.indicators = text("", "selection-indicators")
-        self.meta_row = add(row(0), expand(self.feedback))
-        self.info_content = add(box(Gtk.Orientation.VERTICAL, 2, "selection-live-hud"), self.header, self.meta_row)
-        self.info_overlay = Gtk.Overlay(child=self.info_content)
-        self.info_overlay.set_size_request(-1, 88)
-        self.hint = text("", "selection-hint", wrap=True)
+        self.hint = text("", "workbench-note", wrap=True)
         self.workspace = box(Gtk.Orientation.VERTICAL, 0, "selection-workspace")
         menu = text("  ◇   File   Edit   Selection   View   Go   Run   Terminal   Help", "selection-vscode-menu")
         self.window_title = text("VS Code", "selection-vscode-title")
@@ -1560,13 +1622,6 @@ class SelectionLive(Gtk.Box):
         add(self.chart_legend, self.chart_legend_first, self.chart_legend_second)
         add(self.chart_panel, self.chart_caption, self.chart_title, self.chart_subtitle,
             self.chart, self.chart_legend)
-        self.hint.set_halign(Gtk.Align.CENTER)
-        self.hint.set_valign(Gtk.Align.END)
-        self.hint.set_margin_start(16)
-        self.hint.set_margin_end(16)
-        self.hint.set_margin_bottom(14)
-        self.hint.set_can_target(False)
-        editor_overlay.add_overlay(self.hint)
         self.preview = box(Gtk.Orientation.VERTICAL, 0, "selection-preview")
         self.preview.set_size_request(320, -1)
         self.preview_title = text("", "selection-preview-title")
@@ -1639,14 +1694,12 @@ class SelectionLive(Gtk.Box):
         else:
             self.editor_stack.append(self.terminal)
         self.status = text("Python    UTF-8")
-        self.editor_notice = text("", "selection-editor-notice")
-        self.editor_notice.set_single_line_mode(True)
-        self.editor_notice.set_width_chars(1)
-        self.editor_notice.set_ellipsize(Pango.EllipsizeMode.END)
-        self.editor_stack.append(add(row(12, "selection-status"), expand(self.editor_notice), self.status))
+        self.editor_notice = text("", "selection-editor-notice", wrap=True)
+        self.info_overlay = EditorStatus(self.task, (self.feedback, self.hint), self.status,
+                                         self.practice_status, self.pause_button, notice=self.editor_notice)
+        self.workspace.append(self.info_overlay)
         self.workspace_overlay = Gtk.Overlay(child=self.workspace)
         self.append(expand(self.workspace_overlay, True))
-        self.append(self.info_overlay)
         self.panel = box(Gtk.Orientation.VERTICAL, 10, "selection-panel")
         self.panel.set_valign(Gtk.Align.START)
         self.panel_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -1671,9 +1724,7 @@ class SelectionLive(Gtk.Box):
         self.demo.toggle()
 
     def set_demo_hud_visible(self, visible):
-        self.info_content.set_opacity(0.0 if visible else 1.0)
-        self.info_content.set_can_target(not visible)
-        self.info_overlay.set_size_request(-1, 88)
+        self.info_overlay.demonstration(visible)
 
     def show_demo_frame(self, state):
         real = self.state
@@ -2019,16 +2070,9 @@ class SelectionLive(Gtk.Box):
             pass
 
     def update_practice_status(self, state):
-        practice = state.get("practice")
-        caption = practice_label(practice)
-        self.practice_status.set_label(("Осталось " + caption) if practice and practice.get("duration") and caption else caption)
-        self.practice_status.set_visible(bool(practice) and not state.get("finished"))
-        if practice and practice.get("duration"):
-            fraction = max(0, min(1, practice.get("remaining", 0) / practice["duration"]))
-        else:
-            total = state.get("total", 0) or 0
-            fraction = max(0, min(1, state.get("solved", 0) / total)) if total else 0
-        self.practice_meter.set_fraction(fraction)
+        caption = editor_caption(state)
+        self.practice_status.set_label(caption)
+        self.practice_status.set_visible(bool(caption) and not state.get("finished"))
 
     def render(self, state):
         if not state:
@@ -2134,20 +2178,18 @@ class SelectionLive(Gtk.Box):
             self.hint.set_label(hint)
             self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
             self.workspace.set_visible(not paused and not finished)
-            self.workspace_overlay.set_visible(not finished)
+            self.workspace_overlay.set_visible(not paused and not finished)
             self.info_overlay.set_visible(not finished)
             if finished:
                 self.add_css_class("editor-completed")
             else:
                 self.remove_css_class("editor-completed")
             self.task.set_visible(not paused and not finished)
-            self.progress_row.set_visible(not paused and not finished)
-            self.meta_row.set_visible(show_correction)
-            self.header.set_visible(not paused and not finished)
         # Update before the content/selection cache. Ctrl+C can have feedback
         # without moving the caret, changing the document or scoring a step.
         notice = "" if getattr(self, "_rendering_demo", False) else state.get("editorNotice", "")
         self.editor_notice.set_label(notice)
+        self.editor_notice.set_visible(bool(notice))
         self.editor_notice.set_tooltip_text(notice or None)
         self.panel_scroll.set_visible(bool(paused or finished))
         panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), str(state.get("saveError") or ""), repr(state.get("practice")) if finished else bool(state.get("practice")), state.get("session") if finished else None)

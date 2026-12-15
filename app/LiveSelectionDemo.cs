@@ -104,7 +104,7 @@ namespace TouchTypingStudio
         private void RenderSelection()
         {
             if (!selectionRunning) return;
-            selectionPracticeStatus = null;
+            selectionPracticeStatus = editorPosition = editorProblems = null;
             SetSelectionEditorHeader(!IsExpressMission(selectionLessonId) && !selectionState.B("paused") && !selectionState.B("finished") && !PracticeFinished(selectionState));
             Data original = selectionState;
             selectionSceneStory = original.D("story");

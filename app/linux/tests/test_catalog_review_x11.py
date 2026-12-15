@@ -150,6 +150,7 @@ class ReviewRoute(EditorWindow):
         yield from self.chord("Right")
         assert view.state["notebook"]["caret"] == 4
         yield from self.proof("notebook-navigation", scale)
+        self.check_editor_status(view.info_overlay, view.editor_row, view.task, view.pause_button, scale)
         yield from self.chord("Esc")
         yield from self.chord("Up")
         yield from self.chord("LCtrl+Enter")

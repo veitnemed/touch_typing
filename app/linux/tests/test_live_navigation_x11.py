@@ -137,10 +137,12 @@ class NavigationAuditWindow(FieldWindow):
         assert not (after.get("fieldPage") or {}).get("activeIssue")
         assert "Esc" in view.canvas.pause_button.get_label()
         yield from self.proof("field-07-corrected-diagnostic", scale)
+        assert view.canvas.hud_overlay.issues.get_label() == "3"
         print('DIAGNOSTICS AFTER', view.state['scene']['diagnosticProblemCount'], flush=True)
         yield from self.chord("LCtrl+Z")
         assert view.state['scene']['diagnosticProblemCount'] == initial_count
         yield from self.proof("field-07-undo-diagnostic", scale)
+        assert view.canvas.hud_overlay.issues.get_label() == "4"
         assert any(mark[0] == before['bodyCursor'] for mark in view.canvas.desktop._code_diagnostics_visible)
         print('DIAGNOSTICS UNDO', view.state['scene']['diagnosticProblemCount'], flush=True)
         yield from self.chord("LShift+;")
@@ -217,6 +219,9 @@ class NavigationAuditWindow(FieldWindow):
             assert view.state["cursor"] == index
             yield from self.sequence("Esc", "LCtrl+L", "LCtrl+L")
             yield from self.proof(f"journal-block-{step + 1}", scale)
+            canvas = view.canvas
+            self.check_editor_status(canvas.hud_overlay, canvas.stage, canvas.task, canvas.pause_button, scale)
+            assert canvas.desktop.scene["_nativeEditorStatus"] and not canvas.progress.get_mapped()
             yield from self.sequence("LCtrl+C", "LAlt+1", "LCtrl+End", "LCtrl+V")
             expected += "\n".join(rows[index:index+2]) + "\n"
             assert current_window(view.state)["body"] == expected

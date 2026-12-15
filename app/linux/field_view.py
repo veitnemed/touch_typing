@@ -3,7 +3,7 @@
 from gi.repository import Gtk, Pango
 
 from lab_view import DesktopView
-from selection_live import LiveCue, practice_label, instruction_with_focus, format_accuracy
+from selection_live import EditorStatus, LiveCue, editor_caption, practice_label, instruction_with_focus, format_accuracy
 from studio_widgets import add, box, button, clear, expand, row, text
 
 
@@ -56,14 +56,20 @@ class FieldCanvas(Gtk.Box):
         self.progress.set_size_request(96, -1)
         self.controls = text("", "field-live-controls")
         self.cue = LiveCue()
-        detail = add(box(Gtk.Orientation.VERTICAL, 3), self.task, self.feedback, self.hint)
-        detail.set_hexpand(True)
         self.pause_button = button("Пауза  ·  Esc", self.owner.pause, "live-minimal-pause")
-        sidebar = add(box(Gtk.Orientation.VERTICAL, 5), self.status, self.progress, self.pause_button)
         self.demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
         self.demo_button.set_visible(False)
-        sidebar.set_size_request(145, -1)
-        self.hud = add(row(16, "field-live-hud"), detail, sidebar)
+        self.editor = self.owner.mission_id.startswith("field-code-")
+        if self.editor:
+            self.hud_overlay = EditorStatus(self.task, (self.feedback, self.hint), text(), self.status,
+                                            self.pause_button, branch=True, issues=True)
+            self.hud = self.hud_content = self.hud_overlay.body
+        else:
+            detail = add(box(Gtk.Orientation.VERTICAL, 3), self.task, self.feedback, self.hint)
+            detail.set_hexpand(True)
+            sidebar = add(box(Gtk.Orientation.VERTICAL, 5), self.status, self.progress, self.pause_button)
+            sidebar.set_size_request(145, -1)
+            self.hud = add(row(16, "field-live-hud"), detail, sidebar)
         self.coach_task = text("", "field-coach-task", wrap=True)
         self.coach_task.set_hexpand(True)
         self.coach_shell = text("", "field-coach-shell")
@@ -88,16 +94,19 @@ class FieldCanvas(Gtk.Box):
                              self.coach_explanation, self.coach_example,
                              self.coach_feedback, self.coach_help, self.coach_actions)
         self.coach_hud.set_visible(False)
-        self.hud_content = add(box(Gtk.Orientation.VERTICAL, 0), self.hud, self.coach_hud)
-        self.hud_overlay = Gtk.Overlay(child=self.hud_content)
-        self.hud_overlay.set_size_request(-1, 88)
-        self.hud_overlay.set_hexpand(True)
+        if not self.editor:
+            self.hud_content = add(box(Gtk.Orientation.VERTICAL, 0), self.hud, self.coach_hud)
+            self.hud_overlay = Gtk.Overlay(child=self.hud_content)
+            self.hud_overlay.set_size_request(-1, 88)
+            self.hud_overlay.set_hexpand(True)
         self.append(self.hud_overlay)
         self.set_focusable(True)
 
     def set_demo_hud_visible(self, visible):
-        # Opacity preserves the exact allocation while replacing every HUD
-        # element with the demonstration; no stale controls shine through.
+        if self.editor:
+            self.hud_overlay.demonstration(visible)
+            return
+        # Preserve the allocation in the desktop and terminal workspaces.
         self.hud_content.set_opacity(0.0 if visible else 1.0)
         self.hud_content.set_can_target(not visible)
         self.hud_overlay.set_size_request(-1, 88)
@@ -158,6 +167,11 @@ class FieldCanvas(Gtk.Box):
                 if (not scene.get("switcher") and state.get("switcher") and
                         any(window.get("active") and window.get("app") == "code" for window in windows)):
                     scene["fieldEditorSwitcher"] = {"rows": state["switcher"], "index": state["preview"]}
+        if self.editor:
+            # The workbench already has an accessible GTK status bar.
+            scene = dict(scene, _nativeEditorStatus=True)
+            active = next((item for item in windows if item.get("active")), {})
+            self.hud_overlay.document(scene, active, state.get("finished"))
         self.desktop.presentation_app = scene.get("presentationApp") or ("windows" if state.get("windows") else "ubuntu")
         self.desktop.update(scene)
         finished, paused = bool(state.get("finished")), bool(state.get("paused"))
@@ -166,7 +180,10 @@ class FieldCanvas(Gtk.Box):
             return
         # Reserve enough room for every demo frame during an active lesson;
         # a finished result needs only its own natural height.
-        self.hud_overlay.set_size_request(-1, -1 if finished else 88)
+        if self.editor:
+            self.hud_overlay.set_visible(not paused)
+        else:
+            self.hud_overlay.set_size_request(-1, -1 if finished else 88)
         task = state.get("task") or ""
         if isinstance(task, dict):
             task = task.get("title") or task.get("text") or ""
@@ -237,7 +254,7 @@ class FieldCanvas(Gtk.Box):
         practice = state.get("practice") or {}
         fraction = (practice.get("remaining", 0) / practice["duration"] if practice.get("duration") else solved / total if total else 0)
         self.progress.set_fraction(max(0, min(1, fraction)))
-        self.progress.set_visible(not finished)
+        self.progress.set_visible(not finished and not self.editor)
         modal = bool(state.get("consumesEscape")) or bool(state.get("switcher")) or any(
             scene.get(name) for name in ("overview", "desktopOverlay", "switcher")) or state.get("field") not in (None, "", "terminal")
         controls = "Esc · отмена   ·   F1" if modal else "Esc · пауза   ·   F1"
@@ -285,6 +302,8 @@ class FieldCanvas(Gtk.Box):
             clock = "" if self.desktop.system_shell_visible() or self.story_time_in_document(story_time) else story_time
             prefix = " · ".join(part for part in (clock, chapter) if part)
             status = "\n".join(part for part in (prefix, status) if part)
+        if self.editor and not state.get("finished"):
+            status = editor_caption(state)
         self.status.set_label(status)
         self.status.set_visible(bool(status))
         if practice.get("duration"):

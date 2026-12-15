@@ -5,7 +5,7 @@ from copy import copy
 from gi.repository import Gdk, GLib, Gtk
 
 from night_express import ExpressCanvas
-from selection_live import (LiveCue, LiveDemonstration, PracticePoller, practice_label,
+from selection_live import (EditorStatus, LiveCue, LiveDemonstration, PracticePoller, editor_caption,
                             same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus,
                             practice_result_widget, cycle_practice_focus, start_recall, workspace_request)
 
@@ -77,20 +77,14 @@ class ExpressView(Gtk.Box):
             self.night_status = text("", "live-practice-status")
             self.night_status.set_visible(False)
             self.night_instruction = text("", "live-night-instruction", wrap=True)
-            self.night_instruction.set_lines(2)
             self.night_hint = text("", "selection-feedback", wrap=True)
             self.night_hint.set_visible(False)
-            self.night_progress = Gtk.ProgressBar()
-            self.night_progress.add_css_class("live-minimal-progress")
-            self.night_progress.set_hexpand(False)
-            self.night_progress.set_size_request(150, -1)
-            self.night_pause = button("Пауза  ·  Esc", self.pause, "live-minimal-pause")
+            self.night_pause = button("Пауза  ·  Esc", self.pause, "workbench-pause")
             self.demo_button.set_visible(False)
-            night_controls = add(box(Gtk.Orientation.VERTICAL, 3), self.night_status, self.night_progress, self.night_pause)
-            self.night_demo_bar = add(box(Gtk.Orientation.VERTICAL, 2, "selection-live-hud"),
-                                      add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3), self.night_instruction, self.night_hint)), night_controls))
-            self.night_demo_overlay = Gtk.Overlay(child=self.night_demo_bar)
-            self.night_demo_overlay.set_size_request(-1, 88)
+            self.night_position = text()
+            self.night_demo_overlay = EditorStatus(self.night_instruction, (self.night_hint,), self.night_position,
+                                                   self.night_status, self.night_pause, branch=True)
+            self.night_demo_bar = self.night_demo_overlay.body
             placement = self.night_demo_overlay
         self.demo = LiveDemonstration(self, placement, target,
                                       self.show_demo_frame, self.restore_demo_frame, inline=True)
@@ -105,8 +99,7 @@ class ExpressView(Gtk.Box):
 
     def set_demo_hud_visible(self, visible):
         if hasattr(self, "night_demo_bar"):
-            self.night_demo_bar.set_opacity(0.0 if visible else 1.0)
-            self.night_demo_bar.set_can_target(not visible)
+            self.night_demo_overlay.demonstration(visible)
 
     @property
     def demo_active(self):
@@ -250,17 +243,20 @@ class ExpressView(Gtk.Box):
             else: self.night_demo_bar.remove_css_class("live-night-result")
             self.night_instruction.set_label(str(instruction))
             hint = "Enter — заново  ·  Esc — к тренировкам" if single_done else str(state.get("hint") or "")
+            if state.get("wrong") and not single_done:
+                hint = "  ·  ".join(dict.fromkeys(part for part in (state.get("feedback"), hint) if part))
             self.night_hint.set_label(hint)
             self.night_hint.set_visible(bool(hint) and not state.get("paused"))
             self.night_pause.set_visible(not single_done)
-            self.night_progress.set_visible(not single_done)
-            self.night_demo_overlay.set_size_request(-1, -1 if single_done else 88)
-            total = state.get("total", 0) or 0
-            fraction = (practice.get("remaining", 0) / practice["duration"] if practice.get("duration")
-                        else state.get("solved", 0) / total if total else 0)
-            self.night_progress.set_fraction(max(0, min(1, fraction)))
+            self.night_demo_overlay.markers.set_visible(not single_done)
+            self.night_position.set_visible(not single_done)
+            if state.get("active", 0) == 0:
+                book = state.get("notebook") or {}
+                self.night_position.set_label(f'Ячейка {book.get("selected", 0) + 1}/{len(book.get("cells") or [])}  ·  Jupyter')
+            else:
+                self.night_position.set_label(self.canvas.csv_status())
             self.night_instruction.set_visible(bool(instruction))
-            self.night_demo_overlay.set_visible(not bool(state.get("finished")) or single_done)
+            self.night_demo_overlay.set_visible(not state.get("paused") and (not state.get("finished") or single_done))
         if state.get("paused") or state.get("finished"):
             self.release_shortcuts()
         elif previous is None or previous.get("paused") or previous.get("finished"):
@@ -276,9 +272,9 @@ class ExpressView(Gtk.Box):
     def update_practice_status(self, state):
         practice = state.get("practice")
         if hasattr(self, "night_status"):
-            caption = practice_label(practice)
-            self.night_status.set_label(("Осталось " + caption) if practice and practice.get("duration") and caption else caption)
-            self.night_status.set_visible(bool(practice) and not state.get("finished"))
+            caption = editor_caption(state)
+            self.night_status.set_label(caption)
+            self.night_status.set_visible(bool(caption) and not state.get("finished"))
         if hasattr(self.canvas, "update_practice_status"):
             self.canvas.update_practice_status(state)
 
