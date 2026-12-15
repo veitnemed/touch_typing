@@ -38,6 +38,16 @@ class InstalledContents(unittest.TestCase):
         return subprocess.run(["bash", root / "install.sh"], cwd=self.home, env=self.env,
                               timeout=45, capture_output=True, text=True)
 
+    def test_editor_checks_import_from_the_extracted_archive_alone(self):
+        # Do not let the checkout provide missing helpers for the packaged tests.
+        probe = subprocess.run(["/usr/bin/python3", "-B", "-s", "-c",
+                                "from test_selection_live import EditorCase; import platform_linux; "
+                                "print(platform_linux.__file__)"],
+                               env=self.env | {"PYTHONPATH": os.pathsep.join([str(self.bundle), str(self.bundle / "qa")])},
+                               cwd=self.home, text=True, capture_output=True, timeout=15)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertEqual(str(self.bundle / "platform_linux.py"), probe.stdout.strip())
+
     def test_shortcuts_use_the_installed_assets(self):
         result = self.install(self.bundle)
         self.assertEqual(result.returncode, 0, result.stderr)
