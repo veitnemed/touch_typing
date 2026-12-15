@@ -65,6 +65,7 @@ jobs:
           from tempfile import TemporaryDirectory
           from time import monotonic
 
+          import pyatspi
           from Xlib import display
           from check_installed_launch import installed_home, install, launch, picture, press, wait_for
           from check_public_handoff import accessible, name_present
@@ -81,6 +82,23 @@ jobs:
           def home():
               return [n for n in page() if n.endswith("Открыть практику.") and
                       re.search(r"(Тренировки 0/1[01]|С нуля 0/10)", n)]
+
+
+          def buttons(pattern):
+              # GtkFlowBoxChild also reports the accessible name of its child button.
+              accessible()
+              result = []
+
+              def visit(node):
+                  if node is None:
+                      return
+                  if pattern.match(node.name or "") and node.getRole() == pyatspi.ROLE_PUSH_BUTTON:
+                      result.append(node.name)
+                  for index in range(node.childCount):
+                      visit(node[index])
+
+              visit(pyatspi.Registry.getDesktop(0))
+              return result
 
 
           def walk(server, window, out):
@@ -150,7 +168,7 @@ jobs:
                               reach("Практика")
                               key("Return")
                           pattern = re.compile(r"^" + item + r" (\d+)\. ")
-                          cards = [name for name in page() if pattern.match(name)]
+                          cards = buttons(pattern)
                           numbers = [int(pattern.match(n)[1]) for n in cards]
                           print("CATALOG", group, item, numbers, flush=True)
                           assert numbers == list(range(1, amount + 1)), cards[:1]
