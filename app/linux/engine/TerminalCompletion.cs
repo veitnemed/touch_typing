@@ -5,7 +5,7 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
-internal sealed record ShellCompletion(string Before, string After, string[] Options, int Index, string Applied, int Caret);
+internal sealed record ShellCompletion(string Before, string After, string[] Options, int Index, string Applied, int Caret, bool CycleOnly = false);
 
 internal sealed partial class LabScene
 {
@@ -64,13 +64,15 @@ internal sealed partial class LabScene
         return true;
     }
 
-    private void ApplyCompletion(LabWindow window, ShellCompletion source, string option, int index)
+    private void ApplyCompletion(LabWindow window, ShellCompletion source, string option, int index, char quote = '\0')
     {
         string token = Terminal.IsPowerShell
             ? option.Any(c => char.IsWhiteSpace(c) || "'\"|<>;&()$`,".Contains(c)) ? "'" + option.Replace("'", "''") + "'" : option
             : string.Concat(option.EnumerateRunes().Select(c =>
                 Rune.IsLetterOrDigit(c) || !Rune.IsWhiteSpace(c) && !c.IsAscii || c.IsAscii && "-_/~.".Contains((char)c.Value)
                     ? c.ToString() : "\\" + c));
+        if (Terminal.IsPowerShell && quote == '"' && option.IndexOfAny(['"', '$', '`']) < 0)
+            token = "\"" + option + "\"";
         string applied = source.Before + token + source.After;
         TerminalInput = applied;
         window.Cursor = source.Before.Length + token.Length;
@@ -79,7 +81,7 @@ internal sealed partial class LabScene
         Version++;
     }
 
-    private static (int Start, int End, bool Command, string Verb, string Prefix) ShellTokenAt(string line, int caret, bool powershell)
+    private static (int Start, int End, bool Command, string Verb, string Prefix) ShellTokenAt(string line, int caret, bool powershell, bool allowLists = false)
     {
         char quote = '\0';
         int start = 0;
@@ -92,7 +94,8 @@ internal sealed partial class LabScene
         {
             if (i == caret) prefix = decoded.ToString();
             char ch = i < line.Length ? line[i] : '\0';
-            bool separator = quote == '\0' && (char.IsWhiteSpace(ch) || ch == '|' || (!powershell && ch is '<' or '>'));
+            bool separator = quote == '\0' && (char.IsWhiteSpace(ch) || ch == '|' ||
+                (allowLists && ch == ',') || (!powershell && ch is '<' or '>'));
             if (i == line.Length || separator)
             {
                 if (i >= caret) return (start, i, command, verb, prefix);

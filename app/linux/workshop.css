@@ -1,0 +1,441 @@
+/* VS Code: a quiet workspace with violet guidance and amber achievements. */
+.selection-live { padding: 10px 20px 14px; }
+.selection-eyebrow { color: #b7a3d3; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+.selection-script-title { color: #bdb5c7; font-size: 15px; font-weight: 500; }
+.selection-task { color: #f7f5fa; font-size: 22px; font-weight: 700; }
+.selection-progress, .selection-muted { color: #bbb4c4; font-size: 12px; }
+.selection-segment { min-width: 13px; min-height: 7px; background: #403a48; border-radius: 3px; }
+.selection-segment.done { background: #c9acf1; }
+.selection-segment.current { background: #8c75aa; }
+.selection-segment-groups.selection-flash .selection-segment.done { background: #efddff; }
+.selection-meta, .selection-indicators { color: #bdb8c6; font-size: 12px; }
+.selection-indicators { color: #a9a0b7; }
+.selection-feedback { color: #e7c99a; font-size: 13px; }
+.selection-feedback.wrong { color: #f2a4a4; }
+.selection-feedback.success { color: #a6dfc3; font-weight: 700; }
+.selection-hint { color: #f3d9aa; background: #393026; border: 1px solid #6d5943; border-radius: 7px; padding: 7px 11px; }
+.selection-workspace { background: #1b1b20; border: 1px solid #50495a; border-radius: 9px; }
+.selection-tabs { background: #27252c; }
+.selection-tab { color: #b4aebb; padding: 10px 12px; border-right: 1px solid #39343e; font-size: 13px; }
+.selection-tab.active { color: #fffaff; background: #1b1b20; border-top: 2px solid #c9acf1; }
+.selection-path { color: #a8a2ae; background: #1b1b20; padding: 7px; font-size: 11px; }
+.selection-code, .selection-code text { background: #1b1b20; color: #e3dfe6; caret-color: #ffffff; font-family: monospace; font-size: 16px; }
+.selection-code text selection { background: #365b84; color: #ffffff; }
+.selection-lines { color: #88828d; background: #1b1b20; font-family: monospace; font-size: 16px; padding: 8px 4px 12px 12px; }
+.selection-preview { background: #211f26; border-left: 1px solid #504958; }
+.selection-preview-title { color: #c4b5d3; font-size: 11px; font-weight: 700; padding: 10px 12px; background: #29262f; }
+.selection-preview-code, .selection-preview-code text { background: #211f26; color: #bdb5c2; font-family: monospace; font-size: 13px; }
+.selection-roomy .selection-code, .selection-roomy .selection-code text, .selection-roomy .selection-lines { font-size: 19px; }
+.selection-terminal { background: #29252f; border-top: 1px solid #665b70; padding: 9px 14px; }
+.selection-terminal-title { color: #bca9ce; font-size: 11px; font-weight: 700; }
+.selection-terminal-output { color: #f4e3c9; font-family: monospace; font-size: 14px; }
+.selection-project-result { color: #e8d5b9; font-size: 14px; }
+.selection-status { color: #ded4e8; background: #42364e; padding: 5px 8px; font-size: 11px; }
+.selection-panel { background: #211f27; border: 1px solid #50485a; border-radius: 14px; padding: 24px; }
+.selection-panel-title { color: #fbf8ff; font-size: 25px; font-weight: 700; }
+.selection-report-row { color: #d3cad9; font-size: 12px; }
+.selection-record, .selection-card-status { color: #e7c484; font-weight: 700; }
+.selection-locked:disabled { opacity: .7; }
+.selection-switcher { background: #28252e; border: 1px solid #6b6176; border-radius: 7px; padding: 8px; min-width: 230px; }
+.selection-switcher-title { color: #b6abbf; font-size: 11px; font-weight: 700; padding: 5px 8px; }
+.selection-switcher-row { color: #e3dce9; padding: 7px 9px; }
+.selection-switcher-row.active { color: #fff; background: #58466b; border-radius: 4px; }
+.selection-task.selection-wrong { color: #ffabb2; }
+.selection-report-table { background: #17151c; border-radius: 6px; padding: 8px; }
+.selection-report-head { color: #b5a5bf; font-size: 11px; font-weight: 700; }
+.selection-code { padding: 0; border: 0; border-radius: 0; outline: none; }
+.arcade-window textview.selection-code:focus-visible { outline: none; box-shadow: none; }
+.arcade-window button.training-card.selection-catalog-card { min-height: 0; padding: 10px 14px; }
+
+.workshop-catalog { padding: 0 0 10px; }
+.workshop-grid > flowboxchild { padding: 0; }
+.arcade-window button.training-card.workshop-card { min-width: 340px; min-height: 125px; padding: 17px 19px; border-radius: 12px; border: 1px solid #554b60; background: linear-gradient(135deg, #29252f, #201e25); }
+.arcade-window button.training-card.workshop-card.field-assignment-card { min-width: 300px; min-height: 115px; padding: 15px 16px; }
+.field-assignment-card .workshop-card-title { font-size: 16px; }
+.field-assignment-card .workshop-card-description { font-size: 13px; }
+.terminal-course-tabs { background: #211e28; border: 1px solid #554b60; border-radius: 9px; padding: 3px; }
+.live-story-brand { color: #e6c6ff; font-size: 11px; font-weight: 800; }
+.live-story-caption { color: #b7adbf; font-size: 11px; }
+.arcade-window button.terminal-course-tab { color: #d3c8dc; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 7px 18px; }
+.arcade-window button.terminal-course-tab.selected { color: #fff; background: #51405f; border-color: #9c7eb2; }
+.arcade-window button.terminal-course-tab:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -3px; }
+.arcade-window button.training-card.workshop-card:hover { border-color: #c7a8e7; background: #322a3a; }
+.arcade-window button.training-card.workshop-card:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -3px; }
+.workshop-skill-mark { background: #393044; border: 1px solid #655374; border-radius: 8px; padding: 6px; }
+.workshop-number, .workshop-section { color: #bb9dd4; font-size: 11px; font-weight: 700; letter-spacing: .6px; }
+.workshop-intro { color: #bcb4c5; font-size: 13px; }
+.workshop-count { color: #ddc9ec; background: #30283a; border: 1px solid #695777; border-radius: 15px; padding: 7px 12px; font-size: 11px; font-weight: 700; }
+.workshop-card-tag { color: #c0b4ca; font-size: 10px; font-weight: 700; }
+.workshop-card-title { color: #fbf8fe; font-size: 18px; font-weight: 700; }
+.workshop-card-description { color: #d0c8d4; font-size: 14px; font-weight: normal; }
+.workshop-card-detail { color: #b8acbd; font-size: 12px; }
+.workshop-archive { color: #bfb4c5; padding: 8px 0; }
+.workshop-picker { min-width: 360px; background: #2a2630; border: 1px solid #8a769b; box-shadow: 0 6px 24px alpha(black, .5); }
+.workshop-picker-query { background: #1a181e; border: 1px solid #947bb0; color: #f5effa; padding: 9px; margin: 3px; font-family: monospace; }
+.workshop-chart-panel { background: #24212a; border-left: 1px solid #504958; padding: 18px 18px 14px; }
+.workshop-chart-kicker { color: #b79bce; font-size: 11px; font-weight: 700; letter-spacing: .7px; }
+.workshop-chart-title { color: #f5eff8; font-size: 18px; font-weight: 700; }
+.workshop-chart-subtitle { color: #c7becc; font-size: 13px; }
+.workshop-chart-legend { color: #d8c3e6; font-size: 11px; font-weight: 700; }
+.workshop-chart { background: #1c1a21; border: 1px solid #4d4355; border-radius: 8px; padding: 10px; }
+.workshop-results button { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+.arcade-window button.workshop-repeat { background: #372d41; border: 1px solid #8e75a0; color: #f0dff9; font-weight: 700; }
+.arcade-window button.workshop-repeat:hover { background: #52405e; border-color: #cfb1e6; }
+.workshop-gallery { margin-top: 2px; }
+.arcade-window .workshop-results button.workshop-project-choice:hover { background: #3a3042; border-color: #9c84ad; }
+.arcade-window button.workshop-project-choice:focus-visible { outline: 2px solid #e4c5f8; outline-offset: -3px; }
+.workshop-project { background: #201d24; border: 1px solid #504656; border-radius: 7px; padding: 9px 12px; color: #e8e0ec; }
+.workshop-result-code { background: #111015; color: #e1d8e6; font-family: monospace; font-size: 14px; padding: 12px; }
+/* One clear action within the active lesson and result screen. */
+.arcade-window .workshop-results button.reference-primary { background: #c9a9ee; border: 1px solid #d6bef0; color: #241a2d; font-weight: 700; }
+.arcade-window .workshop-results button.reference-primary:hover { background: #ddc2f7; }
+.workshop-chart-compact { padding: 10px 14px; }
+.workshop-chart-compact .workshop-chart { padding: 5px; }
+.arcade-window:not(.reference-light) .workshop-results button.reference-primary:not(:disabled),
+.arcade-window.reference-light .workshop-results button.reference-primary:not(:disabled) { background: #c9a9ee; border-color: #dfc5f6; color: #241a2d; }
+.arcade-window:not(.reference-light) .workshop-results button.reference-primary:hover:not(:disabled),
+.arcade-window.reference-light .workshop-results button.reference-primary:hover:not(:disabled) { background: #ddc2f7; }
+.selection-live:not(.selection-roomy) .workshop-results { padding: 14px 18px; }
+.selection-live:not(.selection-roomy) .workshop-results button { min-height: 31px; padding: 5px 12px; }
+.workshop-legend-first { color: #d3b3fa; font-size: 11px; font-weight: 700; }
+.workshop-legend-second { color: #f0c98e; font-size: 11px; font-weight: 700; }
+.workshop-legend-second.pending { color: #a9a0af; }
+/* The selected work is the centre of the report. */
+.workshop-entry-guide { color: #dec99e; font-size: 13px; }
+.selection-project-result { color: #f0dfc4; font-size: 16px; }
+/* Live project artifacts: data remains text, the cached drawing is decorative. */
+.workshop-side-panel { background: #211f26; border-left: 1px solid #504958; }
+.workshop-side-panel .selection-preview { border-left: 0; border-top: 1px solid #504958; }
+.selection-terminal.workshop-live-artifact, .workshop-live-artifact { background: #302939; border: 1px solid #665773; border-radius: 9px; padding: 14px; margin: 12px; }
+.workshop-live-artifact .selection-terminal-title { color: #d3b1eb; font-size: 11px; font-weight: 700; letter-spacing: .8px; }
+.workshop-live-artifact .workshop-live-title { color: #faf4ff; font-size: 17px; font-weight: 700; }
+.workshop-live-artifact .selection-terminal-output { color: #f1d7ad; font-family: sans-serif; font-size: 15px; font-weight: 700; }
+.workshop-live-artifact.workshop-live-compact { margin: 0; border-radius: 0; padding: 7px 14px; border-width: 1px 0 0; }
+.workshop-live-compact .workshop-live-title { font-size: 14px; }
+.workshop-live-compact .selection-terminal-output { font-size: 14px; }
+.workshop-live-solo { padding: 18px; }
+.workshop-live-solo .workshop-live-title { font-size: 19px; }
+.workshop-live-solo .selection-terminal-output { font-size: 17px; }
+
+/* The mission card belongs only to the VS Code training catalogue. */
+.arcade-window button.reference-card.express-mission-card { min-height: 0; padding: 14px 18px; }
+.express-mission-icon { color: #b7a3d8; font-size: 24px; }
+
+/* The Live HUD stays outside the simulated desktop's viewport. */
+.field-live-hud { background: #17212d; border-top: 2px solid #445f79; padding: 8px 18px; }
+.field-live-task { color: #f2f5f8; font-size: 13px; font-weight: 700; }
+.field-live-feedback { color: #bdccd9; font-size: 12px; }
+.field-live-feedback.field-live-error { color: #ffb1a2; }
+.field-live-hint, .field-live-controls { color: #a9bfce; font-size: 11px; }
+.field-live-count { color: #d8e5ee; font-size: 11px; font-weight: 700; }
+.field-live-progress trough { min-height: 4px; background: #3b4e60; border-radius: 2px; }
+.field-live-progress progress { min-height: 4px; background: #74b9dd; border-radius: 2px; }
+.field-coach-hud { background: #17212d; border-top: 2px solid #445f79; padding: 8px 18px; }
+.field-coach-task { color: #f2f5f8; font-size: 13px; font-weight: 700; }
+.field-coach-shell { color: #c3d4e4; font-size: 11px; font-weight: 700; }
+.field-coach-explanation { color: #c8d6e0; font-size: 12px; }
+.field-coach-example { background: #101923; border: 1px solid #3c5164; border-radius: 6px; padding: 5px 9px; }
+.field-coach-example-label, .field-coach-enter { color: #abc0d0; font-size: 11px; }
+.field-coach-command { color: #f7e3b1; font-family: monospace; font-size: 13px; }
+.field-coach-feedback { color: #c8d6e0; font-size: 11px; }
+.field-coach-feedback.field-live-error { color: #ffb1a2; }
+.field-coach-help { color: #a9bfce; font-size: 11px; }
+.live-demo-panel { background: #192b3a; border: 1px solid #6c9cbe; border-radius: 9px; padding: 8px 10px; }
+.live-demo-panel.live-demo-inline { background: #17212d; border: 0; border-top: 2px solid #445f79; border-radius: 0; padding: 8px 18px; }
+.live-demo-dock { background: #101923; border-top: 1px solid #364b5d; padding: 7px 14px; min-height: 57px; }
+.live-demo-dock-hint { color: #a9bfce; font-size: 11px; }
+.live-demo-title { color: #c8e8ff; font-size: 10px; font-weight: 700; }
+.live-demo-objective { color: #b7cbd9; font-size: 11px; }
+.live-demo-keys { color: #f7e3b1; background: #293d4e; border: 1px solid #58758b; border-radius: 5px; padding: 3px 7px; font-family: monospace; font-size: 14px; font-weight: 700; }
+.live-demo-action { color: #edf4f9; font-size: 14px; }
+.arcade-window button.live-demo-trigger { color: #d3e9f8; background: #294254; border: 1px solid #58768e; border-radius: 6px; padding: 4px 8px; font-size: 11px; }
+.arcade-window button.live-demo-skip { color: #dcebf6; background: #314b60; border: 1px solid #69879e; border-radius: 5px; padding: 4px 8px; font-size: 12px; }
+.arcade-window button.live-demo-trigger:focus-visible, .arcade-window button.live-demo-skip:focus-visible { outline: 2px solid #c6e4ff; outline-offset: -3px; }
+.arcade-window button.field-coach-primary { background: #315f84; color: #fff; padding: 5px 12px; }
+.arcade-window button.field-coach-secondary { background: #293b4b; color: #e6edf4; padding: 5px 12px; }
+.arcade-window button.field-coach-primary:focus-visible, .arcade-window button.field-coach-secondary:focus-visible { outline: 2px solid #c6e4ff; outline-offset: -3px; }
+.field-live-modal { background: #202c39; border: 1px solid #607184; border-radius: 8px; padding: 20px; min-width: 290px; }
+.field-live-modal-title { color: #f3f5f7; font-size: 18px; font-weight: 700; }
+.field-live-modal-text { color: #e7eef5; font-size: 13px; }
+.field-live-switcher-active { background: #39566f; padding: 5px 8px; border-radius: 4px; }
+.arcade-window button.field-live-modal-button { background: #303f4e; color: #f5f6f8; padding: 7px 12px; }
+.arcade-window button.field-live-modal-button.selected { background: #315b7e; }
+
+/* Public Live landing: compact title, spacious, balanced module cards. */
+.live-public-home .live-home-heading { color: #d2b6f4; font-family: monospace; font-weight: 700; font-size: 28px; }
+.live-public-home .live-home-subtitle { color: #bcb3c9; font-size: 13px; }
+.arcade-window .reference-home.live-public-home button.reference-card.training-card,
+.arcade-window .reference-home.live-public-home.compact-catalog button.reference-card.training-card { min-height: 120px; }
+
+/* A quiet success treatment keeps the working document in view. */
+.field-live-finished { background: #18262d; border-top-color: #527b70; }
+.field-live-finished .field-live-task, .field-live-finished .field-coach-task { color: #e7f5eb; }
+.field-live-finished .field-live-count { color: #a9d8bd; }
+.field-live-finished .field-live-progress progress { background: #79ba9a; }
+.field-live-finished .field-coach-example { background: #142320; border-color: #3b5f53; }
+
+/* Completed editor lessons: a calm report, with the work itself in focus. */
+.arcade-window .selection-panel.workshop-results { background: #171923; border: 0; border-radius: 0; padding: 28px 34px; }
+.selection-live:not(.selection-roomy) .selection-panel.workshop-results { padding: 18px 24px; }
+.workshop-report-eyebrow { color: #a9a2b7; font-size: 11px; font-weight: 600; }
+.workshop-report-headline { color: #f3eff8; font-family: sans-serif; font-size: 32px; font-weight: 700; }
+.selection-live:not(.selection-roomy) .workshop-report-headline { font-size: 27px; }
+.workshop-report-outcome { color: #c9c4d2; font-size: 15px; }
+.workshop-report-achievement { color: #b7adca; font-size: 12px; }
+.workshop-report-metrics { border-top: 1px solid #3e3a4b; border-bottom: 1px solid #3e3a4b; padding: 12px 0; }
+.workshop-report-metric { color: #eee9f4; font-size: 14px; font-weight: 600; }
+.workshop-report-divider { color: #615b70; font-size: 14px; }
+.workshop-report-record { color: #cdb5eb; font-size: 12px; font-weight: 700; }
+.workshop-report-actions { margin: 3px 0 7px; }
+.arcade-window .workshop-results button.workshop-project-choice { min-width: 34px; min-height: 28px; padding: 5px 8px; background: #23232e; border: 1px solid #4b4759; border-radius: 5px; color: #dad3e3; }
+.arcade-window .workshop-results button.workshop-project-choice.has-errors { color: #e2b9a7; border-color: #8d6965; }
+.arcade-window .workshop-results button.workshop-project-choice.active { background: #5b4970; border-color: #c0a3dd; color: #fff; }
+.workshop-report-preview { border-left: 2px solid #7d6a94; padding: 4px 0 4px 14px; }
+.workshop-report-project-title { color: #f2edf7; font-size: 18px; font-weight: 700; }
+.workshop-report-project-subtitle { color: #c8c0d0; font-size: 13px; }
+.workshop-results .selection-project-result { color: #d3cbd8; font-size: 14px; }
+.workshop-report-details { color: #beb2ce; font-size: 12px; padding: 3px 0; }
+
+.selection-live.editor-completed { background: #171923; }
+
+.workshop-report-project-status { color: #a9a2b7; font-size: 11px; }
+.arcade-window .workshop-results button.workshop-project-choice.has-errors.active { border-color: #e4b2a1; }
+
+/* A phase marker stays subordinate to the current instruction. */
+.live-cue { min-width: 0; }
+.live-cue-mark { background: transparent; border: 0; padding: 0; }
+.live-cue-caption { color: #b7cbdc; font-size: 11px; font-weight: 700; }
+.selection-live .live-cue-caption { color: #cdb8dd; }
+.workshop-card-skill { color: #c4afd3; font-size: 11px; font-weight: 700; }
+.live-night-instruction { color: #e6edf2; font-size: 13px; font-weight: 600; }
+.live-demo-dock .live-cue-caption { font-size: 13px; }
+.live-public-home .live-home-record { color: #d3b9e8; font-size: 12px; font-weight: 700; letter-spacing: .3px; }
+
+/* The archive is a separate, optional exercise after the main environments. */
+.arcade-window button.aircheck-entry { color: #cbb8df; background: transparent; border: 1px solid #554b60; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; }
+.arcade-window button.aircheck-entry:hover { background: #2b2533; border-color: #9c84ad; }
+.arcade-window button.aircheck-entry:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -2px; }
+
+/* Aircheck uses its own quiet editor surface, independent of the Live desktop. */
+.aircheck-window { background: #0d1117; color: #e6edf3; }
+.aircheck-top { background: #161b22; border-bottom: 1px solid #30363d; padding: 13px 20px; }
+.aircheck-body { padding: 16px 20px 20px; }
+.aircheck-picture { background: #000000; }
+.aircheck-side { background: #161b22; border-left: 1px solid #30363d; padding: 16px; }
+.aircheck-window-title { color: #f0f3f6; font-size: 19px; font-weight: 700; }
+.aircheck-kicker { color: #bca9d6; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
+.aircheck-title { color: #f0f3f6; font-size: 20px; font-weight: 700; }
+.aircheck-task { color: #d3dae2; font-size: 14px; }
+.aircheck-feedback { color: #e9c997; font-size: 12px; }
+.aircheck-help, .aircheck-micro { color: #9daab9; font-size: 11px; }
+.aircheck-time { color: #f0f3f6; font-size: 14px; font-family: monospace; font-weight: 700; }
+.aircheck-luma { color: #dcb06e; font-size: 10px; font-weight: 700; }
+.aircheck-audio { color: #7aaed6; font-size: 10px; font-weight: 700; }
+.aircheck-window button.aircheck-control { color: #d5dce5; background: #21262d; border: 1px solid #404a56; border-radius: 6px; padding: 6px 9px; font-size: 12px; }
+.aircheck-window button.aircheck-primary { color: #171322; background: #c9b6e4; border: 1px solid #dcccf0; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 700; }
+.aircheck-window button:focus-visible { outline: 2px solid #c9b6e4; outline-offset: -2px; }
+
+.live-public-home .live-home-heading { color: #b6d2e0; }
+.live-public-home .live-home-record { color: #9fbcca; }
+.live-duration-row { margin-bottom: 2px; }
+.live-duration-switch { background: #211e28; border: 1px solid #554b60; border-radius: 7px; padding: 3px; }
+.arcade-window button.live-duration-choice { color: #d3c8dc; background: transparent; border: 0; border-radius: 4px; padding: 6px 12px; font-size: 12px; }
+.arcade-window button.live-duration-choice:checked { color: #fff; background: #51405f; }
+.arcade-window button.live-duration-choice:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -2px; }
+.live-practice-status { color: #c9dbe5; font-size: 12px; font-weight: 700; }
+.live-practice-result-layer { background: alpha(#101923, .92); }
+.live-practice-result { background: #1c2834; border: 1px solid #587184; border-radius: 9px; padding: 22px 26px; min-width: 340px; }
+.live-practice-result-kicker { color: #a9c5d5; font-size: 11px; font-weight: 700; }
+.live-practice-result-title { color: #f0f5f8; font-size: 22px; font-weight: 700; }
+.live-practice-result-copy { color: #d3e2ea; font-size: 13px; }
+
+/* Shared ten-minute practice results. */
+.live-practice-result { margin: 16px; }
+.live-practice-result-skill { color: #e7d6a6; font-size: 15px; font-weight: 700; }
+.live-practice-result-error { color: #ffb7ad; font-size: 13px; font-weight: 700; }
+.live-practice-details { color: #d3e2ea; font-size: 13px; }
+.live-practice-skill-row { padding: 5px 0; border-bottom: 1px solid #405463; }
+.live-practice-actions { margin-top: 4px; }
+
+.arcade-window button.live-practice-primary { color: #15241d; background: #a9dec6; border: 1px solid #c9efdc; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 700; }
+.arcade-window button.live-practice-primary:hover { background: #c1e9d7; }
+.arcade-window button.live-practice-secondary { color: #e0edf4; background: #2b3b49; border: 1px solid #617c8e; border-radius: 6px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
+.arcade-window button.live-practice-secondary:hover { background: #3a5261; }
+.arcade-window button.live-practice-primary:focus-visible, .arcade-window button.live-practice-secondary:focus-visible { outline: 2px solid #e8d4a0; outline-offset: -2px; }
+
+/* Live result: achievement first, one restrained accent for actions. */
+.live-practice-result { background: transparent; border: 0; border-radius: 0; padding: 18px 24px; }
+.live-practice-result-layer { background: alpha(#11121d, .96); }
+.live-practice-result-title { color: #f3efff; font-size: 24px; font-weight: 700; }
+.live-practice-result-copy { color: #d3d0df; font-size: 15px; }
+.live-practice-metrics { margin: 4px 0 6px; }
+.live-practice-accuracy { color: #f6f1ff; font-size: 46px; font-weight: 700; }
+.live-practice-metric-label { color: #c4b8db; font-size: 14px; }
+.live-practice-facts { margin-top: 12px; }
+.live-practice-empty { color: #f0ecfa; font-size: 19px; font-weight: 600; }
+.live-practice-result-skill { color: #f1ecfa; font-size: 16px; font-weight: 700; }
+.live-practice-detail-title { color: #f1ecfa; font-size: 15px; font-weight: 600; }
+.live-practice-details { color: #ddd6ed; font-size: 15px; }
+.live-practice-skill-row { border-color: #3c374c; }
+.arcade-window button.live-practice-primary { color: #201633; background: #d3b9fa; border-color: #d3b9fa; font-size: 14px; }
+.arcade-window button.live-practice-primary:hover { background: #e4d3ff; }
+.arcade-window button.live-practice-secondary { color: #e5def1; background: #282432; border-color: #544a63; font-size: 14px; }
+.arcade-window button.live-practice-secondary:hover { background: #393244; }
+.arcade-window button.live-practice-primary:focus-visible, .arcade-window button.live-practice-secondary:focus-visible { outline: 2px solid #e8dbff; }
+.live-practice-action-note { color: #bdb4ca; font-size: 14px; }
+.live-night-result .live-night-instruction { color: #f0edf8; font-size: 16px; }
+.live-night-result .selection-feedback { color: #c9c4d2; font-size: 14px; }
+expander.live-practice-details:focus, expander.live-practice-details:focus-visible,
+expander.live-practice-details > title:focus, expander.live-practice-details > title:focus-visible {
+    outline: 2px solid #d5c1f3;
+    outline-offset: -2px;
+    border-radius: 4px;
+}
+expander.live-practice-details:focus-within > title {
+    outline: 2px solid #d5c1f3;
+    outline-offset: -2px;
+    border-color: #d5c1f3;
+    box-shadow: none;
+}
+expander.live-practice-details:focus-within > title {
+    box-shadow: inset 0 0 0 2px #d5c1f3;
+}
+.field-live-finished { background: #191923; border-top-color: #51475d; }
+.field-live-finished .field-live-task, .field-live-finished .field-coach-task { color: #f0edf8; font-size: 16px; }
+.field-live-finished .field-live-feedback, .field-live-finished .field-live-hint { color: #c9c4d2; font-size: 14px; }
+expander-widget.live-practice-details:focus > box > title,
+expander-widget.live-practice-details:focus-visible > box > title,
+expander-widget.live-practice-details:focus-within > box > title {
+    outline: 2px solid #d5c1f3;
+    outline-offset: -2px;
+    border-color: #d5c1f3;
+    box-shadow: none;
+    border-radius: 4px;
+}
+expander-widget.live-practice-details:focus > box > title,
+expander-widget.live-practice-details:focus-visible > box > title,
+expander-widget.live-practice-details:focus-within > box > title {
+    outline: none;
+    box-shadow: none;
+    border: 0;
+    border-left: 3px solid #d5c1f3;
+    border-radius: 0;
+    padding-left: 5px;
+}
+expander-widget.live-practice-details:focus-within > box > title > label { text-decoration: underline; }
+
+/* Optional story: one image and a quiet, keyboard-selectable chapter list. */
+.broadcast-page { padding: 10px 24px 24px; }
+.broadcast-nav { min-height: 28px; }
+.broadcast-hero { border-radius: 12px; background: #101923; }
+.broadcast-hero-fallback { background: #101923; }
+.broadcast-hero-copy {
+  padding: 16px 24px;
+  background: linear-gradient(to right, rgba(10,18,28,0.97) 0%, rgba(10,18,28,0.88) 45%, rgba(10,18,28,0) 78%);
+  border-radius: 12px;
+}
+.broadcast-date { color: #b7c8d7; font-size: 13px; font-weight: 600; }
+.broadcast-title { color: #ffffff; font-size: 27px; font-weight: 700; }
+.broadcast-lead { color: #eef4f7; font-size: 16px; }
+.broadcast-summary { color: #b5c3d0; font-size: 14px; }
+.broadcast-chapters { background: transparent; }
+button.broadcast-chapter { background: transparent; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid alpha(#c6b3db, .16); border-radius: 0; box-shadow: none; padding: 5px 12px; min-height: 37px; }
+button.broadcast-chapter:hover { background: alpha(#c6b3db, .08); }
+button.broadcast-chapter:focus-visible { outline: 2px solid #c8b3e8; outline-offset: -2px; }
+button.broadcast-chapter.broadcast-selected { border-left-color: #bca4df; }
+button.broadcast-chapter:disabled { opacity: .57; }
+.broadcast-number { color: #8c9cab; font-size: 13px; font-weight: 700; }
+.broadcast-chapter-title { color: #f0f4f7; font-size: 14px; font-weight: 600; }
+.broadcast-chapter-detail { color: #aebdca; font-size: 12px; }
+.broadcast-chapter-time { color: #c4d2de; font-size: 13px; }
+button.broadcast-action, button.broadcast-entry { background: #cbb2ee; color: #251b34; border: 1px solid #dcc9f6; box-shadow: none; }
+button.broadcast-action { padding: 7px 20px; margin-top: 3px; }
+button.broadcast-entry { padding: 9px 16px; }
+button.broadcast-action:hover, button.broadcast-entry:hover { background: #ddcbf6; }
+button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { outline: 2px solid #e8dbfb; outline-offset: 2px; }
+
+.broadcast-entry-title { color: #21182e; font-weight: 700; }
+.broadcast-entry-detail { color: #4a385e; font-size: 11px; }
+
+.broadcast-progress { color: #e4d7f5; font-size: 12px; }
+
+/* GitHub Dark workbench and an unobtrusive VS Code Problems tree. */
+.selection-live.problems-mode .selection-workspace { background: #0d1117; border-color: #30363d; }
+.selection-live.problems-mode .selection-tabs { background: #161b22; }
+.selection-live.problems-mode .selection-tab { background: #161b22; color: #8b949e; border-color: #30363d; }
+.selection-live.problems-mode .selection-tab.active { background: #0d1117; color: #e6edf3; border-top-color: #58a6ff; }
+.selection-live.problems-mode .selection-path { background: #0d1117; color: #8b949e; }
+.selection-live.problems-mode .selection-code, .selection-live.problems-mode .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #ffffff; }
+.selection-live.problems-mode .selection-lines { background: #0d1117; color: #7d8590; }
+.selection-live.problems-mode .selection-status { background: #161b22; color: #c9d1d9; }
+.selection-problems { background: #0d1117; border-top: 1px solid #30363d; }
+.selection-problems-bar { background: #0d1117; border-bottom: 1px solid #30363d; padding: 0 12px; min-height: 31px; }
+.selection-problems-heading { color: #e6edf3; font-size: 11px; font-weight: 700; border-bottom: 1px solid #58a6ff; padding: 7px 0 6px; }
+.selection-problems-count { background: #30363d; border-radius: 8px; color: #e6edf3; font-size: 10px; padding: 1px 5px; }
+.selection-problems-row { min-height: 24px; padding: 0 12px; border: 1px solid transparent; color: #c9d1d9; }
+.selection-problems-row.selected { background: #30363d; }
+.selection-problems-row.selected.keyboard-focus { background: #1d334c; border-color: #58a6ff; }
+.selection-problems-file-name, .selection-problems-message { font-size: 13px; color: #c9d1d9; }
+.selection-problems-file-name { font-weight: 600; }
+.selection-problems-error { padding-left: 32px; }
+.selection-problems-chevron { color: #8b949e; font-size: 13px; }
+.selection-problems-severity { color: #f85149; font-size: 17px; font-weight: 700; }
+.selection-problems-location { color: #8b949e; font-size: 12px; }
+.selection-problems-empty { color: #8b949e; font-size: 13px; padding: 12px 18px; }
+
+/* The six editor lessons share the same quiet GitHub Dark workbench as Field. */
+.selection-live { padding: 0; }
+.selection-live-hud { background: #17212d; border-top: 1px solid #445f79; padding: 8px 18px; }
+.selection-live-hud .selection-task { color: #f2f5f8; font-size: 15px; font-weight: 700; }
+.selection-live-hud .live-practice-status { color: #d8e5ee; font-size: 11px; }
+.selection-live-hud progressbar trough { background: #3b4e60; border: 0; box-shadow: none; min-height: 4px; border-radius: 2px; }
+.selection-live-hud progressbar progress { background: #74b9dd; border: 0; box-shadow: none; min-height: 4px; min-width: 4px; border-radius: 2px; }
+.selection-live-hud .selection-feedback { font-size: 12px; }
+.selection-workspace { background: #0d1117; border: 0; border-radius: 0; }
+.selection-vscode-titlebar { min-height: 29px; background: #161b22; color: #c9d1d9; border-bottom: 1px solid #30363d; }
+.selection-vscode-menu, .selection-vscode-title { color: #c9d1d9; font-size: 12px; }
+.selection-vscode-title { color: #8b949e; }
+.arcade-window .selection-vscode-controls button { min-width: 32px; min-height: 25px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #c9d1d9; box-shadow: none; }
+.arcade-window .selection-vscode-controls button:hover { background: #30363d; }
+.selection-vscode-body { background: #0d1117; }
+.selection-vscode-activity { background: #010409; border-right: 1px solid #30363d; color: #8b949e; padding: 10px 11px; font-size: 18px; }
+.selection-vscode-active { color: #e6edf3; }
+.selection-vscode-explorer { background: #010409; border-right: 1px solid #30363d; min-width: 155px; color: #c9d1d9; }
+.selection-vscode-explorer-heading { color: #8b949e; font-size: 11px; padding: 12px 12px; }
+.selection-vscode-project { color: #c9d1d9; font-size: 11px; font-weight: 700; padding: 4px 8px; }
+.selection-vscode-file { color: #b1bac4; font-size: 12px; padding: 5px 8px; }
+.selection-vscode-file.active { color: #e6edf3; background: #21262d; }
+.selection-vscode-editor-stack { background: #0d1117; }
+.selection-tabs { background: #010409; }
+.selection-tab { color: #8b949e; padding: 9px 12px; border-right: 1px solid #30363d; }
+.selection-tab.active { color: #e6edf3; background: #0d1117; border-top: 2px solid #f78166; }
+.selection-path { color: #8b949e; background: #0d1117; }
+.selection-code, .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #f0f6fc; }
+.selection-lines { color: #6e7681; background: #0d1117; }
+.selection-status { background: #161b22; color: #8b949e; border-top: 1px solid #30363d; }
+.selection-terminal { background: #0d1117; border-top: 1px solid #30363d; padding: 7px 12px; }
+.selection-terminal-title { color: #8b949e; }
+.selection-terminal-output { color: #e6edf3; }
+.workshop-chart-panel { background: #0d1117; border-left: 1px solid #30363d; }
+.workshop-chart { background: #161b22; border-color: #30363d; }
+
+/* A quiet reading surface for the story's collected evidence. */
+button.broadcast-folder-entry { background: transparent; color: #decaf8; border: 0; box-shadow: none; padding: 6px 12px; }
+button.broadcast-folder-entry:focus-visible { outline: 2px solid #c8b3e8; outline-offset: -2px; }
+.shift-folder { padding: 14px 24px 24px; }
+.shift-folder-nav { padding-bottom: 20px; }
+.shift-folder-name { color: #eee8f5; font-size: 19px; font-weight: 700; }
+.shift-folder-columns { border-top: 1px solid alpha(#cebddd,.22); }
+.shift-folder-list { padding: 18px 14px 12px 0; border-right: 1px solid alpha(#cebddd,.18); }
+button.shift-folder-item { background: transparent; color: #c7bfd0; border: 0; border-left: 3px solid transparent; border-radius: 0; box-shadow: none; padding: 10px 12px; }
+button.shift-folder-item:hover { background: alpha(#d0b4ea,.08); }
+button.shift-folder-item.shift-folder-current { border-left-color: #c6a9e9; color: #fff; background: alpha(#d0b4ea,.09); }
+button.shift-folder-item:focus-visible { outline: 2px solid #ceb5ed; outline-offset: -2px; }
+.shift-folder-content { padding: 22px 28px 32px; }
+.shift-folder-kicker { color: #baabd0; font-size: 13px; font-weight: 700; }
+.shift-folder-title { color: #f5f0fa; font-size: 26px; font-weight: 700; margin-bottom: 16px; }
+.shift-folder-section { margin: 0 0 20px; }
+.shift-folder-label { color: #c5b5d7; font-size: 13px; font-weight: 700; }
+.shift-folder-paragraph { color: #ece9ef; font-size: 16px; line-height: 1.4; margin-bottom: 8px; }
+.shift-folder-voice .shift-folder-paragraph { color: #f2e5ce; }
+.shift-folder-meta { color: #b6adbf; font-size: 13px; margin-bottom: 5px; }

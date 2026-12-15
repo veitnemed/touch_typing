@@ -51,7 +51,7 @@ class Notes(NativeMixed):
 
     def exercise(self):
         self.focus_window()
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         yield from self.select_note()
         assert self.state["wantedLayout"] == "RU"
         maps = [type_map(0), type_map(1)]

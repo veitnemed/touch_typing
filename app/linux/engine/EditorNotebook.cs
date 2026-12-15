@@ -69,7 +69,8 @@ internal sealed partial class EditorNotebook
         var n = new EditorNotebook((JsonObject)doc.DeepClone()) {
             Selected = Selected, Caret = Caret, Anchor = Anchor, Editing = Editing, Counter = Counter,
             nextId = nextId, generation = generation, interrupted = interrupted, DeleteArmed = DeleteArmed,
-            Problem = Problem };
+            Problem = Problem, LiveSelectionAnchor = LiveSelectionAnchor, transfers = transfers,
+            liveExecutions = liveExecutions == null ? null : new(liveExecutions, StringComparer.Ordinal) };
         n.kernel = kernel.Clone(); n.staleFiles.UnionWith(staleFiles);
         foreach (var pair in executions) n.executions.Add(pair.Key, pair.Value);
         n.undo.AddRange(undo);
@@ -101,13 +102,13 @@ internal sealed partial class EditorNotebook
     internal void SelectAll() { Anchor = 0; Caret = Source(Selected).Length; }
     internal bool Replace(string text) => ReplaceRange(Math.Min(Anchor, Caret), Math.Max(Anchor, Caret), text);
 
-    internal bool ReplaceRange(int lo, int hi, string text)
+    internal bool ReplaceRange(int lo, int hi, string text, bool recordRevision = true)
     {
         string src = Source(Selected);
         if (Busy || lo < 0 || hi < lo || hi > src.Length) return false;
         if (src.Length - hi + lo + text.Length > 4096)
         { Problem = "Учебная ячейка вмещает до 4096 знаков."; return false; }
-        var before = Capture(false);
+        var before = recordRevision ? Capture(false) : null;
         var cell = Cell(Selected); var previous = cell["source"];
         cell["source"] = new JsonArray((JsonNode)(src[..lo] + text + src[hi..]));
         if (!FitsDocument())
@@ -115,7 +116,8 @@ internal sealed partial class EditorNotebook
             cell["source"] = previous; packed = null;
             return false;
         }
-        Remember(before); Caret = Anchor = lo + text.Length; ClearProblem();
+        if (before != null) Remember(before);
+        Caret = Anchor = lo + text.Length; ClearProblem();
         return true;
     }
 
@@ -182,7 +184,7 @@ internal sealed partial class EditorNotebook
         return Selected == Cells.Count - 1 ? InsertCell(false, Kind(Selected)) : Move(1);
     }
 
-    internal object Snapshot(bool canPasteCell = false) => new { simulated = true, selected = Selected, editing = Editing, caret = Caret, anchor = Anchor,
+    internal object Snapshot(bool canPasteCell = false) => LiveSnapshot?.Invoke() ?? (object)new { simulated = true, selected = Selected, editing = Editing, caret = Caret, anchor = Anchor,
         kernel = KernelSnapshot(), canUndo = CanUndo, canRedo = CanRedo, canPasteCell,
         cells = Enumerable.Range(0, Cells.Count).Select(i => new { id = Id(i), kind = Kind(i), source = Source(i),
             runs = Runs(i), stale = Stale(i), outputLabel = OutputLabel(i), output = Output(i), failed = Failed(i),

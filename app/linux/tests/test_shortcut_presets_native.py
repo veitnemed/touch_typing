@@ -11,6 +11,10 @@ from test_shortcut_catalog_native import ShortcutCatalogWindow, button_named
 
 
 class PresetsWindow(ShortcutCatalogWindow):
+    @property
+    def current_preset_editor(self):
+        return getattr(self, "preset_editor", self)
+
     def set_series_length(self, current, target):
         self.navigation_menu.popup()
         yield from self.activate_button(self.utility_actions["settings"])
@@ -59,8 +63,8 @@ class PresetsWindow(ShortcutCatalogWindow):
             yield from self.chord("Esc")
             yield from self.set_series_length(200, 50)
         yield from self.activate_button(self.preset_cards["editing"][1])
-        assert self.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
-        cut = self.preset_members.get_first_child().get_next_sibling()
+        assert self.current_preset_editor.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
+        cut = self.current_preset_editor.preset_members.get_first_child().get_next_sibling()
         paste = cut.get_next_sibling()
         frequency = paste.get_last_child().get_prev_sibling()
         if updated_theme:
@@ -68,7 +72,7 @@ class PresetsWindow(ShortcutCatalogWindow):
             assert frequency.get_alignment() == .5 and frequency.get_width_chars() == 2
             assert frequency.grab_focus()
             yield from self.chord("Up")
-            assert frequency.get_value() == 2 and self.preset_items["edit-paste"] == 2
+            assert frequency.get_value() == 2 and self.current_preset_editor.preset_items["edit-paste"] == 2
             yield from self.chord("Down")
             assert frequency.get_value() == 1
             for label in ("Сохранить набор", "Записать с клавиатуры"):
@@ -87,11 +91,11 @@ class PresetsWindow(ShortcutCatalogWindow):
             assert remove.get_width() <= 30 and remove.get_height() <= 30
         frequency.set_value(max_frequency)
         yield from self.activate_button(cut.get_last_child())
-        assert self.preset_items == {"edit-copy": 1, "edit-paste": max_frequency, "edit-undo": 1}
+        assert self.current_preset_editor.preset_items == {"edit-copy": 1, "edit-paste": max_frequency, "edit-undo": 1}
         yield from self.landmark("02-edit-shortcut-preset")
         if configurable_length:
-            assert self.preset_members.get_first_child().get_last_child().get_width() <= 30
-        yield from self.activate_button(self.preset_save)
+            assert self.current_preset_editor.preset_members.get_first_child().get_last_child().get_width() <= 30
+        yield from self.activate_button(self.current_preset_editor.preset_save)
         assert self.mode == "shortcut-presets"
         expected_length = 50 if configurable_length else 60
         yield from self.activate_button(self.preset_cards["editing"][0])
@@ -118,59 +122,59 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert record["accuracy"] == 100 and record["seconds"] >= 0, record
         yield from self.landmark("03-shortcut-record")
         yield from self.activate_button(self.preset_cards["editing"][1])
-        assert self.preset_items["edit-paste"] == max_frequency and "edit-cut" not in self.preset_items
+        assert self.current_preset_editor.preset_items["edit-paste"] == max_frequency and "edit-cut" not in self.current_preset_editor.preset_items
         yield from self.activate_button(button_named(self.page, "Сбросить"))
         self.confirm()
         yield from self.activate_button(self.preset_cards["editing"][1])
-        assert self.preset_items["edit-paste"] == 1 and "edit-cut" in self.preset_items
+        assert self.current_preset_editor.preset_items["edit-paste"] == 1 and "edit-cut" in self.current_preset_editor.preset_items
         yield from self.chord("Esc")
         yield from self.activate_button(button_named(self.page, "＋ Новый набор"))
         if configurable_length:
-            assert self.preset_members.get_first_child() is None
+            assert self.current_preset_editor.preset_members.get_first_child() is None
             headings = self.choice_headings()
             assert headings[:3] == ["Редактирование", "VS Code", "Вкладки"], headings
             assert "Терминал" in headings
             yield from self.landmark("04-empty-grouped-editor")
-        self.preset_title.set_text("Навигация и правки")
+        self.current_preset_editor.preset_title.set_text("Навигация и правки")
         for query, wanted, group in (("Ctrl+Z", "edit-undo", "Редактирование"), ("Ctrl+Alt+B", "code-sidebar", "VS Code")):
-            self.preset_search.set_text(query)
+            self.current_preset_editor.preset_search.set_text(query)
             for _ in range(12):
                 yield
-            first = self.preset_choices.get_first_child()
+            first = self.current_preset_editor.preset_choices.get_first_child()
             if configurable_length:
                 assert self.choice_headings() == [group]
                 first = first.get_next_sibling()
             yield from self.activate_button(first.get_last_child())
-            assert wanted in self.preset_items
+            assert wanted in self.current_preset_editor.preset_items
         yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
         yield from self.chord("RCtrl+F8")
         yield from self.chord("RCtrl+F8")
         yield from self.chord("LAlt+F9")
         yield from self.chord("Esc")
         assert self.mode == "shortcut-preset-editor" and self.preset_capture is None
-        draft = {item for item in self.preset_items if item.startswith("recorded/")}
-        assert len(draft) == 2, self.preset_items
+        draft = {item for item in self.current_preset_editor.preset_items if item.startswith("recorded/")}
+        assert len(draft) == 2, self.current_preset_editor.preset_items
         yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
-        self.preset_title.grab_focus()
+        self.current_preset_editor.preset_title.grab_focus()
         yield
-        assert self.preset_capture is None and draft <= self.preset_items.keys()
+        assert self.preset_capture is None and draft <= self.current_preset_editor.preset_items.keys()
         yield from self.activate_button(button_named(self.page, "Создать сочетание"))
         assert self.mode == "editor"
         yield from self.activate_button(button_named(self.page, "← В набор"))
-        assert self.preset_title.get_text() == "Навигация и правки"
-        assert set(self.preset_items) == {"edit-undo", "code-sidebar"} | draft
+        assert self.current_preset_editor.preset_title.get_text() == "Навигация и правки"
+        assert set(self.current_preset_editor.preset_items) == {"edit-undo", "code-sidebar"} | draft
         yield from self.activate_button(button_named(self.page, "Создать сочетание"))
         self.edit_title.set_text("Новое действие")
         self.edit_keys.set_text("RCtrl+J")
         yield from self.activate_button(button_named(self.page, "Создать и добавить"))
         assert self.mode == "shortcut-preset-editor"
-        assert self.preset_title.get_text() == "Навигация и правки"
-        new_id = next(item for item in self.preset_items if item.startswith("own/"))
-        yield from self.activate_button(self.preset_save)
+        assert self.current_preset_editor.preset_title.get_text() == "Навигация и правки"
+        new_id = next(item for item in self.current_preset_editor.preset_items if item.startswith("own/"))
+        yield from self.activate_button(self.current_preset_editor.preset_save)
         own = next(key for key in self.preset_cards if key not in (
             "editing", "vscode", "browser", "desktop", "terminal", "taskbar", "navigation", "digits"))
         yield from self.activate_button(self.preset_cards[own][1])
-        ids = set(self.preset_items)
+        ids = set(self.current_preset_editor.preset_items)
         assert {"edit-undo", "code-sidebar", new_id} <= ids and len(ids) == 5
         keys = {item["skill"]["keys"] for item in self.library["skills"] if item["skill"]["id"] in ids}
         assert {"RCtrl+F8", "LAlt+F9"} <= keys, keys
@@ -195,7 +199,7 @@ class PresetsWindow(ShortcutCatalogWindow):
 
     def choice_headings(self):
         headings = []
-        child = self.preset_choices.get_first_child()
+        child = self.current_preset_editor.preset_choices.get_first_child()
         while child:
             if child.has_css_class("preset-choice-heading"):
                 headings.append(child.get_label())

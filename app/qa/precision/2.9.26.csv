@@ -1,0 +1,9 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,field-terminal-05,417,600,5.298,1709,36,25,4,4,Реестр без дублей,grep=5/5/0/0/0 measure=4/4/0/0/0 pipeline=4/4/0/0/0 read=18/18/0/0/0 redirect=25/25/0/0/0 sort=4/4/0/0/0 tail=4/4/0/0/0 unique=4/4/0/0/0
+ubuntu,field-terminal-05,1176,600,3.931,1709,36,25,4,4,Реестр без дублей,grep=5/5/0/0/0 measure=4/4/0/0/0 pipeline=4/4/0/0/0 read=18/18/0/0/0 redirect=25/25/0/0/0 sort=4/4/0/0/0 tail=4/4/0/0/0 unique=4/4/0/0/0
+ubuntu,field-basics-07,417,600,1.874,1651,41,42,10,6,Поиск слова и фразы,grep=42/42/0/0/0
+ubuntu,field-basics-07,1176,600,1.821,1651,41,42,10,6,Поиск слова и фразы,grep=42/42/0/0/0
+windows,field-terminal-05,417,600,7.829,1817,23,16,2,2,Реестр без дублей,grep=3/3/0/0/0 measure=2/2/0/0/0 part=2/2/0/0/0 pipeline=16/16/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0 sort=3/3/0/0/0 tail=3/3/0/0/0 unique=3/3/0/0/0
+windows,field-terminal-05,1176,600,7.615,1817,23,16,2,2,Реестр без дублей,grep=3/3/0/0/0 measure=2/2/0/0/0 part=2/2/0/0/0 pipeline=16/16/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0 sort=3/3/0/0/0 tail=3/3/0/0/0 unique=3/3/0/0/0
+windows,field-basics-07,417,600,1.945,1785,25,26,6,5,Поиск слова и фразы,grep=26/26/0/0/0
+windows,field-basics-07,1176,600,1.883,1785,25,26,6,4,Поиск слова и фразы,grep=26/26/0/0/0

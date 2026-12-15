@@ -1,8 +1,10 @@
 """Run the ordinary GTK client on a disposable X11 display with real keystrokes."""
 import ctypes as C
+import subprocess
 import time
 from unittest.mock import patch
 
+from app_update import newer, package_version
 from test_journey_native import JourneyWindow
 from test_recorded_practice_native import select_recorded_route
 from test_typing_cycles_native import out
@@ -93,6 +95,7 @@ class ExamWindow(JourneyWindow):
 
     def exercise(self):
         self.focus_window()
+        yield from self.chord("Alt+1")
         yield from self.open_knowledge_exam()
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
@@ -251,7 +254,8 @@ class ExamWindow(JourneyWindow):
         yield from self.activate_button(self.typing_catalog_tabs["exams"])
         yield from self.activate_button(self.typing_catalog_tabs["EN"])
         self.capture_widget_png(out / "exam-typing.png")
-        assert len(self.typing_exams) == 10 and self.typing_choice == "exam:en-letters"
+        count = 14 if newer(package_version(), "2.8.8") else 10
+        assert len(self.typing_exams) == count and self.typing_choice == "exam:en-letters"
         assert not self.typing_settings.get_visible()
         yield from NativeMixed.os_layout("EN")
         yield from self.activate_button(self.typing_rows[self.typing_choice])
@@ -263,7 +267,7 @@ class ExamWindow(JourneyWindow):
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
         assert self.state["examTimed"] and self.state["progressTotal"] >= 600
         yield from self.type_words(self.state["progressTotal"])
-        assert "Экзамен сдан" in labels(self.page)
+        yield from self.await_ui(lambda: "Экзамен сдан" in labels(self.page), "typing exam result")
         yield from self.chord("Esc")
         assert self.typing_exams["exam:en-letters"]["passed"]
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
@@ -274,10 +278,35 @@ class ExamWindow(JourneyWindow):
         assert self.workout is None and self.result_kind is None and self.typing_section == "exams"
         assert self.window.get_focus() is self.typing_rows["exam:ru-letters"]
         assert self.typing_exams["exam:ru-letters"]["attempts"] == 0
+        if count == 14:
+            for language in ("RU", "EN"):
+                yield from NativeMixed.os_layout(language)
+                yield from self.activate_button(self.typing_catalog_tabs[language])
+                for kind in ("short", "caps"):
+                    mode = f"exam:{language.lower()}-{kind}-120"
+                    yield from self.activate_button(self.typing_rows[mode])
+                    state = self.state
+                    assert state["mode"] == mode and state["wantedLayout"] == language
+                    assert (state["minimumCpm"], state["errorLimit"], state["progressDone"]) == (120, 5, 0)
+                    assert state["examTimeLimitSeconds"] == state["progressTotal"] / 2
+                    assert state["waitingForInput"] and not self.guide.get_mapped()
+                    yield from self.chord("1")
+                    assert self.state["progressDone"] == self.state["seconds"] == self.state["errors"] == 0
+                    field = language.lower() + ("Shift" if kind == "caps" else "")
+                    physical = next(cap["key"] for row in self.library["keyboard"] for cap in row
+                                    if cap[field] == state["after"][0])
+                    yield from self.chord(("LShift+" if kind == "caps" else "") + physical)
+                    assert self.state["progressDone"] == 1 and not self.state["waitingForInput"]
+                    yield from self.chord("Esc")
+                    yield from self.activate_button(self.practice_finish)
+                    assert self.workout is None and self.typing_section == "exams"
+                    assert self.window.get_focus() is self.typing_rows[mode]
+            print("PASS native GTK opens and types all four supplemental 120 CPM exams.")
         print("PASS keyboard-only Live and typing exams, pass boundary, pause, feedback, replay catalog and early exit.")
 
 
 if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
     app = ExamWindow()
     app.run([])
     raise SystemExit(bool(app.smoke_failure))

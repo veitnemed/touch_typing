@@ -1,0 +1,7 @@
+profile,lesson,seed,route,beforeSteps,afterSteps,beforeErrors,afterErrors,beforeKeys,afterKeys,beforeSequence,afterSequence
+ubuntu,field-code-07,417,guide,10,10,0,0,17,17,251ebe569af0ff34,f1246b8a0b13a927
+ubuntu,field-code-07,1176,guide,10,10,0,0,17,18,251ebe569af0ff34,87ab554862762869
+ubuntu,field-code-07,1176,unchanged-keys,10,1,0,3,17,17,251ebe569af0ff34,f1246b8a0b13a927
+windows,field-code-07,417,guide,10,10,0,0,17,17,251ebe569af0ff34,f1246b8a0b13a927
+windows,field-code-07,1176,guide,10,10,0,0,17,18,251ebe569af0ff34,87ab554862762869
+windows,field-code-07,1176,unchanged-keys,10,1,0,3,17,17,251ebe569af0ff34,f1246b8a0b13a927

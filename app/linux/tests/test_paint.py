@@ -14,6 +14,8 @@ class PaintTests(unittest.TestCase):
         state = lambda **changes: {**before, "correct": True, **changes}
         self.assertIsNone(typing_paint_action(before, state(), "x"))
         self.assertEqual(typing_paint_action(before, state(errors=1, correct=False), "x"), "error")
+        self.assertEqual(typing_paint_action(before, state(inputOutcome={"kind": "miss"}), "x"), "error")
+        self.assertIsNone(typing_paint_action(before, state(errors=1, inputOutcome={"kind": "skip"}), "x"))
         self.assertEqual(typing_paint_action(before, state(progressDone=1), "x"), "ink")
         self.assertEqual(typing_paint_action(before, state(progressDone=1), " "), "erase")
         self.assertEqual(typing_paint_action(before, state(errors=1, correct=False), " "), "error")

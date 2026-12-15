@@ -37,6 +37,17 @@ class CuratedTypingPractice(unittest.TestCase):
     def type_next(self, state):
         return self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
 
+    def test_public_practice_groups_and_accuracy_scale_have_one_catalog(self):
+        catalog = self.engine.call("library")["typing"]
+        groups = catalog["practiceGroups"]
+        self.assertEqual([group["id"] for group in groups], ["code", "terminal", "combining"])
+        modes = [mode for group in groups for mode in group["modes"]]
+        self.assertEqual(len(modes), len(set(modes)))
+        self.assertLessEqual(set(modes), {row["id"] for row in catalog["modes"]})
+        bands = catalog["accuracyBands"]
+        self.assertEqual([(band["id"], band["minimum"]) for band in bands],
+                         [("untested", -1), ("low", 0), ("developing", 70), ("steady", 85), ("strong", 95)])
+
     def test_practice_layout_is_independent_persisted_and_atomic(self):
         self.assertEqual(self.engine.call("library")["typingPracticeLayout"], "RU")
         self.assertEqual(self.engine.call("configure", layout="EN")["typingPracticeLayout"], "EN")

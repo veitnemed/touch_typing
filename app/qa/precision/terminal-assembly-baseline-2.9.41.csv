@@ -1,0 +1,13 @@
+id,desktop,seed,clock,steps,rounds,inputs,hints,independent,contexts
+field-terminal-01,ubuntu,417,virtual,15,3,711,21,0,3
+field-terminal-01,ubuntu,1176,virtual,15,3,711,21,0,3
+field-terminal-06,ubuntu,417,virtual,18,3,930,24,0,3
+field-terminal-06,ubuntu,1176,virtual,18,3,930,24,0,3
+field-terminal-08,ubuntu,417,virtual,18,3,981,21,0,3
+field-terminal-08,ubuntu,1176,virtual,18,3,981,21,0,3
+field-terminal-01,windows,417,virtual,15,3,1083,21,0,3
+field-terminal-01,windows,1176,virtual,15,3,1083,21,0,3
+field-terminal-06,windows,417,virtual,18,3,1431,24,0,3
+field-terminal-06,windows,1176,virtual,18,3,1431,24,0,3
+field-terminal-08,windows,417,virtual,18,3,1620,21,0,3
+field-terminal-08,windows,1176,virtual,18,3,1620,21,0,3

@@ -1,0 +1,5 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,field-code-07,417,600,1.665,180,112,114,11,11,Переход между ошибками,fix=46/46/0/0/0 issue=46/46/0/0/0 save=22/22/0/0/0
+ubuntu,field-code-07,1176,600,0.949,180,113,115,11,11,Переход между ошибками,fix=46/46/0/0/0 issue=46/46/0/0/0 save=23/23/0/0/0
+windows,field-code-07,417,600,0.914,180,112,114,11,11,Переход между ошибками,fix=46/46/0/0/0 issue=46/46/0/0/0 save=22/22/0/0/0
+windows,field-code-07,1176,600,0.708,180,113,115,11,11,Переход между ошибками,fix=46/46/0/0/0 issue=46/46/0/0/0 save=23/23/0/0/0

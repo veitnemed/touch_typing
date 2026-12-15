@@ -5,9 +5,12 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import re
+from select import select
 import subprocess
-from threading import Thread
+from threading import Lock, Thread
+from time import monotonic
 
 APP_ID = "com.veitnemed.TouchTyping"
 ROOT = Path(__file__).resolve().parent
@@ -100,6 +103,13 @@ _X11_SERVICE_KEYS = {
     "Sys_Req": "Print", "Break": "Pause", "Caps_Lock": "CapsLock", "Scroll_Lock": "ScrollLock",
     "Num_Lock": "NumLock", "Control_L": "LCtrl", "Control_R": "RCtrl", "Alt_L": "LAlt", "Alt_R": "RAlt",
     "Shift_L": "LShift", "Shift_R": "RShift", "Super_L": "LSuper", "Super_R": "RSuper",
+}
+# The editor uses the action sent by the OS, including the navigation layer
+# on laptops. Other trainers need the original physical keypad positions.
+_EDITOR_NAVIGATION = {
+    **{prefix + name: key for prefix in ("", "KP_") for name, key in (
+        ("Page_Up", "PageUp"), ("Prior", "PageUp"), ("Page_Down", "PageDown"), ("Next", "PageDown"))},
+    **{"KP_" + key: key for key in ("Left", "Right", "Up", "Down")},
 }
 _X11_FALLBACK_TEXT = {code: key for code, key in PHYSICAL.items() if len(key) == 1}
 _XKB_CORE_KEYBOARD = 0x0100
@@ -291,9 +301,14 @@ class PhysicalKeyboard:
         base = {name for level, name in names if level == 0 and name}
         return "alt" if base and base <= {"Alt_R", "Alt_L"} else "unknown"
 
-    def press(self, keyval, keycode):
+    def press(self, keyval, keycode, *, editor_navigation=False):
         if keycode not in self.down:
-            self.down[keycode] = self._resolve(keyval, keycode)
+            key = self._resolve(keyval, keycode)
+            if editor_navigation:
+                # Latch the mapping on the first press. Num Lock or Shift may
+                # change the keysym before the release or an auto-repeat.
+                key = _EDITOR_NAVIGATION.get(self.gdk.keyval_name(keyval), key)
+            self.down[keycode] = key
         return self.down[keycode]
 
     def release(self, keyval, keycode):
@@ -362,14 +377,17 @@ class EngineError(Exception):
     pass
 
 
+class EngineReply(Future):
+    storage_error = None
+
+
 class Engine:
-    # Limit only menu requests. Never retry a write whose reply was lost.
+    """One FIFO for the child process, including calls needing an immediate answer."""
+
     menu_timeout = 4.0
-    menu_requests = frozenset(("configure", "lab-catalog", "practice-history", "journey-state", "journey-select", "mode-options", "circle-settings", "shortcut-start",
-                              "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
-                              "lab-start", "typing-start", "typing-continue",
-                              "typing-review-start", "typing-key-accuracy", "typing-dictionaries", "typing-dictionary-install",
-                              "typing-dictionary-remove"))
+    connection_lost = "Связь с учебным движком потеряна. Повторите запуск из меню."
+    no_reply = "Учебный движок не ответил. Повторите запуск из меню."
+
     def __init__(self, verify=False):
         command = [str(ROOT / "engine" / "TouchTyping.Engine")]
         if override := os.environ.get("TOUCH_TYPING_ENGINE"):
@@ -378,67 +396,133 @@ class Engine:
             command[0] = str(ROOT / "engine/bin/Debug/net10.0/TouchTyping.Engine")
         if verify:
             command.append("--verify")
-        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        text=True, encoding="utf-8")
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        os.set_blocking(self.process.stdin.fileno(), False)
+        os.set_blocking(self.process.stdout.fileno(), False)
         self.storage_error = ""
         self.disconnected = False
+        self.closed = False
+        self.pending = Queue()
+        self.lock = Lock()
+        self.buffer = bytearray()
+        self.worker = Thread(target=self._serve, name="nabirashka-engine", daemon=True)
+        self.worker.start()
+
+    def require_typing_protocol(self):
+        mismatch = "Версия движка не подходит. Установите приложение из полного архива."
+        try:
+            answer = self.call("hello")
+        except EngineError as error:
+            if self.disconnected:
+                raise
+            raise EngineError(mismatch) from error
+        capabilities = answer.get("capabilities") if isinstance(answer, dict) else None
+        if (not isinstance(capabilities, list) or answer.get("protocolVersion") != 1
+                or "typing-input-outcome" not in capabilities):
+            raise EngineError(mismatch)
+
+    def submit(self, operation, *, timeout=None, **payload):
+        """Queue one request. A timed-out process is never used to replay a write."""
+        wait = self.menu_timeout if timeout is None else timeout
+        reply = EngineReply()
+        message = json.dumps({"command": operation, **payload}, ensure_ascii=False).encode() + b"\n"
+        with self.lock:
+            if self.disconnected or self.closed:
+                raise EngineError(self.connection_lost)
+            self.pending.put_nowait((wait, message, reply))
+        return reply
 
     def call(self, operation, **payload):
-        if self.disconnected:
-            raise EngineError("Связь с учебным движком потеряна. Повторите запуск из меню.")
-        message = json.dumps({"command": operation, **payload}, ensure_ascii=False)
-        if operation not in self.menu_requests:
-            return self._exchange(message)
-        reply = Future()
+        reply = self.submit(operation, **payload)
+        return self.wait(reply, self.menu_timeout)
 
-        def exchange():
-            try:
-                reply.set_result(self._exchange(message))
-            except Exception as exc:
-                reply.set_exception(exc)
-
-        Thread(target=exchange, daemon=True).start()
+    def wait(self, reply, timeout):
         try:
-            return reply.result(timeout=self.menu_timeout)
+            return reply.result(timeout=timeout)
         except FutureTimeout as exc:
             self.disconnected = True
-            raise EngineError("Учебный движок не ответил. Повторите запуск из меню.") from exc
+            raise EngineError(self.no_reply) from exc
 
-    def _exchange(self, message):
-        try:
-            self.process.stdin.write(message + "\n")
-            self.process.stdin.flush()
-            line = self.process.stdout.readline()
-        except (BrokenPipeError, OSError) as exc:
-            self.disconnected = True
-            raise EngineError("Связь с учебным движком потеряна. Повторите запуск из меню.") from exc
-        if not line:
-            self.disconnected = True
-            raise EngineError("Учебный движок завершился. Повторите запуск из меню.")
+    def _serve(self):
+        while (item := self.pending.get()) is not None:
+            wait, message, reply = item
+            if not reply.set_running_or_notify_cancel():
+                continue
+            if self.disconnected:
+                reply.set_exception(EngineError(self.connection_lost))
+                continue
+            try:
+                answer = self._exchange(message, monotonic() + wait)
+            except TimeoutError:
+                self.disconnected = True
+                reply.set_exception(EngineError(self.no_reply))
+            except OSError:
+                self.disconnected = True
+                reply.set_exception(EngineError(self.connection_lost))
+            except (EOFError, ValueError) as exc:
+                self.disconnected = True
+                reply.set_exception(EngineError(str(exc)))
+            else:
+                if answer["ok"]:
+                    reply.storage_error = self.storage_error = answer.get("storageError")
+                    reply.set_result(answer["value"])
+                else:
+                    reply.set_exception(EngineError(answer.get("error") or self.connection_lost))
+
+    @staticmethod
+    def _remaining(deadline):
+        left = deadline - monotonic()
+        if left <= 0:
+            raise TimeoutError
+        return left
+
+    def _exchange(self, message, deadline):
+        stdin, stdout = self.process.stdin.fileno(), self.process.stdout.fileno()
+        rest = memoryview(message)
+        while rest:
+            if not select((), (stdin,), (), self._remaining(deadline))[1]:
+                raise TimeoutError
+            try:
+                rest = rest[os.write(stdin, rest):]
+            except BlockingIOError:
+                continue
+        while (end := self.buffer.find(b"\n")) < 0:
+            if not select((stdout,), (), (), self._remaining(deadline))[0]:
+                raise TimeoutError
+            try:
+                chunk = os.read(stdout, 65536)
+            except BlockingIOError:
+                continue
+            if not chunk:
+                raise EOFError("Учебный движок завершился. Повторите запуск из меню.")
+            self.buffer.extend(chunk)
+        line = bytes(self.buffer[:end])
+        del self.buffer[:end + 1]
         try:
             reply = json.loads(line)
+            if (not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool)
+                    or reply["ok"] and "value" not in reply):
+                raise ValueError
+            return reply
         except ValueError as exc:
-            self.disconnected = True
-            raise EngineError("Ответ учебного движка повреждён. Повторите запуск из меню.") from exc
-        if not reply["ok"]:
-            raise EngineError(reply["error"])
-        self.storage_error = reply.get("storageError")
-        return reply["value"]
+            raise ValueError("Ответ учебного движка повреждён. Повторите запуск из меню.") from exc
 
     def close(self):
-        if self.disconnected and self.process.poll() is None:
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            self.pending.put_nowait(None)
+        if not self.disconnected:
+            self.worker.join(timeout=2)
+        if (self.disconnected or self.worker.is_alive()) and self.process.poll() is None:
             self.process.kill()
-            self.process.wait(timeout=2)
-        if self.process.stdin and not self.process.stdin.closed:
-            try:
-                self.process.stdin.close()
-            except BrokenPipeError:
-                # The previous process may already be dead when replacing it.
-                pass
+        self.worker.join(timeout=2)
+        self.process.stdin.close()
         try:
             self.process.wait(timeout=2)
         except subprocess.TimeoutExpired:
-            self.process.terminate()
+            self.process.kill()
             self.process.wait(timeout=2)
         self.process.stdout.close()
 

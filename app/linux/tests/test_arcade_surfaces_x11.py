@@ -98,6 +98,10 @@ class ArcadeSurfaces(QA):
         self.show_typing_section("free")
         self.select_typing_language("EN")
         self.typing_rows["lesson:reading-en-words"].emit("clicked")
+        for _ in range(120):
+            if self.workout == "typing":
+                break
+            yield
         assert self.workout == "typing"
         for _ in range(4):
             yield from self.chord(self.state["key"])

@@ -6,7 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace TouchTypingStudio;
 
-internal sealed record TerminalCommandResult(bool Success, string[] Output);
+internal sealed record TerminalCommandResult(bool Success, string[] Output)
+{
+    // One bit for each omitted process stage in a Windows pipeline (up to 16).
+    // No command, output or path is needed for the practice ledger.
+    internal int SkippedStages { get; init; }
+}
 
 /// <summary>An entirely in-memory Linux workspace used by terminal lessons.</summary>
 internal sealed partial class VirtualTerminal
@@ -16,6 +21,9 @@ internal sealed partial class VirtualTerminal
     private readonly HashSet<string> directories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> modes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> owners = new(StringComparer.Ordinal);
+    // Only the mission workspace asks for the origin of a transferred file.
+    // The receipt belongs to the destination and expires when that path is overwritten.
+    private Dictionary<string, (string Source, bool Move)> fieldTransfers;
     private readonly List<string> history = [];
     private readonly List<string> commandHistory = [];
     private readonly Dictionary<string, Func<VirtualTerminal, string>> lessonUnitTests = new(StringComparer.Ordinal);
@@ -54,11 +62,11 @@ internal sealed partial class VirtualTerminal
             directories.Add(directory);
         if (!neutralProject)
         {
-            files[Home + "/project/README.md"] = "# piling-main\nSignal analysis project\nRun the tests before committing.\n";
+            files[Home + "/project/README.md"] = "# audio-lab\nSignal analysis project\nRun the tests before committing.\n";
             files[Home + "/project/notes.txt"] = "spectrum\nsignal\nvector\nsignal\n";
             files[Home + "/project/logs/app.log"] = "INFO started\nERROR missing sample\nINFO finished\n";
-            files[Home + "/project/app.py"] = "def fft(signal: np.ndarray):\n\n    fft_values = np.fft.fft(signal)\n    fft_centred = np.fft.fftshift(fft_values)\n    return fft_centred\n";
-                }
+            files[Home + "/project/app.py"] = "def show_peaks(samples):\n    import numpy as np\n    peaks = np.abs(np.fft.rfft(samples))\n    print(peaks.round(2))\n\nshow_peaks([1, 0, 1, 0])\n";
+        }
         else
             files[Home + "/project/logs/app.log"] = "INFO opened task-list\nERROR task title missing\nINFO saved tasks.json\n";
         history.Add("Учебный Ubuntu Terminal. Проект находится в ~/project.");
@@ -115,10 +123,10 @@ internal sealed partial class VirtualTerminal
         Version++;
     }
 
-    private string FollowLog(string path)
+    private string FollowLog(string[] arguments)
     {
-        string before = Slice([path], "", true);
-        StartFollowingLog(Resolve(path), "tail");
+        string before = Slice(arguments, "", true);
+        StartFollowingLog(Resolve(arguments[^1]), "tail");
         return before;
     }
 
@@ -255,6 +263,7 @@ internal sealed partial class VirtualTerminal
             liveLogPath = liveLogPath, followedLogPath = followedLogPath, liveLogFeed = liveLogFeed,
             liveLogNext = liveLogNext, liveLogIncidentIndex = liveLogIncidentIndex, LogInterrupted = LogInterrupted, IsPowerShell = IsPowerShell
         };
+        copy.CopyFieldTransfersFrom(this);
         CopyTrainingVolumes(copy);
         CopyDelivery(copy);
         Replace(copy.files, files); Replace(copy.modes, modes); Replace(copy.owners, owners);
@@ -271,8 +280,8 @@ internal sealed partial class VirtualTerminal
         return copy;
     }
 
-    private bool SameWorkspace(VirtualTerminal other) =>
-        Cwd == other.Cwd && repository == other.repository && branch == other.branch && packagesUpdated == other.packagesUpdated &&
+    private bool SameWorkspace(VirtualTerminal other, bool compareLocation = true) =>
+        (!compareLocation || Cwd == other.Cwd) && repository == other.repository && branch == other.branch && packagesUpdated == other.packagesUpdated &&
         reboots == other.reboots && shutdowns == other.shutdowns && followedLogPath == other.followedLogPath &&
         LogInterrupted == other.LogInterrupted && directories.SetEquals(other.directories) && packages.SetEquals(other.packages) &&
         Same(files, other.files) && Same(modes, other.modes) && Same(owners, other.owners) && Same(committed, other.committed) && Same(index, other.index) &&
@@ -322,10 +331,13 @@ internal sealed partial class VirtualTerminal
         succeeded = true;
         var stages = SplitPipeline(Tokenize(command));
         if (stages.Count > 32) throw Error("input", "учебный конвейер ограничен 32 командами");
-        if (stages.Count == 1 && stages[0] is [var commandToken, var follow, var path] &&
-            !commandToken.Operator && commandToken.Value == "tail" && !follow.Operator &&
-            follow.Value is "-f" or "--follow" && !path.Operator)
-            return FollowLog(path.Value);
+        if (stages.Count == 1 && stages[0].Any() && stages[0][0].Value == "tail" && stages[0].All(token => !token.Operator))
+        {
+            var flags = stages[0].Skip(1).Select(token => token.Value).ToList();
+            if ((flags.Remove("-f") || flags.Remove("--follow")) &&
+                flags.ToArray() is [_] or ["-n", _, _])
+                return FollowLog(flags.ToArray());
+        }
         string input = "";
         var screen = new StringBuilder();
         foreach (var stage in stages) input = ExecuteStage(stage, input, screen, out succeeded);
@@ -336,7 +348,7 @@ internal sealed partial class VirtualTerminal
     {
         succeeded = true;
         if (tokens.Count == 0) throw Error("syntax", "ожидалась команда");
-        string redirect = null, operation = null;
+        string redirect = null, operation = null, inputPath = null;
         bool stderrDuplicated = false, stderrToFile = false;
         var arguments = new List<string>();
         for (int i = 0; i < tokens.Count; i++)
@@ -351,7 +363,11 @@ internal sealed partial class VirtualTerminal
                 }
                 if (i + 1 >= tokens.Count || tokens[i + 1].Operator)
                     throw Error("syntax", "после перенаправления нужно имя файла");
-                if (token.Value == "<") input = File(Resolve(tokens[++i].Value));
+                if (token.Value == "<")
+                {
+                    inputPath = Resolve(tokens[++i].Value);
+                    input = File(inputPath);
+                }
                 else
                 {
                     if (redirect != null) throw Error("syntax", "допускается одно выходное перенаправление");
@@ -366,6 +382,8 @@ internal sealed partial class VirtualTerminal
         bool unittest = arguments.ToArray() is ["python" or "python3", "-m", "unittest", var selector] &&
             lessonUnitTests.ContainsKey(selector) && !(LegacyCheckoutStdout && selector == "test_checkout");
         string output;
+        fieldReadProof?.BeginBashStage(inputPath, input);
+        if (lessonSearchTerm != null) lessonSearchScreen = null;
         try { output = Run(arguments.ToArray(), input); }
         catch (ArgumentException failure) when (unittest)
         {
@@ -381,8 +399,14 @@ internal sealed partial class VirtualTerminal
         if (redirect != null)
         {
             string fileOutput = !unittest || stderrToFile ? output : "";
-            Write(redirect, operation == ">>" ? files.GetValueOrDefault(redirect, "") + fileOutput : fileOutput);
+            string prefix = operation == ">>" ? files.GetValueOrDefault(redirect, "") : "";
+            var prior = fieldReadProof?.Saved(redirect, prefix);
+            Write(redirect, prefix + fileOutput);
+            fieldReadProof?.Save(redirect, prefix + fileOutput, prefix, prior, fileOutput,
+                !unittest ? fieldReadProof.BashOutput : null);
         }
+        if (fieldReadProof != null && (redirect != null || unittest)) fieldReadProof.BashOutput = null;
+        if (redirect != null) lessonSearchScreen = null;
         return pipe;
     }
 
@@ -554,6 +578,26 @@ internal sealed partial class VirtualTerminal
         return "";
     }
 
+    private void CopyFieldTransfersFrom(VirtualTerminal source)
+    {
+        fieldTransfers = source.fieldTransfers == null ? null : new(source.fieldTransfers, StringComparer.Ordinal);
+    }
+
+    private void RememberFieldTransfer(string source, string destination, bool move)
+    {
+        if (fieldTransfers == null) return;
+        if (move) ForgetFieldTransfer(source);
+        fieldTransfers[destination] = (source, move);
+    }
+
+    private void ForgetFieldTransfer(string path)
+    {
+        fieldReadProof?.ForgetTree(path);
+        if (fieldTransfers == null) return;
+        foreach (string target in fieldTransfers.Keys.Where(key => Within(key, path)).ToArray())
+            fieldTransfers.Remove(target);
+    }
+
     private string CopyMove(string[] args, bool move)
     {
         bool recursive = !move && args.Length > 0 && args[0] is "-r" or "-R";
@@ -582,6 +626,8 @@ internal sealed partial class VirtualTerminal
                 Write(destination, File(source));
                 if (!existed) modes[destination] = Mode(source);
             }
+            fieldReadProof?.Transfer(source, destination, files[destination]);
+            RememberFieldTransfer(source, destination, move);
             return "";
         }
         if (!recursive && !move) throw Error(command, "для каталога нужен ключ -r");
@@ -601,6 +647,7 @@ internal sealed partial class VirtualTerminal
             string target = destination + file.Key[source.Length..];
             bool existed = files.ContainsKey(target);
             if (move) files[target] = file.Value; else Write(target, File(file.Key));
+            fieldReadProof?.Transfer(file.Key, target, file.Value);
             if (!existed || move) modes[target] = Mode(file.Key);
             if (move) owners[target] = owners.GetValueOrDefault(file.Key, "student:student");
         }
@@ -609,6 +656,7 @@ internal sealed partial class VirtualTerminal
             foreach (string path in files.Keys.Where(p => Within(p, source)).ToArray()) { files.Remove(path); modes.Remove(path); owners.Remove(path); }
             foreach (string path in directories.Where(p => Within(p, source)).ToArray()) { directories.Remove(path); modes.Remove(path); owners.Remove(path); }
         }
+        RememberFieldTransfer(source, destination, move);
         Version++; return "";
     }
 
@@ -630,12 +678,18 @@ internal sealed partial class VirtualTerminal
         {
             string path = Resolve(value);
             if (files.ContainsKey(path))
-            { Access(Parent(path), 3); files.Remove(path); modes.Remove(path); owners.Remove(path); Version++; continue; }
+            {
+                Access(Parent(path), 3);
+                files.Remove(path); modes.Remove(path); owners.Remove(path);
+                ForgetFieldTransfer(path);
+                Version++; continue;
+            }
             if (!directories.Contains(path)) { if (!force) throw Error("rm", value + ": путь не найден"); continue; }
             if (!recursive) throw Error("rm", value + ": это каталог, нужен -r");
             GuardDirectoryRemoval(path); Access(Parent(path), 3);
             foreach (string file in files.Keys.Where(p => Within(p, path)).ToArray()) { files.Remove(file); modes.Remove(file); owners.Remove(file); }
             foreach (string directory in directories.Where(p => Within(p, path)).ToArray()) { directories.Remove(directory); modes.Remove(directory); owners.Remove(directory); }
+            ForgetFieldTransfer(path);
             Version++;
         }
         return "";
@@ -650,7 +704,16 @@ internal sealed partial class VirtualTerminal
     private string Cat(string[] args, string input)
     {
         if (args.Any(arg => arg.StartsWith('-'))) throw Error("cat", "ключи пока не поддерживаются");
-        return args.Length == 0 ? input : string.Concat(args.Select(arg => File(Resolve(arg))));
+        if (fieldReadProof == null) return args.Length == 0 ? input : string.Concat(args.Select(arg => File(Resolve(arg))));
+        if (args.Length == 0)
+        {
+            fieldReadProof.BashOutput = fieldReadProof.BashInput;
+            return input;
+        }
+        var parts = args.Select(Resolve).Select(path => (Path: path, Body: File(path))).ToArray();
+        string output = string.Concat(parts.Select(part => part.Body));
+        fieldReadProof.JoinBashFiles(parts, output);
+        return output;
     }
 
     private string Slice(string[] args, string input, bool tail)
@@ -663,41 +726,106 @@ internal sealed partial class VirtualTerminal
         }
         if (args.Any(arg => arg.StartsWith('-'))) throw Error(tail ? "tail" : "head", "поддерживается -n ЧИСЛО");
         string[] lines = Lines(Cat(args, input));
+        if (fieldReadProof?.BashOutput is { } proof)
+        {
+            var rows = proof.Take(lines.Length);
+            fieldReadProof.BashOutput = (tail ? rows.TakeLast(count) : rows.Take(count)).ToArray();
+        }
         return JoinLines(tail ? lines.TakeLast(count) : lines.Take(count));
     }
 
     private string Grep(string[] args, string input)
     {
+        if (lessonSearchTerm != null) lessonSearchInvoked = true;
+        bool field = fieldTransfers != null;
+        bool? withName = null;
         var flags = new HashSet<char>();
         int i = 0;
         while (i < args.Length && args[i].StartsWith('-'))
         {
             foreach (char flag in args[i][1..])
-                if (flag is 'i' or 'n' or 'v' or 'c' or 'F') flags.Add(flag);
-                else throw Error("grep", "поддерживаются ключи -i, -n, -v, -c, -F");
+            {
+                if (field && flag is 'H' or 'h') withName = flag == 'H';
+                else if (flag is 'i' or 'n' or 'v' or 'c' or 'F' || field && flag == 'E') flags.Add(flag);
+                else throw Error("grep", field ? "поддерживаются ключи -i, -n, -v, -c, -F, -E, -H, -h"
+                    : "поддерживаются ключи -i, -n, -v, -c, -F");
+            }
             i++;
         }
         if (i == args.Length) throw Error("grep", "нужно выражение для поиска");
         string pattern = args[i++];
         string[] sources = args[i..];
-        string value = sources.Length == 0 ? input : string.Concat(sources.Select(path => File(Resolve(path))));
-        var lines = Lines(value);
-        var matches = new List<string>();
+        var inputs = sources.Length == 0 ? new[] { (Name: "(standard input)", Text: input) }
+            : sources.Select(path => (Name: path, Text: File(Resolve(path)))).ToArray();
+        if (!field && inputs.Length > 1) inputs = [("", string.Concat(inputs.Select(part => part.Text)))];
+        bool showName = withName ?? (field && sources.Length > 1);
         Regex regex = null;
         if (!flags.Contains('F'))
         {
-            try { regex = new Regex(pattern, flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None, TimeSpan.FromMilliseconds(50)); }
+            string expression = field && !flags.Contains('E') ? BasicGrepPattern(pattern) : pattern;
+            try { regex = new Regex(expression, flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None, TimeSpan.FromMilliseconds(50)); }
             catch (ArgumentException) { throw Error("grep", "неверное регулярное выражение"); }
         }
-        for (int n = 0; n < lines.Length; n++)
+        var matches = new List<string>();
+        List<FieldRowProof> evidence = fieldReadProof == null ? null : [];
+        List<FieldRowProof> screen = lessonSearchTerm == null || flags.Contains('c') ? null : [];
+        bool inverted = flags.Contains('v');
+        var comparison = flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        bool Matches(string line)
         {
-            bool match;
-            try { match = regex == null ? lines[n].Contains(pattern, flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) : regex.IsMatch(lines[n]); }
+            try { return regex?.IsMatch(line) ?? line.Contains(pattern, comparison); }
             catch (RegexMatchTimeoutException) { throw Error("grep", "слишком сложное выражение"); }
-            if (flags.Contains('v')) match = !match;
-            if (match) matches.Add(flags.Contains('n') ? (n + 1) + ":" + lines[n] : lines[n]);
         }
-        return flags.Contains('c') ? matches.Count + "\n" : JoinLines(matches);
+        foreach (var part in inputs)
+        {
+            var rows = sources.Length == 0 ? fieldReadProof?.BashInput :
+                fieldReadProof?.Read(Resolve(part.Name), part.Text);
+            string[] lines = Lines(part.Text);
+            string prefix = showName ? part.Name + ":" : "";
+            int count = 0;
+            for (int n = 0; n < lines.Length; n++)
+            {
+                if (Matches(lines[n]) == inverted) continue;
+                count++;
+                if (flags.Contains('c')) continue;
+                matches.Add(prefix + (flags.Contains('n') ? (n + 1) + ":" : "") + lines[n]);
+                var origin = LessonMatchedRow(FieldReadProof.At(rows, n), lines[n], Matches, inverted);
+                screen?.Add(origin);
+                evidence?.Add(!showName && !flags.Contains('n') ? origin : null);
+            }
+            if (flags.Contains('c'))
+            {
+                matches.Add(prefix + count);
+                evidence?.Add(!showName && count == lines.Length && rows?.Length == count
+                    ? FieldReadProof.Counted(FieldReadProof.Measured(rows))?.FirstOrDefault() : null);
+            }
+        }
+        if (fieldReadProof != null) fieldReadProof.BashOutput = evidence.ToArray();
+        lessonSearchScreen = screen?.ToArray();
+        return JoinLines(matches);
+    }
+
+    // In GNU basic expressions these operators are special only when escaped.
+    // Leave character sets and existing escaped literals alone.
+    private static string BasicGrepPattern(string pattern)
+    {
+        const string operators = "(){}+?|";
+        var expression = new StringBuilder();
+        bool bracket = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char ch = pattern[i];
+            if (ch == '\\' && i + 1 < pattern.Length)
+            {
+                ch = pattern[++i];
+                if (bracket || !operators.Contains(ch)) expression.Append('\\');
+            }
+            else if (!bracket && operators.Contains(ch)) expression.Append('\\');
+            else if (ch == '[') bracket = true;
+            else if (ch == ']') bracket = false;
+            expression.Append(ch);
+        }
+        return expression.ToString();
     }
 
     private string Find(string[] args)
@@ -729,32 +857,57 @@ internal sealed partial class VirtualTerminal
         int lines = value.Count(c => c == '\n');
         int words = value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
         int bytes = Encoding.UTF8.GetByteCount(value);
+        if (fieldReadProof != null) fieldReadProof.BashOutput = option == "-l"
+            ? FieldReadProof.Counted(FieldReadProof.Measured(fieldReadProof.BashOutput)) : null;
         return (option switch { "-l" => lines.ToString(), "-w" => words.ToString(), "-c" => bytes.ToString(), _ => $"{lines} {words} {bytes}" }) + "\n";
     }
 
     private string Sort(string[] args, string input)
     {
-        bool reverse = args.FirstOrDefault() == "-r";
-        if (reverse) args = args[1..];
-        string[] lines = Lines(Cat(args, input));
+        bool reverse = false, unique = false;
+        int offset = 0;
+        while (offset < args.Length && args[offset].StartsWith('-'))
+        {
+            string flag = args[offset++];
+            if (flag == "--") break;
+            if (flag == "--unique") unique = true;
+            else if (flag == "--reverse") reverse = true;
+            else if (flag.Length > 1 && flag.Skip(1).All(c => c is 'r' or 'u'))
+            {
+                unique |= flag.Contains('u');
+                reverse |= flag.Contains('r');
+            }
+            else throw Error("sort", "доступны -u и -r");
+        }
+        string source = Cat(args[offset..], input);
+        string[] lines = Lines(source);
         Array.Sort(lines, StringComparer.Ordinal);
         if (reverse) Array.Reverse(lines);
-        return JoinLines(lines);
+        fieldReadProof?.SortBashRows(source, lines);
+        return unique ? UniqueRows(lines, false) : JoinLines(lines);
     }
 
     private string Unique(string[] args, string input)
     {
         bool count = args.FirstOrDefault() == "-c";
         if (count) args = args[1..];
-        string[] lines = Lines(Cat(args, input));
+        return UniqueRows(Lines(Cat(args, input)), count);
+    }
+
+    private string UniqueRows(string[] lines, bool count)
+    {
         var output = new List<string>();
+        var original = fieldReadProof?.BashOutput;
+        List<FieldRowProof> evidence = original != null && !count ? [] : null;
         for (int i = 0; i < lines.Length;)
         {
             int end = i + 1;
             while (end < lines.Length && lines[end] == lines[i]) end++;
             output.Add(count ? $"{end - i} {lines[i]}" : lines[i]);
+            evidence?.Add(FieldReadProof.Mark(FieldReadProof.At(original, i), RowOperation.Deduplicate));
             i = end;
         }
+        if (fieldReadProof != null) fieldReadProof.BashOutput = evidence?.ToArray();
         return JoinLines(output);
     }
 
@@ -956,6 +1109,8 @@ internal sealed partial class VirtualTerminal
             throw Error("file", "превышен объём учебной файловой системы");
         Access(files.ContainsKey(path) ? path : Parent(path), files.ContainsKey(path) ? 2 : 3);
         if (!files.ContainsKey(path) && elevated) owners[path] = "root:root";
+        fieldTransfers?.Remove(path);
+        fieldReadProof?.Forget(path);
         files[path] = content; Version++;
     }
 

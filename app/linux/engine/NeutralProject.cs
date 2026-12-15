@@ -49,7 +49,7 @@ internal static class NeutralProject
         ["cmd:wc~-l~src/spectrum.py"] = "cmd:wc~-l~tasks.py",
         ["cmd:tail~-n~2~src/spectrum.py"] = "cmd:tail~-n~2~tasks.py",
         ["pick:https://practice.local/spectrum"] = "pick:" + GuidePage,
-        ["pick:https://github.com/veitnemed/piling-main"] = "pick:" + ProjectPage,
+        ["pick:https://practice.local/audio-lab"] = "pick:" + ProjectPage,
         ["pick:spectrum-report.txt"] = "pick:" + ReportName,
         ["cmd:head~-n~2~spectrum-report.txt"] = "cmd:head~-n~2~" + ReportName
     };

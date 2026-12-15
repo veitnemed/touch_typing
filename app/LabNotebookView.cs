@@ -19,6 +19,48 @@ namespace TouchTypingStudio
         private const string NotebookScrollDown = "notebook-ui:scroll-down";
         private const string NotebookScrollUp = "notebook-ui:scroll-up";
         internal event Action<string, int, int> NotebookCommand;
+        internal event Action<string, int, int, int, string> NotebookPointer;
+        private Data standaloneNotebook = Data.Empty;
+        private string standaloneNotebookPath = "";
+        private bool notebookHostActive = true;
+        internal Func<double> NotebookHostScale = () => 1;
+        internal void SetNotebookHostActive(bool active)
+        {
+            if (notebookHostActive == active) return;
+            notebookHostActive = active;
+            InvalidateVisual();
+        }
+        private NotebookHit notebookDrag;
+        private int notebookDragAnchor = -1;
+        internal void UpdateStandaloneNotebook(Data value, string path)
+        {
+            standaloneNotebook = value; standaloneNotebookPath = path;
+            var cells = value.Items("cells").ToArray();
+            int selected = value.I("selected", -1);
+            string source = selected >= 0 && selected < cells.Length ? cells[selected].S("source") : "";
+            System.Windows.Automation.AutomationProperties.SetName(this, "Блокнот " + path + "; ячейка " + (selected + 1) + " из " + cells.Length);
+            var invoice = value.D("invoice");
+            string invoiceText = invoice.Exists ? ";invoice=" + invoice.I("firstQuantity") + " " + value.S("firstQuantityLabel", "посылок") +
+                ", " + invoice.I("quantity") + " " + value.S("quantityLabel", "посылок") : "";
+            System.Windows.Automation.AutomationProperties.SetHelpText(this, "focus=" + value.S("focus") + ";editing=" + value.B("editing") +
+                ";selected=" + selected + ";count=" + cells.Length + ";target=" + value.I("targetCell", -1) + ";caret=" + value.I("caret") + ";anchor=" + value.I("anchor") +
+                ";selectionStart=" + value.I("selectionStart") + ";selectionEnd=" + value.I("selectionEnd") +
+                ";failed=" + (selected >= 0 && selected < cells.Length && cells[selected].B("failed")) +
+                ";stale=" + (selected >= 0 && selected < cells.Length && cells[selected].B("stale")) +
+                ";generation=" + value.D("kernel").I("generation") + ";runs=" + (selected >= 0 && selected < cells.Length ? cells[selected].I("runs") : 0) + invoiceText +
+                ";source=" + source + ";outputs=" + (selected >= 0 && selected < cells.Length ? cells[selected].S("output") : ""));
+            InvalidateVisual();
+        }
+        private void DispatchNotebook(string action, int cell, int offset, int anchor, string cellId)
+        {
+            if (NotebookPointer != null) NotebookPointer(action, cell, offset, anchor, cellId ?? "");
+            else if (NotebookCommand != null) NotebookCommand(action, cell, offset);
+        }
+        private void DrawStandaloneNotebook()
+        {
+            var window = new Data(new Dictionary<string, object> { { "active", true }, { "focus", "body" }, { "id", "express" } });
+            DrawNotebookPage(window, standaloneNotebook, standaloneNotebookPath, 0, 0, ActualWidth, ActualHeight, true);
+        }
         private readonly Dictionary<string, NotebookViewport> notebookViewports = new Dictionary<string, NotebookViewport>();
         private readonly List<NotebookHit> notebookHits = new List<NotebookHit>();
         private NotebookViewport notebookTarget;
@@ -31,24 +73,25 @@ namespace TouchTypingStudio
         private Matrix notebookTransform = Matrix.Identity;
         private Vector notebookWindowOffset;
         private Rect notebookWindowClip = Rect.Empty;
-        private const string NbA11y = "Блокнот: Enter — редактировать, Esc — выбор ячейки, Ctrl+Enter — выполнить, Ctrl+Shift+P — команды, PageUp/PageDown — прокрутка.";
+        private const string NbA11y = "Enter — редактировать · Esc — ячейка · Ctrl+Enter — выполнить.";
 
         private sealed class NotebookViewport
         {
             internal Rect Bounds = Rect.Empty;
             internal double Offset, Max, ViewHeight, Side, MaxSide;
-            internal string Stamp;
+            internal string Stamp, InvoiceStamp;
+            internal readonly Dictionary<string, int> Runs = new Dictionary<string, int>();
             internal bool Open;
         }
 
         private sealed class NotebookHit
         {
             internal readonly Rect Box;
-            internal readonly string Action, Label, Path;
+            internal readonly string Action, Label, Path, CellId;
             internal readonly int Cell, Clicks;
             internal readonly Func<Point, int> Offset;
-            internal NotebookHit(Rect box, string action, string label, int cell, int clicks, Func<Point,int> offset, string path)
-            { Box = box; Action = action; Label = label; Cell = cell; Clicks = clicks; Offset = offset; Path = path; }
+            internal NotebookHit(Rect box, string action, string label, int cell, int clicks, Func<Point,int> offset, string path, string cellId)
+            { Box = box; Action = action; Label = label; Cell = cell; Clicks = clicks; Offset = offset; Path = path; CellId = cellId; }
         }
 
         private sealed class NotebookPaintCell
@@ -91,26 +134,45 @@ namespace TouchTypingStudio
                 !scene.B("showDesktop") && scene.S("desktopOverlay").Length == 0;
         }
 
-        private void AddNotebookHit(Rect box, string action, string label, int cell = -1, int clicks = 1, Func<Point,int> offset = null, string path = "")
+        private void AddNotebookHit(Rect box, string action, string label, int cell = -1, int clicks = 1, Func<Point,int> offset = null, string path = "", string cellId = "")
         {
             if (scene.B("examMode")) return;
-            bool desktopPin = action == ExplorerPrefix + "desktop-taskbar" && scene.B("showDesktop") && !scene.B("overview");
+            bool desktopPin = (action == ExplorerPrefix + "desktop-taskbar" || action == ExplorerPrefix + "desktop-show-desktop") && scene.B("showDesktop") && !scene.B("overview");
+            bool fieldWindows = scene.D("presentationApp").Exists && scene.S("desktopStyle") == "win10";
+            bool fieldTaskbar = fieldWindows && scene.B("showDesktop") && !scene.B("overview") &&
+                (action == ExplorerPrefix + "desktop-start" || action == ExplorerPrefix + "desktop-search" || action == ExplorerPrefix + "desktop-task-view");
             bool overviewControl = action == ExplorerPrefix + "gnome-dock" || action == ExplorerPrefix + "gnome-overview" ||
                 action == ExplorerPrefix + "gnome-result" || action == ExplorerPrefix + "gnome-preview" || action == ExplorerPrefix + "gnome-workspace";
-            bool desktopControl = (desktopPin || overviewControl) && !scene.B("switcher") &&
+            bool desktopControl = (desktopPin || overviewControl || fieldTaskbar) && !scene.B("switcher") &&
                 !scene.B("screenshot") && scene.S("desktopOverlay").Length == 0;
-            if (NotebookCommand == null && ExplorerCommand == null && BrowserHistoryCommand == null && BrowserTabCommand == null && ChromeSurfaceCommand == null ||
-                !NotebookInteractionClear() && !desktopControl || box.IsEmpty || box.Width < 1 || box.Height < 1)
+            bool fieldOverlayControl = fieldWindows && scene.S("desktopOverlay").Length > 0 && !scene.B("switcher") && !scene.B("screenshot") &&
+                (action == ExplorerPrefix + "desktop-dismiss" || action == ExplorerPrefix + "desktop-launch" || action == ExplorerPrefix + "desktop-choose");
+            if (NotebookCommand == null && NotebookPointer == null && ExplorerCommand == null && BrowserHistoryCommand == null && BrowserTabCommand == null && ChromeSurfaceCommand == null ||
+                !NotebookInteractionClear() && !desktopControl && !fieldOverlayControl || box.IsEmpty || box.Width < 1 || box.Height < 1)
                 return;
             Rect surface = NotebookToSurface(box);
             if (!surface.IsEmpty && surface.Width >= 1 && surface.Height >= 1)
-                notebookHits.Add(new NotebookHit(surface, action, label, cell, clicks, offset, path));
+                notebookHits.Add(new NotebookHit(surface, action, label, cell, clicks, offset, path, cellId));
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             var point = e.GetPosition(this);
+            if (notebookDrag != null && e.LeftButton == MouseButtonState.Pressed && IsMouseCaptured)
+            {
+                var latest = notebookHits.LastOrDefault(hit => hit.Action == "edit" && hit.CellId == notebookDrag.CellId && hit.Offset != null);
+                if (latest != null) notebookDrag = latest;
+                if (notebookTarget != null && !notebookTarget.Bounds.IsEmpty)
+                {
+                    if (point.Y < notebookTarget.Bounds.Top + 12) ScrollNotebookView(-1, false, .12);
+                    else if (point.Y > notebookTarget.Bounds.Bottom - 12) ScrollNotebookView(1, false, .12);
+                }
+                int offset = notebookDrag.Offset(point);
+                DispatchNotebook("edit", notebookDrag.Cell, offset, notebookDragAnchor, notebookDrag.CellId);
+                e.Handled = true;
+                return;
+            }
             var found = notebookHits.LastOrDefault(hit => hit.Box.Contains(point));
             string label = found == null ? null : found.Label;
             if (!Equals(ToolTip, label)) ToolTip = label;
@@ -122,13 +184,28 @@ namespace TouchTypingStudio
             base.OnMouseLeftButtonDown(e);
             Point point = e.GetPosition(this);
             var hit = notebookHits.LastOrDefault(item => e.ClickCount >= item.Clicks && item.Box.Contains(point));
+            var filePage = ActiveFieldFilePage();
+            bool properties = filePage != null && filePage.D("properties").Exists;
+            string menuKind = filePage == null ? "" : filePage.D("fileMenu").S("kind");
+            bool fileContext = menuKind == "context" || menuKind == "win-context";
+            if (properties || fileContext)
+            {
+                hit = notebookHits.LastOrDefault(item => item.Box.Contains(point) &&
+                    (item.Action == ExplorerPrefix + "manager-dismiss" || item.Action == ExplorerPrefix + "manager-property-star" ||
+                    fileContext && item.Action == ExplorerPrefix + "manager-option" || item.Action == "field-file-panel"));
+                if (hit == null || hit.Action == "field-file-panel")
+                {
+                    if (hit == null && fileContext && ExplorerCommand != null) ExplorerCommand("manager-dismiss", "");
+                    e.Handled = true; return;
+                }
+            }
             if (hit == null)
             {
                 if (notebookMenu.Length != 0 || explorerMenu) { notebookMenu = ""; explorerMenu = false; InvalidateVisual(); }
                 return;
             }
             Focus();
-            if (OnCodeListHotspot(hit) || OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
+            if (OnFieldConfirmationHotspot(hit) || OnFieldWindowsRibbonHotspot(hit) || OnFieldPageHotspot(hit) || OnCodeListHotspot(hit) || OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
             explorerMenu = false;
             if (hit.Action == NotebookOverflow || hit.Action == NotebookKernelMenu)
             {
@@ -142,17 +219,59 @@ namespace TouchTypingStudio
             else
             {
                 notebookMenu = "";
-                NotebookCommand(hit.Action, hit.Cell, hit.Offset == null ? -1 : hit.Offset(point));
+                int offset = hit.Offset == null ? -1 : hit.Offset(point);
+                if (hit.Action == "edit" && hit.Offset != null && NotebookPointer != null)
+                {
+                    notebookDrag = hit; notebookDragAnchor = offset; CaptureMouse();
+                }
+                DispatchNotebook(hit.Action, hit.Cell, offset, -1, hit.CellId);
                 InvalidateVisual();
             }
             e.Handled = true;
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+            if (notebookDrag == null) return;
+            notebookDrag = null; notebookDragAnchor = -1;
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            e.Handled = true;
+        }
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            notebookDrag = null; notebookDragAnchor = -1;
+            base.OnLostMouseCapture(e);
+        }
+
+        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseRightButtonDown(e);
+            var page = ActiveFieldFilePage();
+            if (page == null) return;
+            string kind = page.D("fileMenu").S("kind");
+            if (page.D("properties").Exists || kind == "context" || kind == "win-context") { e.Handled = true; return; }
+            Point point = e.GetPosition(this);
+            var hit = notebookHits.LastOrDefault(item => item.Action == ExplorerPrefix + "manager-select" && item.Box.Contains(point));
+            if (hit != null && ExplorerCommand != null)
+            {
+                Focus(); ExplorerCommand("manager-context", hit.Path); InvalidateVisual(); e.Handled = true;
+            }
+        }
+
+        private Data ActiveFieldFilePage()
+        {
+            if (!scene.D("presentationApp").Exists) return null;
+            var window = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "files");
+            if (window == null || !window.D("fieldPage").Exists) return null;
+            return window.D("fieldPage");
         }
 
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
             var mouse = e.GetPosition(this);
-            if (ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
+            if (ScrollFieldDossier(mouse, e.Delta) || ScrollFieldMail(mouse, e.Delta) || ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
                 TerminalOutputWheel(mouse, e.Delta)) { e.Handled = true; return; }
             if (notebookTarget == null || !notebookTarget.Bounds.Contains(mouse)) return;
             if (notebookMenuVisible && notebookMenu.Length != 0)
@@ -194,13 +313,13 @@ namespace TouchTypingStudio
                 if (key == "Esc") { notebookMenu = ""; InvalidateVisual(); return true; }
                 if (!notebookMenuVisible) return true;
                 if (key == "Up" || key == "Down") { MoveNotebookMenu(key == "Up" ? -1 : 1); return true; }
-                if (key == "Enter" && NotebookCommand != null && notebookMenuIndex < notebookMenuActions.Length)
+                if (key == "Enter" && (NotebookCommand != null || NotebookPointer != null) && notebookMenuIndex < notebookMenuActions.Length)
                 {
                     if (notebookMenuEnabled[notebookMenuIndex])
                     {
                         string command = notebookMenuActions[notebookMenuIndex];
                         notebookMenu = "";
-                        NotebookCommand(command, NotebookMenuCellFor(command, notebookMenuCell), -1);
+                        DispatchNotebook(command, NotebookMenuCellFor(command, notebookMenuCell), -1, -1, "");
                         InvalidateVisual();
                     }
                     return true;
@@ -267,8 +386,10 @@ namespace TouchTypingStudio
             if (w < 105 || h < NotebookToolbar + 16) return;
             Data[] cells = nb.Items("cells").ToArray();
             int selected = nb.I("selected");
+            if (scene.D("presentationApp").Exists && cells.Length > 0) selected = Math.Max(0, Math.Min(cells.Length - 1, selected));
             if (selected < 0 || selected >= cells.Length) return;
-            bool bodyFocused = primary && window.B("active") && window.S("focus") == "body";
+            bool bodyFocused = primary && window.B("active") && window.S("focus") == "body" && notebookHostActive &&
+                (Window.GetWindow(this) == null || Window.GetWindow(this).IsActive);
             bool interactive = primary && NotebookBodyReady(window) && NotebookInteractionClear();
             Data kernel = nb.D("kernel");
             string kernelState = kernel.S("state", "idle");
@@ -292,9 +413,13 @@ namespace TouchTypingStudio
             {
                 Data c = cells[i];
                 string original = c.S("source");
-                bool code = c.S("kind") == "code", editing = i == selected && nb.B("editing");
+                bool code = c.S("kind") == "code", editing = i == selected && nb.B("editing") && nb.S("focus", "editor") == "editor";
                 string[] source = original.Split('\n');
                 string[] output = NotebookOutput(c);
+                var cellInvoice = nb.D("invoice");
+                if (standaloneNotebook.Exists && cellInvoice.Exists && c.S("id") == nb.S("invoiceCellId", "dispatch-6"))
+                    output = output.Take(1).Concat(new[] { "№" + cellInvoice.I("firstTrain") + "  ·  " + cellInvoice.S("firstCity") + "  ·  " + cellInvoice.S("firstTime") +
+                        "  ·  " + cellInvoice.I("firstQuantity") + " " + nb.S("firstQuantityLabel", "посылок") }).Concat(output.Skip(1)).ToArray();
                 if (code || editing)
                     longest = Math.Max(longest, source.Max(l => NotebookEstimateWidth(l, true)));
                 if (output.Length > 0) longest = Math.Max(longest, output.Max(l => NotebookEstimateWidth(l, true)));
@@ -303,17 +428,35 @@ namespace TouchTypingStudio
                 var layout = new NotebookPaintCell {
                     Cell = c, Code = code, Editing = editing, Source = source, Output = output, Top = stack,
                     SourceHeight = sourceH, OutputHeight = outputH, Height = sourceH + outputH + 14,
-                    Caret = i == selected ? Math.Min(nb.I("caret"), original.Length) : 0,
-                    Anchor = i == selected ? Math.Min(nb.I("anchor"), original.Length) : 0
+                    Caret = i == selected ? Math.Max(0, Math.Min(nb.I("caret"), original.Length)) : 0,
+                    Anchor = i == selected ? Math.Max(0, Math.Min(nb.I("anchor"), original.Length)) : 0
                 };
                 model.Add(layout); stack += layout.Height;
             }
             var chosen = model[selected];
             viewport.Max = Math.Max(0, stack - viewH);
             viewport.MaxSide = Math.Max(0, longest - usable + 9);
+            var invoice = nb.D("invoice");
+            string invoiceId = nb.S("invoiceCellId", "dispatch-6");
+            var invoiceCell = standaloneNotebook.Exists && invoice.Exists ? model.FirstOrDefault(c => c.Cell.S("id") == invoiceId) : null;
+            string invoiceStamp = invoiceCell == null ? "" : invoiceId + "/" + invoice.I("firstTrain") + "/" +
+                invoice.S("firstCity") + "/" + invoice.S("firstTime") + "/" + invoice.I("firstQuantity") + "/" +
+                invoice.I("quantity") + "/" + invoiceCell.Cell.S("output");
+            bool invoiceChanged = invoiceCell != null && viewport.InvoiceStamp != invoiceStamp;
+            NotebookPaintCell ran = null;
+            foreach (var cell in model)
+            {
+                int previous;
+                string id = cell.Cell.S("id");
+                if (viewport.Runs.TryGetValue(id, out previous) && previous != cell.Cell.I("runs") && cell.OutputHeight > 0 &&
+                    (ran != invoiceCell || invoiceCell == null))
+                    ran = cell;
+                viewport.Runs[id] = cell.Cell.I("runs");
+            }
+            viewport.InvoiceStamp = invoiceStamp;
             string stamp = selected + "/" + chosen.Cell.S("id") + "/" + nb.B("editing") + "/" +
-                chosen.Caret + "/" + chosen.Cell.I("runs") + "/" + kernel.I("generation") + "/" + bodyFocused;
-            if (viewport.Stamp != stamp)
+                chosen.Caret + "/" + chosen.Cell.I("runs") + "/" + kernel.I("generation") + "/" + invoiceStamp;
+            if (viewport.Stamp != stamp || ran != null || invoiceChanged)
             {
                 viewport.Stamp = stamp;
                 bool editing = chosen.Editing && bodyFocused;
@@ -326,9 +469,17 @@ namespace TouchTypingStudio
                 }
                 double top = chosen.Top + (editing ? 7 + caretRow * NotebookLine : 0);
                 double reveal = editing ? NotebookLine + 16 : Math.Min(chosen.SourceHeight + chosen.OutputHeight, viewH - 2);
-                if (top < viewport.Offset) viewport.Offset = top;
+                var result = invoiceChanged ? invoiceCell : ran;
+                bool revealInvoice = result != null && result == invoiceCell;
+                bool revealResult = result != null && (revealInvoice || !editing || result != chosen);
+                if (revealResult)
+                {
+                    viewport.Offset = Math.Max(0, result.Top + result.SourceHeight + result.OutputHeight + 8 - viewH);
+                    if (revealInvoice) viewport.Side = 0;
+                }
+                else if (top < viewport.Offset) viewport.Offset = top;
                 else if (top + reveal > viewport.Offset + viewH) viewport.Offset = Math.Max(0, top + reveal - viewH);
-                if (editing && caretColumn > 0)
+                if (editing && !revealResult)
                 {
                     string activeLine = chosen.Source[Math.Min(caretRow, chosen.Source.Length - 1)];
                     double caretX;
@@ -339,7 +490,7 @@ namespace TouchTypingStudio
                     if (caretX > viewport.Side + usable - 12) viewport.Side = caretX - usable + 12;
                     else if (caretX < viewport.Side) viewport.Side = Math.Max(0, caretX - 12);
                 }
-                else viewport.Side = 0;
+                else viewport.Side = Clamp(viewport.Side, 0, viewport.MaxSide);
             }
             viewport.Offset = Clamp(viewport.Offset, 0, viewport.Max);
             viewport.Side = Clamp(viewport.Side, 0, viewport.MaxSide);
@@ -364,9 +515,12 @@ namespace TouchTypingStudio
                         var editRegion = Rect.Intersect(new Rect(lineX - 8, row, Math.Max(14, usable + 12), cell.SourceHeight), clip);
                         var pointerOffset = cell.Code || cell.Editing ?
                             NotebookPointerOffset(cell.Source, lineX, row + 8, viewport.Side) : null;
-                        if (cell.Code) AddNotebookHit(editRegion, "edit", "Редактировать код ячейки " + (i + 1), i, 1, pointerOffset);
-                        else AddNotebookHit(editRegion, "edit", "Править Markdown ячейки " + (i + 1) + " (двойной щелчок)", i, 2, pointerOffset);
+                        if (cell.Code) AddNotebookHit(editRegion, "edit", "Редактировать код ячейки " + (i + 1), i, 1, pointerOffset, cellId: cell.Cell.S("id"));
+                        else AddNotebookHit(editRegion, "edit", "Править Markdown ячейки " + (i + 1) + " (двойной щелчок)", i, 2, pointerOffset, cellId: cell.Cell.S("id"));
                     }
+                    if (i >= nb.I("selectionStart", selected) && i <= nb.I("selectionEnd", selected) &&
+                        nb.I("selectionStart", selected) != nb.I("selectionEnd", selected))
+                        Rounded(x + pad, row, Math.Max(1, w - pad * 2 - 5), cell.Height - 10, "#202D3A", 3);
                     DrawNotebookCell(cell, i, selected, bodyFocused, interactive && online, busy, clip, x + pad, lineX,
                         end, row, usable, viewport.Side);
                     if (current && interactive && online && !busy)
@@ -390,6 +544,15 @@ namespace TouchTypingStudio
             {
                 if (notebookMenuDocument != identity) notebookMenu = "";
                 else DrawNotebookChoices(nb, x, y, w, h, toolbarHeight, selected, busy);
+            }
+            if (standaloneNotebook.Exists && notebookMenu.Length == 0)
+            {
+                bool invoiceVisible = invoiceCell != null && invoiceCell.OutputHeight > 0 && viewport.Side < .01 &&
+                    invoiceCell.Top + invoiceCell.SourceHeight >= viewport.Offset &&
+                    invoiceCell.Top + invoiceCell.SourceHeight + 5 + invoiceCell.OutputHeight <= viewport.Offset + viewH;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, "invoice-visible=" + invoiceVisible +
+                    ";scroll=" + (int)Math.Round(viewport.Offset) + ";scroll-max=" + (int)Math.Round(viewport.Max) +
+                    ";horizontal-scroll=" + (int)Math.Round(viewport.Side) + ";scale=" + NotebookHostScale().ToString("0.###", CultureInfo.InvariantCulture));
             }
             notebookMenuDocument = interactive ? identity : notebookMenuDocument;
         }
@@ -545,6 +708,8 @@ namespace TouchTypingStudio
             notebookMenuCell = cell;
             if (!notebookMenuEnabled[notebookMenuIndex])
                 notebookMenuIndex = Math.Max(0, Array.IndexOf(notebookMenuEnabled, true));
+            if (standaloneNotebook.Exists)
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, "Меню: " + labels[notebookMenuIndex]);
             notebookMenuTop = Math.Max(notebookMenuIndex - visible + 1, Math.Min(notebookMenuIndex, notebookMenuTop));
             int menuH = visible * 22 + 23;
             AddNotebookHit(new Rect(left, top, panel, menuH), notebookMenu, "Закрыть меню");
@@ -625,6 +790,7 @@ namespace TouchTypingStudio
                 double outputY = top + rowData.SourceHeight + 5;
                 Rounded(contentX, outputY, width, rowData.OutputHeight - 2, cell.B("failed") ? "#25191D" : "#11161D", 3);
                 string label = cell.S("outputLabel", "Вывод");
+                if (cell.B("stale") && !label.Contains("Предыдущий")) label += " · предыдущий";
                 Text(cell.B("failed") ? label + " · ошибка" : label, lineX, outputY + 3, 11,
                     cell.B("failed") ? NotebookError : NotebookMuted, usable);
                 for (int j = Math.Max(0, (int)((clip.Top - outputY - 39) / NotebookLine));

@@ -33,6 +33,31 @@ def names_reply(entries):
 
 
 class X11PhysicalKeyboardTest(unittest.TestCase):
+    def test_editor_uses_navigation_layer_without_relabeling_other_trainers(self):
+        for backend in ("Wayland", "X11", "fallback"):
+            with patch("platform_linux._x11_physical_codes", return_value=None if backend == "fallback" else PHYSICAL):
+                keys = PhysicalKeyboard(Gdk, display("Wayland" if backend == "Wayland" else "X11"))
+            for name, digit, expected in (("KP_Page_Up", 9, "PageUp"), ("KP_Prior", 9, "PageUp"),
+                                          ("KP_Page_Down", 3, "PageDown"), ("KP_Next", 3, "PageDown"),
+                                          ("KP_Up", 8, "Up"), ("KP_Down", 2, "Down"),
+                                          ("KP_Left", 4, "Left"), ("KP_Right", 6, "Right")):
+                physical = f"NumPad{digit}"
+                code = next(code for code, key in PHYSICAL.items() if key == physical)
+                number = f"KP_{digit}"
+                with self.subTest(backend=backend, name=name):
+                    self.assertEqual(keys.press(name, code), physical)
+                    self.assertEqual(keys.release(name, code), physical)
+                    self.assertEqual(keys.press(name, code, editor_navigation=True), expected)
+                    self.assertEqual(keys.press(number, code, editor_navigation=True), expected)
+                    self.assertEqual(keys.release(number, code), expected)
+                    self.assertEqual(keys.press(number, code, editor_navigation=True), physical)
+                    self.assertEqual(keys.release(name, code), physical)
+            for name, code, expected in (("Page_Up", 111, "PageUp"), ("Page_Down", 116, "PageDown"),
+                                         ("Prior", 112, "PageUp"), ("Next", 117, "PageDown"),
+                                         ("3", 12, "3"), ("9", 18, "9")):
+                self.assertEqual(keys.press(name, code, editor_navigation=True), expected)
+                self.assertEqual(keys.release(name, code), expected)
+
     @unittest.skipUnless(shutil.which("xkbcomp"), "X.Org keymap compiler not installed")
     def test_installed_xfree86_and_evdev_maps_include_exactly_our_pc_physical_keys(self):
         for keycodes, down, keypad_enter, home, right_ctrl, left_super in (

@@ -9,7 +9,7 @@ from threading import Thread
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION_PATTERN = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+VERSION_PATTERN = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta\.([1-9][0-9]*))?")
 HANDOFF = "NABIRASHKA_UPDATE_HANDOFF"
 
 
@@ -23,9 +23,22 @@ def package_version(root=ROOT):
     return value
 
 
+def is_beta(version):
+    match = VERSION_PATTERN.fullmatch(version) if isinstance(version, str) else None
+    return match is not None and match[4] is not None
+
+
+def version_order(version):
+    match = VERSION_PATTERN.fullmatch(version) if isinstance(version, str) else None
+    if match is None:
+        return None
+    major, minor, patch, beta = match.groups()
+    return int(major), int(minor), int(patch), beta is None, int(beta or 0)
+
+
 def newer(candidate, current):
-    return (isinstance(candidate, str) and VERSION_PATTERN.fullmatch(candidate) is not None
-            and tuple(map(int, candidate.split("."))) > tuple(map(int, current.split("."))))
+    candidate_order, current_order = version_order(candidate), version_order(current)
+    return candidate_order is not None and current_order is not None and candidate_order > current_order
 
 
 def ordinary_launch(args, env):
@@ -35,7 +48,7 @@ def ordinary_launch(args, env):
 
 
 def release_entry(event, current, local_root):
-    if event.get("state") != "ready" or not newer(event.get("version"), current):
+    if event.get("state") != "ready" or is_beta(event.get("version")) or not newer(event.get("version"), current):
         return None
     entry = Path(event.get("entry") or "")
     if not entry.is_absolute() or entry.name != "touch_typing.py" or not entry.is_file():
@@ -47,6 +60,8 @@ def release_entry(event, current, local_root):
 
 
 def managed_entry(root, current, env):
+    if is_beta(current):
+        return None
     home = Path(env.get("XDG_DATA_HOME") or "")
     if not home.is_absolute():
         home = Path.home() / ".local/share"
@@ -116,7 +131,8 @@ class UpdateClient:
                     state = event["state"]
                     if state == "error" or state == "current" and action == "check":
                         terminal = event
-                    elif state == "available" and action == "check" and newer(event.get("version"), self.version):
+                    elif (state == "available" and action == "check" and not is_beta(event.get("version"))
+                          and newer(event.get("version"), self.version)):
                         terminal = event
                     elif state == "ready" and action == "download" and release_entry(event, self.version, ROOT):
                         terminal = event

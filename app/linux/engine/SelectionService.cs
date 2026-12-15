@@ -1,0 +1,221 @@
+using System;
+using System.Text.Json;
+using System.Collections.Generic;
+
+namespace TouchTypingStudio;
+
+// The workshop is separate from the archived Live scenarios. Only the
+// existing isolated QA entry points may run the latter.
+internal sealed class LiveAccess(bool archive, StudioProfile profile)
+{
+    internal static readonly LiveAccess Default = new(false, null);
+    internal bool Archive => archive;
+    internal object Serial(string environment) => Broadcast.Catalog(profile, environment == "windows");
+    internal bool Module(string app) => archive || Array.IndexOf(LabCatalog.Apps, app) >= 0 || app == "circle";
+    internal object Assignments(string app, string environment, bool basics = false) =>
+        FieldCatalog.Assignments(app, environment == "windows", profile, basics);
+    internal object Best => SelectionTraining.Record(profile?.AssemblyBest);
+    internal object Mission => NightExpressSession.Catalog(profile);
+    internal object Lessons(string environment) => EditorLesson.Catalog(profile, environment);
+}
+
+internal abstract class EditorSession
+{
+    internal readonly string session = Guid.NewGuid().ToString("N");
+    internal abstract bool Finished { get; }
+    internal LivePractice Practice { get; set; }
+    internal abstract LiveSample Sample { get; }
+    internal abstract LiveTarget Target { get; }
+
+    protected StudioProfile WriteResult(ProfileStore store, Action<StudioProfile> record)
+    {
+        var updated = store.Update(current =>
+        {
+            record(current);
+            Practice?.Skills.Merge(current);
+        });
+        if (store.Error == null) Practice?.Skills.Commit();
+        return updated;
+    }
+    internal abstract bool Paused { get; }
+    internal abstract int PreviewIndex { get; }
+    internal abstract void Demonstrate(LivePreview demo, int progress);
+    internal bool Saved { get; private protected set; }
+    internal string SaveError { get; private protected set; }
+    internal abstract void Key(string key, bool pressed, bool repeat, long now, string character = null);
+    internal abstract void Pause(long now);
+    internal abstract void Resume(long now);
+    internal abstract void Save(ProfileStore store, ref StudioProfile profile);
+    internal abstract object State(long now);
+}
+
+internal sealed partial class PracticeService
+{
+    private readonly EditorDeck editorDeck = new(Random.Shared);
+    private EditorSession selection;
+    private int lastOrder;
+    private readonly Dictionary<string, int> lastFieldTickets = [];
+    private long? selectionClock;
+    private Func<EditorSession> previewSession;
+    private long? previewStart;
+    private long previewDuration;
+    private long RawSelectionTime => selectionClock ?? Environment.TickCount64;
+    private long SelectionNow => (previewStart ?? RawSelectionTime) - previewDuration;
+
+    private void EndPreview()
+    {
+        if (previewStart is long start) previewDuration += Math.Max(0, RawSelectionTime - start);
+        previewStart = null;
+    }
+
+    // Archived scenarios still run in isolated regression jobs, never via a user preference.
+    private bool LegacyTraining =>
+        Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_LEGACY_LIVE") == "1" &&
+        (verifyInputs ||
+         Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" &&
+         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")));
+
+    private LiveAccess Access => new(LegacyTraining, profile);
+
+    private object SelectionCommand(JsonElement message, string command)
+    {
+        // A failed full round and a failed early finish keep different
+        // pending data. Neither may be replaced by an old Enter or by a
+        // late navigation event from the previous result screen.
+        if (command is "selection-leave" or "selection-start" && selection != null &&
+            (selection.SaveError != null && !selection.Saved ||
+             selection.Practice is { Done: true, Skills.Pending: true }))
+        {
+            bool discard = command == "selection-leave" &&
+                message.TryGetProperty("discardUnsaved", out var consent) && consent.ValueKind == JsonValueKind.True &&
+                message.TryGetProperty("session", out var source) && source.ValueKind == JsonValueKind.String &&
+                string.Equals(source.GetString(), selection.session, StringComparison.Ordinal);
+            if (!discard) throw new InvalidOperationException("Результат не сохранён. Повторите сохранение или выберите выход без сохранения.");
+        }
+        if (command == "selection-leave")
+        {
+            if (!Flag(message, "discardUnsaved")) RememberLiveAdaptation();
+            selection = null;
+            selectionClock = previewStart = null;
+            previewSession = null;
+            practiceSeeds = null;
+            liveDeck = null;
+            return true;
+        }
+        if (command == "selection-start") return StartSelection(message);
+        if (selection == null) throw new InvalidOperationException("Сначала откройте тренировку Live.");
+        var practice = selection.Practice;
+        if (command == "selection-extend")
+        {
+            if (practice == null || !practice.Done || Text(message, "session") != selection.session)
+                throw new InvalidOperationException("Занятие уже сменилось.");
+            practice.Extend(selection, SelectionNow);
+            return selection.State(SelectionNow);
+        }
+        if (practice != null && !selection.Finished &&
+            (practice.Done || practice.Expired(SelectionNow) || command == "selection-finish"))
+        {
+            if (!practice.Done)
+            {
+                EndPreview();
+                selection.Pause(SelectionNow);
+                practice.Finish(SelectionNow, store, ref profile);
+            }
+            else if (command == "selection-result") practice.Finish(SelectionNow, store, ref profile);
+            return command == "selection-demo" ? new { } : selection.State(SelectionNow);
+        }
+        if (command == "selection-demo")
+        {
+            string requested = Text(message, "session");
+            if (selection.Finished || selection.Paused || requested.Length > 0 && requested != selection.session)
+                return new { };
+            bool opening = previewStart == null;
+            previewStart ??= RawSelectionTime;
+            try
+            {
+                var intro = LivePreview.Play(previewSession, selection, Flag(message, "windowFallback"));
+                if (intro != null)
+                {
+                    if (opening) practice?.Demonstrated(selection);
+                    return intro;
+                }
+                EndPreview();
+                return new { };
+            }
+            catch
+            {
+                EndPreview();
+                throw;
+            }
+        }
+        if (command == "selection-demo-end")
+        {
+            if (Text(message, "session") == selection.session) EndPreview();
+            return selection.State(SelectionNow);
+        }
+        // Release a key held before F7 without restarting the active timer.
+        // Ignore pointer events from a projected or already closed window.
+        if (command == "selection-key" && Flag(message, "pressed") ||
+            command == "selection-pointer" && Text(message, "session") == selection.session ||
+            command is "selection-pause" or "selection-resume")
+            EndPreview();
+        long now = SelectionNow;
+        bool observing = practice != null && !selection.Finished && !selection.Paused &&
+            (command == "selection-key" || command == "selection-pointer" && Text(message, "session") == selection.session);
+        if (observing) practice.BeginInput(selection);
+        switch (command)
+        {
+            case "selection-pointer":
+                if (selection is FieldSession field)
+                    field.Pointer(message, now);
+                else if (Text(message, "session") == selection.session &&
+                         (Text(message, "source") == "notebook" || Text(message, "type") == "notebook"))
+                {
+                    string action = Text(message, "action"), id = Text(message, "cellId");
+                    int cell = Number(message, "cell", -1), offset = Number(message, "offset", -1), anchor = Number(message, "anchor", -1);
+                    bool used = selection switch
+                    {
+                        NightExpressSession express => express.NotebookPointer(action, cell, offset, anchor, id, now),
+                        SelectionTraining editor => editor.NotebookPointer(action, cell, offset, anchor, id, now),
+                        _ => false
+                    };
+                    if (used) practice?.Assisted(PracticeAid.Pointer);
+                }
+                break;
+            case "selection-key":
+                if (selection is FieldConsole consoleInput && Flag(message, "pressed") &&
+                    !consoleInput.Paused && !consoleInput.Finished)
+                    consoleInput.InputLayout = NativeInputLayout(message);
+                if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
+                    cols.ValueKind == JsonValueKind.Number && cols.TryGetInt32(out int columns))
+                    workspace.GridColumns = Math.Clamp(columns, 1, 128);
+                selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now,
+                    message.TryGetProperty("character", out var character) ?
+                        (character.ValueKind == JsonValueKind.String ? character.GetString() : "") : null);
+                break;
+            case "selection-pause": selection.Pause(now); break;
+            case "selection-resume": selection.Resume(now); break;
+            case "selection-state": break;
+            case "selection-result":
+                if (!selection.Finished) throw new InvalidOperationException("Завершите все задания.");
+                break;
+            case "selection-test-clock" when verifyInputs && selectionClock.HasValue:
+                selectionClock += Math.Clamp(Number(message, "milliseconds"), 0, 3600000);
+                now = SelectionNow;
+                break;
+            default: throw new ArgumentException("Неизвестная команда тренировки.");
+        }
+        if (observing) practice.ObserveInput(selection, now);
+        if (practice?.Expired(now) == true)
+        {
+            selection.Pause(now);
+            practice.Finish(now, store, ref profile);
+        }
+        else
+        {
+            CompleteSelection(now, command == "selection-result");
+            practice?.Sync(selection, now);
+        }
+        return selection.State(now);
+    }
+}

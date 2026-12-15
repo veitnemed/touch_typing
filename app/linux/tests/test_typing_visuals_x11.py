@@ -113,7 +113,7 @@ class VisualPractice(NativeMixed):
     def exercise(self):
         self.focus_window()
         subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
-        assert self.mode == "home" and not self.window.has_css_class("reference-light")
+        assert self.mode == "dashboard" and not self.window.has_css_class("reference-light")
         yield from self.dark_popup(self.navigation_menu, tuple(self.navigation.values()), "262-dark-sections")
         yield from self.dark_popup(self.navigation_menu, tuple(self.utility_actions.values()), "264-dark-tools")
 
@@ -143,9 +143,13 @@ class VisualPractice(NativeMixed):
         blank = idle.at(idle.width // 2, idle.height // 6)
         assert min(blank[:3]) >= 235 and (len(blank) == 3 or blank[3] == 255), blank
         width, height = idle.width, idle.height
+        assert self.typing_arcade.scene == "typing-exam-active"
+        # Both headlands and the small warm beacon are visible on the light horizon.
         for left, right in ((0, width // 4), (width * 3 // 4, width)):
             artwork = idle.region(left, height * 8 // 10, right, height)
-            assert sum(max(p[:3]) - min(p[:3]) > 35 and min(p[:3]) < 205 for p in artwork) > 400
+            assert sum(max(p[:3]) < 208 for p in artwork) > 400
+        light = idle.region(width * 4 // 5, height * 8 // 10, width, height)
+        assert sum(p[0] - p[2] > 35 for p in light) > 5
         yield from self.landmark("262-light-lesson")
 
         for _ in range(12):

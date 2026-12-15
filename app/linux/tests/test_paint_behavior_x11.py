@@ -65,6 +65,7 @@ class PaintBehavior(PaintWindow):
                     self.navigate("typing")
                     yield from self.activate_button(self.typing_catalog_tabs["free"])
                     self.start_typing_card(None, mode, true_type=true_type)
+                    yield from self.wait_for_typing_reply()
                     assert self.workout == "typing" and self.state["mode"] == mode
                     stage = self.typing_arcade
                     field = stage.paint_field
@@ -111,7 +112,7 @@ class PaintBehavior(PaintWindow):
                             yield from self.chord("Backspace")
                         assert not self.state["trueTypeInput"] and field.serial == 2
                     elif self.state.get("errorPause"):
-                        while self.typing_recovery_view.until > GLib.get_monotonic_time():
+                        while self.state["errorPause"]["remainingMs"] > 0:
                             yield
                         if hasattr(self.typing_recovery_view, "resume"):
                             yield from self.chord("Space")
@@ -163,6 +164,7 @@ class PaintBehavior(PaintWindow):
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
             self.start_typing_card(None, mode)
+            yield from self.wait_for_typing_reply()
             assert self.workout == "typing" and self.state["mode"] == mode
             field = self.typing_arcade.paint_field
             assert self.state["waitingForInput"] and self.state["seconds"] == 0
@@ -170,7 +172,7 @@ class PaintBehavior(PaintWindow):
             assert self.state["waitingForInput"] and self.state["seconds"] == 0
             assert self.state["errors"] == 1 and self.state["progressDone"] == 0
             assert field.active[-1].kind == "error"
-            while self.typing_recovery_view.until > GLib.get_monotonic_time():
+            while self.state["errorPause"]["remainingMs"] > 0:
                 yield
             if hasattr(self.typing_recovery_view, "resume"):
                 yield from self.chord("Space")
@@ -185,6 +187,7 @@ class PaintBehavior(PaintWindow):
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
             self.start_typing_card(None, mode)
+            yield from self.wait_for_typing_reply()
             assert self.workout == "typing" and self.state["mode"] == mode
             field = self.typing_arcade.paint_field
             assert self.state["waitingForInput"] and self.state["after"].startswith(" a ")

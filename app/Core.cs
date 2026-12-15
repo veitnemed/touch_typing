@@ -10,11 +10,65 @@ using System.Xml.Serialization;
 
 namespace TouchTypingStudio
 {
+    public sealed class SelectionRecord
+    {
+        public int Correct, Errors;
+        public double Seconds;
+    }
+
+    public sealed class EditorLessonRecord
+    {
+        public string Lesson;
+        public SelectionRecord Best;
+    }
+
+    // Shared by the desktop and packaged engine so an unrelated settings
+    // save preserves Live learning history. No typed text or clipboard data.
+    public sealed class LiveSkillRecord
+    {
+        [XmlAttribute] public string Key;
+        [XmlAttribute] public string LastRun;
+        [XmlAttribute] public string LastCase;
+        [XmlAttribute] public int Solved;
+        [XmlAttribute] public int Errors;
+        [XmlAttribute] public int Assisted;
+        [XmlAttribute] public int Independent;
+        [XmlAttribute] public int Transfers;
+        [XmlAttribute] public int Returns;
+        [XmlAttribute] public int Streak;
+        [XmlElement("Time")] public List<int> Times = new List<int>();
+    }
+
+    // The local story needs only a material number and its last completed
+    // chapter. No editor contents, messages or clipboard data are stored.
+    public sealed class BroadcastFile
+    {
+        [XmlAttribute] public int Slot;
+        [XmlAttribute] public int Ticket;
+        [XmlAttribute] public int Chapter;
+    }
+
+    public sealed class LiveAdaptiveFocus
+    {
+        [XmlAttribute] public string Key;
+        [XmlAttribute] public string Condition;
+        [XmlAttribute] public int Material;
+        [XmlAttribute] public int Priority;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
         internal const int MaxTypingErrorPauseSeconds = 10;
 
+        public SelectionRecord SelectionBest;
+        public SelectionRecord AssemblyBest;
+        public List<EditorLessonRecord> EditorLessonBests = new List<EditorLessonRecord>();
+        public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
+        public List<LiveSkillRecord> LiveSkills = new List<LiveSkillRecord>();
+        public bool ShouldSerializeLiveSkills() { return LiveSkills != null && LiveSkills.Count > 0; }
+        public List<BroadcastFile> NightFiles = new List<BroadcastFile>();
+        public bool ShouldSerializeNightFiles() { return NightFiles != null && NightFiles.Count > 0; }
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
@@ -35,7 +89,7 @@ namespace TouchTypingStudio
         public string TypingPracticeLayout;
         public string TypingCodeLibrary;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
-        public string KeyboardProfile = "matebook-d16";
+        public string KeyboardProfile = TypingKeyboard.DefaultProfile;
         public string FnMode = "hotkeys";
         public bool RightHandChord = true;
         public string WindowsLayoutForward, WindowsLayoutBackward;
@@ -109,6 +163,9 @@ namespace TouchTypingStudio
             Drafts.RemoveAll(d => d.Lesson == id);
             if (draft != null) Drafts.Add(draft);
         }
+
+        public List<LiveAdaptiveFocus> LiveAdaptive = new List<LiveAdaptiveFocus>();
+        public bool ShouldSerializeLiveAdaptive() { return LiveAdaptive != null && LiveAdaptive.Count > 0; }
     }
 
     public class PracticeModeOptions
@@ -169,6 +226,7 @@ namespace TouchTypingStudio
         public string SourceId, Title, SourceMode;
         public string Weights, Plan, Mistakes, TimingEvidence, ReviewTimingEvidence;
         public string ConfusionEvidence, ReviewConfusionEvidence;
+        public ExamReviewBaseline ExamBaseline;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public int FocusLength;
@@ -179,11 +237,29 @@ namespace TouchTypingStudio
         public bool ShouldSerializeErrorPauseUntil() { return ErrorPauseUntil != 0; }
     }
 
+    public class ExamReviewBaseline
+    {
+        [XmlAttribute] public string Keys; // Preserve a space-only focus across XML reads.
+        public string Examples;
+        public int Hits, Misses, Cpm;
+    }
+
+    public class ExamAttemptSummary
+    {
+        public int Done, Total, Errors, Cpm;
+        public string Reason;
+        public bool Passed;
+    }
+
     public class TypingExamProgress
     {
         public string Mode;
         public int Attempts;
         public bool Passed;
+        public int BestCpm;
+        public ExamAttemptSummary Last;
+        public string RecentPhrases, PreviousPhrases;
+        public bool ShouldSerializeBestCpm() { return BestCpm > 0; }
     }
 
     public class TypingResult
@@ -250,6 +326,8 @@ namespace TouchTypingStudio
         internal readonly string GateName;
         public readonly string Root;
         public string Error { get; private set; }
+
+        internal void ClearError() { Error = null; }
 
         public ProfileStore(bool verification, string dataRoot = null)
         {

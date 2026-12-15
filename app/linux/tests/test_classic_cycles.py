@@ -150,9 +150,12 @@ class ClassicCycles(unittest.TestCase):
             self.assertEqual(s["progressDone"], n)
         self.assertTrue(s["finished"])
         self.assertIsNone(other.call("library")["typing"]["draft"])
-        # A paused first window is still at 400/900. Its explicit Close followed
-        # by engine EOF must not bring back the now-completed draft.
+        # The first window remains at 400/900. A saving request must report
+        # the conflict, and discarding the old view must preserve the winner.
         self.e.call("typing-suspend")
+        with self.assertRaisesRegex(EngineError, "другом окне"):
+            self.e.call("typing-stop")
+        self.assertEqual(self.e.call("typing-discard"), "ok")
         self.e.close()
         self.start_engine()
         cat = self.e.call("library")
@@ -179,8 +182,7 @@ class ClassicCycles(unittest.TestCase):
         self.key(s["after"][1])
         self.e.call("typing-pause")
         self.assertIn("другом окне", self.e.storage_error)
-        # A second normal Close can discard the obsolete view after the notice.
-        self.e.call("typing-suspend")
+        self.assertEqual(self.e.call("typing-discard"), "ok")
         self.assertIsNone(self.e.storage_error)
         self.e.close()
         self.start_engine()

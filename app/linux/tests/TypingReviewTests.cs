@@ -119,6 +119,26 @@ internal static class TypingReviewTests
         var emptyDictionary = TypingReviewPlan.Build("dictionary-removed", [new("text", "щ", "RU", 2)],
             extraWords: new Dictionary<string, string[]> { ["RU"] = [] });
         Check(TypingReviewPlan.Save(normalDictionary) == TypingReviewPlan.Save(emptyDictionary), "no local dictionary is required");
+        foreach (var (language, targets) in new[]
+        {
+            ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя1234567890-=\\. "),
+            ("EN", "ABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*()_+{}|:\"<>?"),
+        })
+        {
+            for (int variant = 0; variant < TypingReviewPlan.VariantCount; variant++)
+            {
+                var hits = targets.Select(c => new ReviewMiss("text", c.ToString(), language, 1));
+                var selection = TypingReviewPlan.Build("all selected " + language, hits, variant, selectedKeys: true);
+                Check(selection.Valid() && targets.All(c => selection.Units.Any(unit => unit.Value == c.ToString())),
+                    "every selected key survives the shortest and longest coverage budgets");
+            }
+        }
+        var fallback = TypingReviewWords.Pseudo("EN", "qz", repeated: true);
+        Check(fallback.Distinct().Count() >= 20 && fallback.All(word => word.Contains("qz") && word.Count(c => c == 'q') == 2 &&
+            word.All(char.IsLower) && word.Any(c => "aeiou".Contains(c))), "rare repeated finger transitions use varied syllabic stems");
+        var rareTransition = TypingReviewPlan.Build("rare-pair", [], timing: [new("pair", "qz", "EN", 900, 12, 0)]);
+        Check(TextGroups(rareTransition).Where(word => word.Contains("qz")).Distinct().Count() >= 6,
+            "a rare pair is rehearsed as an adjacent transition in whole pseudowords");
         var vocabulary = new TypingReviewWords(null);
         foreach (var (layout, alphabet) in new[] { ("EN", "abcdefghijklmnopqrstuvwxyz"), ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя") })
             foreach (char key in alphabet + alphabet.ToUpperInvariant())
@@ -173,38 +193,38 @@ internal static class TypingReviewTests
         var brief = MixedTypingRun.FromPlan("mistake-review", "timed", [
             new("text", "a", "EN"), new("text", "b", "EN"),
             new("text", "a", "EN"), new("text", "b", "EN")]);
-        brief.Enter("a");
+        brief.Enter(new("a", "EN", "A"));
         System.Threading.Thread.Sleep(35);
-        brief.Enter("b");
+        brief.Enter(new("b", "EN", "B"));
         int beforePause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         brief.Pause();
         System.Threading.Thread.Sleep(55);
         brief.Resume();
-        brief.Enter("a");
+        brief.Enter(new("a", "EN", "A"));
         int afterPause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         Check(beforePause == 1 && afterPause == 1, "reading time after pause is not scored as a slow key");
         System.Threading.Thread.Sleep(35);
-        brief.Enter("b");
+        brief.Enter(new("b", "EN", "B"));
         int afterResumedKey = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         Check(afterResumedKey == 2, "timing resumes after one accepted key");
         var savedMixed = MixedTypingRun.Create("Digits", "EN", 0, 0, 1, false, new Random(9));
-        savedMixed.Enter(savedMixed.Expected.Value);
+        savedMixed.Enter(new(savedMixed.Expected.Value, savedMixed.Expected.Layout, null));
         System.Threading.Thread.Sleep(35);
-        savedMixed.Enter(savedMixed.Expected.Value);
+        savedMixed.Enter(new(savedMixed.Expected.Value, savedMixed.Expected.Layout, null));
         string mixedDraft = savedMixed.Draft();
         var restoredMixed = MixedTypingRun.Restore(mixedDraft);
         int restoredSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0);
-        restoredMixed.Enter(restoredMixed.Expected.Value);
+        restoredMixed.Enter(new(restoredMixed.Expected.Value, restoredMixed.Expected.Layout, null));
         int afterRestoreSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0);
         Check(restoredSamples == 1 && afterRestoreSamples == 1,
             "mixed draft keeps key timings and excludes the first post-restore interval");
         System.Threading.Thread.Sleep(35);
-        restoredMixed.Enter(restoredMixed.Expected.Value);
+        restoredMixed.Enter(new(restoredMixed.Expected.Value, restoredMixed.Expected.Layout, null));
         Check(TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0) == 2,
             "mixed draft restarts latency measurement from its first resumed key");

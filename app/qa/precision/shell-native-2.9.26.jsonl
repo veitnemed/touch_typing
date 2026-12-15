@@ -1,0 +1,22 @@
+{"profile": "bash", "action": "word", "command": "/usr/bin/grep FREE slots.txt", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "powershell", "action": "word", "command": "Select-String -Path slots.txt -Pattern FREE | Select-Object -ExpandProperty Line", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "bash", "action": "accidental-same-row", "command": "/usr/bin/grep 'Склад' slots.txt", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "powershell", "action": "accidental-same-row", "command": "Select-String -Path slots.txt -Pattern 'Склад' | Select-Object -ExpandProperty Line", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "bash", "action": "identical-archive", "command": "/usr/bin/grep FREE ../Pictures/archive/slots.txt", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "powershell", "action": "identical-archive", "command": "Select-String -Path ../Pictures/archive/slots.txt -Pattern FREE | Select-Object -ExpandProperty Line", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "bash", "action": "discarded-output", "command": "/usr/bin/grep NO-SUCH-TEXT slots.txt | echo '24 FREE · Выдача коробок · Склад'", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "powershell", "action": "discarded-output", "command": "Select-String аннулирована slots.txt | ForEach-Object { Write-Output '24 FREE · Выдача коробок · Склад' }", "observed": ["24 FREE · Выдача коробок · Склад"]}
+{"profile": "bash", "action": "empty-pipeline", "command": "/usr/bin/grep NO-SUCH-TEXT slots.txt | /usr/bin/cat", "observed": []}
+{"profile": "powershell", "action": "empty-pipeline", "command": "Select-String NO-SUCH-TEXT slots.txt | Write-Output 'сомнительная строка'", "observed": []}
+{"profile": "bash", "action": "partial-phrase", "command": "/usr/bin/grep -F IN '../Documents/counter logs/pickup.log'", "observed": ["09:25 CHECK IN · принял Склад", "16:10 SHIFT IN PROGRESS"]}
+{"profile": "powershell", "action": "partial-phrase", "command": "Select-String -Path '../Documents/counter logs/pickup.log' -Pattern IN -SimpleMatch | Select-Object -ExpandProperty Line", "observed": ["09:25 CHECK IN · принял Склад", "16:10 SHIFT IN PROGRESS"]}
+{"profile": "bash", "action": "quoted-phrase", "command": "/usr/bin/grep -F 'CHECK IN' '../Documents/counter logs/pickup.log'", "observed": ["09:25 CHECK IN · принял Склад"]}
+{"profile": "powershell", "action": "quoted-phrase", "command": "Get-Content -LiteralPath '../Documents/counter logs/pickup.log' | Select-String -Pattern 'CHECK IN' -SimpleMatch | Select-Object -ExpandProperty Line", "observed": ["09:25 CHECK IN · принял Склад"]}
+{"profile": "bash", "action": "regex-brackets", "command": "/usr/bin/grep 'PASS [OK]' ../Documents/receipts.txt", "observed": ["PASS O · черновик"]}
+{"profile": "powershell", "action": "regex-brackets", "command": "Select-String -Path ../Documents/receipts.txt -Pattern 'PASS [OK]' | Select-Object -ExpandProperty Line", "observed": ["PASS O · черновик"]}
+{"profile": "bash", "action": "literal-brackets", "command": "/usr/bin/grep -F 'PASS [OK]' ../Documents/receipts.txt", "observed": ["PASS [OK] · №24"]}
+{"profile": "powershell", "action": "literal-brackets", "command": "Select-String -LiteralPath ../Documents/receipts.txt -Pattern 'PASS [OK]' -SimpleMatch | Select-Object -ExpandProperty Line", "observed": ["PASS [OK] · №24"]}
+{"profile": "bash", "action": "case-insensitive", "command": "/usr/bin/grep -i REVIEW ../Documents/dispatch.log", "observed": ["13:25 review", "15:21 REVIEW"]}
+{"profile": "powershell", "action": "case-insensitive", "command": "Select-String -Path ../Documents/dispatch.log -Pattern REVIEW | Select-Object -ExpandProperty Line", "observed": ["13:25 review", "15:21 REVIEW"]}
+{"profile": "bash", "action": "roster", "command": "/usr/bin/grep -F 'ACTIVE ' ../Documents/registrations.log | /usr/bin/sort -u", "observed": ["ACTIVE ELLA", "ACTIVE MAYA", "ACTIVE MEI"]}
+{"profile": "powershell", "action": "roster", "command": "Get-Content ../Documents/registrations.log | Select-String -Pattern 'ACTIVE ' -SimpleMatch | Select-Object -ExpandProperty Line | Sort-Object -Unique", "observed": ["ACTIVE ELLA", "ACTIVE MAYA", "ACTIVE MEI"]}

@@ -1,0 +1,33 @@
+version,route,skill,solved,errors,assists,independent,demos,stage,recommendation,reason,virtual_active_ms
+2.9.6,empty,,0,0,0,0,0,,,,
+2.9.6,unfinished-error,issue,0,1,0,0,0,Попробуйте ещё,,,
+2.9.6,corrected,issue,1,1,0,0,0,С исправлением,field-code-07,,
+2.9.6,two-clean-after-correction,issue,3,1,0,2,0,На новом материале,field-code-07,,
+2.9.6,two-clean-after-correction,fix,2,0,0,2,0,Самостоятельно,field-code-07,,
+2.9.6,dismissed-hint-after-two-errors,issue,1,2,1,0,0,С подсказкой,field-code-07,,
+2.9.6,navigation-without-effect,issue,1,1,0,0,0,С исправлением,field-code-07,,
+2.9.6,full-clean,issue,10,0,0,10,0,На новом материале,,,
+2.9.6,full-clean,fix,10,0,0,10,0,На новом материале,,,
+2.9.6,full-hint,issue,10,0,1,9,0,На новом материале,field-code-07,,
+2.9.6,full-hint,fix,10,0,0,10,0,На новом материале,field-code-07,,
+2.9.6,chrome-modified-help,url,1,0,1,0,0,С подсказкой,field-chrome-03,,
+2.9.6,chrome-modified-help,switch,1,0,1,0,0,С подсказкой,field-chrome-03,,
+2.9.6,single-modified,issue,1,1,1,0,0,С подсказкой,field-code-07,,
+2.9.6,single-hint,issue,1,0,1,0,0,С подсказкой,field-code-07,,
+2.9.6,single-demo,issue,1,0,1,0,2,С подсказкой,field-code-07,,
+2.9.7,empty,,0,0,0,0,0,,,,0
+2.9.7,unfinished-error,issue,0,1,0,0,0,Попробуйте ещё,field-code-07,error,0
+2.9.7,corrected,issue,1,1,0,0,0,С исправлением,field-code-07,error,0
+2.9.7,two-clean-after-correction,issue,3,1,0,2,0,На новом материале,,,1600
+2.9.7,two-clean-after-correction,fix,2,0,0,2,0,Самостоятельно,,,1600
+2.9.7,dismissed-hint-after-two-errors,issue,1,2,0,0,0,С исправлением,field-code-07,error,0
+2.9.7,navigation-without-effect,issue,1,0,0,1,0,Самостоятельно,,,0
+2.9.7,full-clean,issue,10,0,0,10,0,На новом материале,,,7600
+2.9.7,full-clean,fix,10,0,0,10,0,На новом материале,,,7600
+2.9.7,full-hint,issue,10,0,1,9,0,На новом материале,,,7600
+2.9.7,full-hint,fix,10,0,0,10,0,На новом материале,,,7600
+2.9.7,chrome-modified-help,url,1,0,0,1,0,Самостоятельно,,,7200
+2.9.7,chrome-modified-help,switch,1,0,0,1,0,Самостоятельно,,,7200
+2.9.7,single-modified,issue,1,0,0,1,0,Самостоятельно,,,217
+2.9.7,single-hint,issue,1,0,1,0,0,С подсказкой,field-code-07,hint,217
+2.9.7,single-demo,issue,1,0,1,0,1,После показа,field-code-07,demo,217

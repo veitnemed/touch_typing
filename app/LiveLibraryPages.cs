@@ -109,14 +109,14 @@ namespace TouchTypingStudio
             refresh();
             var workspace = ResponsiveColumns(LibraryCard(rail, shortcuts), form, 850, 340);
             compact.Visibility = Visibility.Visible;
-            libraryList.Visibility = Visibility.Collapsed;
+            libraryList.Visibility = Visibility.Visible;
             workspace.SizeChanged += delegate(object sender, SizeChangedEventArgs e)
             {
                 if (!e.WidthChanged) return;
                 bool wide = e.NewSize.Width >= 850;
                 compact.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
-                libraryList.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-                if (wide) list.Height = Math.Max(240, Math.Min(480, ActualHeight - 290));
+                libraryList.Visibility = Visibility.Visible;
+                list.Height = wide ? Math.Max(240, Math.Min(480, ActualHeight - 290)) : 160;
             };
             return workspace;
         }
@@ -278,8 +278,11 @@ namespace TouchTypingStudio
                         {
                             if (editorShortcutId.Length == 0) return;
                             string commandTitle = title.Text.Trim();
-                            shortcutPresetDraft.Selected = new ShortcutPresetItem(editorShortcutId, 1,
-                                commandTitle.Length > 0 ? commandTitle : null);
+                            shortcutPresetDraft.Selected = new ShortcutPresetItem
+                            {
+                                Id = editorShortcutId,
+                                CustomTitle = commandTitle.Length > 0 ? commandTitle : null
+                            };
                             shortcutPresetDraft.Items.Add(shortcutPresetDraft.Selected);
                             UpdateShortcutCatalog(changed);
                         }
@@ -494,9 +497,20 @@ namespace TouchTypingStudio
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(right, 2);
-            row.Children.Add(left);
-            row.Children.Add(right);
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.Children.Add(left); row.Children.Add(right);
+            Action<bool> arrange = delegate(bool wide)
+            {
+                row.ColumnDefinitions[1].Width = new GridLength(wide ? 12 : 0);
+                row.ColumnDefinitions[2].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                Grid.SetColumnSpan(left, wide ? 1 : 3);
+                Grid.SetColumn(right, wide ? 2 : 0);
+                Grid.SetColumnSpan(right, wide ? 1 : 3);
+                Grid.SetRow(right, wide ? 0 : 1);
+            };
+            arrange(false);
+            row.SizeChanged += delegate { arrange(row.ActualWidth >= 480); };
             return row;
         }
 

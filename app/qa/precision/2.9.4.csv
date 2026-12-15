@@ -1,0 +1,13 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,night-express,417,600,5.659,1547,0,62,8,8,Поиск и перенос диапазонов,copy=53/0/53/52/0 run=62/0/62/61/0 search=53/0/53/52/0 select=53/0/53/52/0 switch=53/0/53/52/0 transfer=53/0/53/52/0
+ubuntu,night-express,1176,600,0.951,1554,0,61,8,8,Поиск и перенос диапазонов,copy=52/0/52/52/1 run=61/0/61/61/1 search=52/0/52/52/1 select=52/0/52/52/1 switch=52/0/52/52/1 transfer=52/0/52/52/1
+ubuntu,field-code-02,417,600,0.655,395,29,31,4,4,Поиск в файле и перенос строк,copy=18/18/0/0/0 run=31/29/2/1/1 select=18/18/0/0/0 switch=18/18/0/0/0 transfer=18/18/0/0/0
+ubuntu,field-code-02,1176,600,0.509,396,29,31,4,4,Поиск в файле и перенос строк,copy=18/18/0/0/0 run=31/29/2/0/1 select=18/18/0/0/0 switch=18/18/0/0/0 transfer=18/18/0/0/0
+ubuntu,field-code-04,417,600,0.477,420,38,39,5,5,Определение и точный возврат,back=11/11/0/0/0 copy=11/11/0/0/0 definition=12/12/0/0/0 run=16/16/0/0/0 select=11/11/0/0/0 switch=22/22/0/0/0 transfer=11/11/0/0/0
+ubuntu,field-code-04,1176,600,0.477,420,38,39,5,5,Определение и точный возврат,back=11/11/0/0/0 copy=11/11/0/0/0 definition=12/12/0/0/0 run=16/16/0/0/0 select=11/11/0/0/0 switch=22/22/0/0/0 transfer=11/11/0/0/0
+windows,night-express,417,600,0.948,1547,0,62,8,8,Поиск и перенос диапазонов,copy=53/0/53/52/0 run=62/0/62/61/0 search=53/0/53/52/0 select=53/0/53/52/0 switch=53/0/53/52/0 transfer=53/0/53/52/0
+windows,night-express,1176,600,1.089,1554,0,61,8,8,Поиск и перенос диапазонов,copy=52/0/52/52/1 run=61/0/61/61/1 search=52/0/52/52/1 select=52/0/52/52/1 switch=52/0/52/52/1 transfer=52/0/52/52/1
+windows,field-code-02,417,600,0.566,395,29,31,4,4,Поиск в файле и перенос строк,copy=18/18/0/0/0 run=31/29/2/1/1 select=18/18/0/0/0 switch=18/18/0/0/0 transfer=18/18/0/0/0
+windows,field-code-02,1176,600,0.464,396,29,31,4,4,Поиск в файле и перенос строк,copy=18/18/0/0/0 run=31/29/2/0/1 select=18/18/0/0/0 switch=18/18/0/0/0 transfer=18/18/0/0/0
+windows,field-code-04,417,600,1.976,411,38,39,5,5,Определение и точный возврат,back=11/11/0/0/0 copy=11/11/0/0/0 definition=12/12/0/0/0 run=16/16/0/0/0 select=11/11/0/0/0 switch=22/22/0/0/0 transfer=11/11/0/0/0
+windows,field-code-04,1176,600,1.784,411,38,39,5,5,Определение и точный возврат,back=11/11/0/0/0 copy=11/11/0/0/0 definition=12/12/0/0/0 run=16/16/0/0/0 select=11/11/0/0/0 switch=22/22/0/0/0 transfer=11/11/0/0/0

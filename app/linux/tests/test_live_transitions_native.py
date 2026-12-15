@@ -11,6 +11,7 @@ class LiveTransitionWindow(JourneyWindow):
 
     def exercise(self):
         self.focus_window()
+        yield from self.chord("Alt+1")
         yield from self.activate_button(self.home_cards["chrome"])
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:

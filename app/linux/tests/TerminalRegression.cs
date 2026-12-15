@@ -140,7 +140,7 @@ internal static class TerminalRegression
         Reject(shell, "chmod 600 permissions.txt"); Reject(shell, "echo lost > permissions.txt");
         Reject(shell, "sudo echo lost > permissions.txt");
         Run(shell, "sudo cp project/README.md permissions.txt");
-        Check(shell.ReadFile("permissions.txt").Contains("piling-main"), "Sudo command mutates protected destination");
+        Check(shell.ReadFile("permissions.txt").Contains("audio-lab"), "Sudo command mutates protected destination");
         Run(shell, "mkdir restricted"); Run(shell, "touch restricted/note"); Run(shell, "chmod 000 restricted");
         Reject(shell, "cd restricted"); Reject(shell, "cat restricted/note"); Reject(shell, "touch restricted/new");
         Check(shell.Complete("restricted/").Length == 0, "Completion respects directory access");
@@ -254,7 +254,7 @@ internal static class TerminalRegression
         Check(Run(terminal, "pwd").Output.Single() == "/home/student", "pwd result");
         Check(Run(terminal, "ls").Output.Contains("project/"), "Initial project");
         Run(terminal, "cd project");
-        Check(terminal.ReadFile("app.py").StartsWith("def fft("), "Project source fixture");
+        Check(terminal.ReadFile("app.py").StartsWith("def show_peaks("), "Project source fixture");
         Run(terminal, "mkdir -p 'practice folder/nested'");
         Run(terminal, "echo 'one two' > 'practice folder/nested/example.txt'");
         Check(terminal.ReadFile("practice folder/nested/example.txt") == "one two\n", "Quoted path and redirect");

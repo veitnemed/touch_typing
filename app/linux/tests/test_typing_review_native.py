@@ -35,7 +35,7 @@ class ReviewWindow(TypingCycles):
 
     def exercise(self):
         self.focus_window()
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         catalog = self.call("typing-save-set", title="Порог исправления · 391", content=("save notes " * 40)[:391])
         selected = catalog["typing"]["sets"][-1]["id"]
         yield from self.chord("Alt+2")
@@ -92,7 +92,7 @@ class ReviewWindow(TypingCycles):
             return [item.get_label() for item in self.visible_widgets(widget) if isinstance(item, Gtk.Label)]
         assert total == 391 and sum(mistakes.values()) == 8
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
-        if tuple(map(int, package_version().split("."))) >= (2, 7, 0):
+        if tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 7, 0):
             labels = set(visible_labels(self.window))
             assert "Слов/мин" in labels and any(label.endswith(" зн/мин") for label in labels), labels
             assert "Ошибки · 8" in labels and "50%" not in labels, labels
@@ -150,6 +150,7 @@ class ReviewWindow(TypingCycles):
             assert self.practice_restart.get_mapped()
             yield from NativeMixed.click_card(self, self.practice_restart)
             assert self.workout == "typing" and self.state["isReview"] and not self.paused
+            assert self.window.get_focus() == self.typing_hero, "restart must return input focus to the exercise"
             first_length = self.state["progressTotal"]
             assert self.state["reviewStage"] == 1 and 150 <= first_length <= 200
             assert self.state["progressDone"] == self.state["errors"] == 0 and self.typing_review_source == source

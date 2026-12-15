@@ -529,6 +529,15 @@ namespace TouchTypingStudio
                 LiveStudio.ScoredPaintGesture(before, WorkoutPaintState(3, 0), LiveStudio.WorkoutPaintInput.Typing, false) != null ||
                 LiveStudio.ScoredPaintGesture(WorkoutPaintState(4, 0, correction: true), error, LiveStudio.WorkoutPaintInput.Typing, false) != null)
                 throw new InvalidOperationException("Intermediate shortcut steps add paint; rewinds and repeated True Type corrections leave it alone.");
+
+            var canvas = new TypingPaintCanvas();
+            canvas.Configure(true, false, false);
+            canvas.StampAt(360, 240, TypingPaintCanvas.Gesture.Space);
+            if (System.Windows.Automation.AutomationProperties.GetItemStatus(canvas) != "Следов: 1 · В движении: 1")
+                throw new InvalidOperationException("The clearing participates in the moving paint budget.");
+            for (int i = 0; i < 7; i++) canvas.StampAt(40 + i * 50, 80, TypingPaintCanvas.Gesture.Correct);
+            if (System.Windows.Automation.AutomationProperties.GetItemStatus(canvas) != "Следов: 8 · В движении: 7")
+                throw new InvalidOperationException("Rapid input during a clearing must stay within the paint motion limit.");
         }
 
         private static void CheckTrueTypeRibbon(string directory)

@@ -80,6 +80,7 @@ jobs:
           name: wpf-render
           path: ${{ runner.temp }}/wpf-render/
   publish:
+    if: github.ref_name == 'release/v1.7.0'
     needs: [packages, windows-build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

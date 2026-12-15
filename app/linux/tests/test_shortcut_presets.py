@@ -171,6 +171,11 @@ class ShortcutPresetsTest(unittest.TestCase):
 
     def test_global_length_validation_persistence_and_active_run_snapshot(self):
         start = self.engine.call("shortcut-presets")
+        rules = self.engine.call("configure", layout="EN")["shortcutPresetRules"]
+        self.assertEqual(rules["capacity"], 60)
+        self.assertEqual(rules["frequencies"], ["Редко", "Часто", "Очень часто"])
+        self.assertEqual(len(rules["frequencies"]), start["frequencyLevels"])
+        self.assertEqual(rules["groupOrder"][:3], ["Редактирование", "VS Code", "Вкладки"])
         self.assertEqual([start[key] for key in ("sessionLength", "minimumLength", "maximumLength", "lengthStep",
                                                 "defaultLength", "frequencyLevels")], [100, 50, 200, 10, 100, 3])
         before = self.profile.read_bytes()

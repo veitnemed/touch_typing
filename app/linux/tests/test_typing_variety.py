@@ -13,7 +13,7 @@ from test_live_route_policy import advance as advance_live
 class TypingVariety(unittest.TestCase):
     def setUp(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": root}))
+        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": root, "TOUCH_TYPING_QA_LEGACY_LIVE": "1"}))
         self.engine = Engine(verify=True)
         self.addCleanup(self.engine.close)
         self.catalog = self.engine.call("configure", platform="linux", layout="RU")["typing"]
@@ -26,7 +26,7 @@ class TypingVariety(unittest.TestCase):
         lessons = self.engine.call("library")["typing"]["lessons"]
         groups = {lesson["id"]: lesson["keyGroups"] for lesson in lessons if lesson.get("sourceLessonId")}
         for lesson in lessons:
-            if lesson.get("keyGroups"):
+            if lesson.get("sourceLessonId") and lesson.get("keyGroups"):
                 self.assertEqual(" ".join(lesson["keyGroups"]), lesson["title"])
         self.assertEqual(groups["lesson:stamina-en-25"], ["df", "jk"])
         self.assertEqual(groups["lesson:stamina-ru-2"], ["фы", "дж"])
@@ -34,6 +34,33 @@ class TypingVariety(unittest.TestCase):
         self.assertEqual(groups["lesson:stamina-en-41"], ["`", "[", "]", "\\"])
         self.assertEqual(groups["lesson:stamina-en-49"], [])
         self.assertEqual(groups["lesson:stamina-en-36"], [])
+
+    def test_python_symbols_are_three_distinct_non_code_lessons(self):
+        cards = [lesson for lesson in self.catalog["lessons"] if lesson["group"] == "python-symbols"]
+        expected = ['():,._"', "[]+=/{}", '():,._"[]+=/{}@*#']
+        self.assertEqual([card["id"] for card in cards], [f"lesson:python-symbols-{level}" for level in range(1, 4)])
+        for card, symbols in zip(cards, expected, strict=True):
+            with self.subTest(mode=card["id"]):
+                self.assertEqual((card["language"], card["sourceLessonId"], card["roundCount"]), ("EN", 0, 5))
+                self.assertEqual(set("".join(card["keyGroups"])), set(symbols))
+                previous = set()
+                for seed in range(10, 20):
+                    state = self.engine.call("typing-start", mode=card["id"], layout="EN", cycles=2, seed=seed)
+                    self.assertIsNone(state["code"])
+                    self.assertEqual(state["cycleLengths"][0], len(state["after"]))
+                    self.assertTrue(all(350 <= length <= 550 for length in state["cycleLengths"]))
+                    self.assertEqual(set(state["after"]), set(symbols + " "))
+                    if "+" in symbols:
+                        self.assertIn("+=", state["after"])
+                    self.assertNotIn(state["after"], previous)
+                    previous.add(state["after"])
+                self.assertEqual(len(set(self.draw(card["id"], round=0))), 1)
+
+        trial = self.engine.call("typing-start", mode=cards[-1]["id"], layout="EN", trueType=True, seed=10)
+        for position, symbol in enumerate(trial["after"], 1):
+            trial = self.engine.call("typing-key", text=symbol, layout="EN")
+            self.assertEqual((trial["progressDone"], trial["errors"]), (position, 0))
+        self.assertTrue(trial["finished"])
 
     def test_new_course_attempts_rotate_blocks_after_gradual_key_introduction(self):
         cards = {card["id"]: card for card in self.engine.call("library")["typing"]["lessons"]}
@@ -111,6 +138,59 @@ class TypingVariety(unittest.TestCase):
                     state = self.engine.call("typing-key", text=char, layout=state["wantedLayout"])
             self.assertEqual(len(set(texts)), 10, mode)
             self.assertEqual(state["errors"], 0)
+
+    def test_word_lesson_rounds_cover_the_alphabet_without_repeating_words(self):
+        alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": "abcdefghijklmnopqrstuvwxyz"}
+        for layout, start in (("RU", 21), ("EN", 49)):
+            for offset in range(4):
+                mode = f"lesson:stamina-{layout.lower()}-{start + offset}"
+                with self.subTest(mode=mode):
+                    rounds = self.draw(mode, layout=layout)
+                    for target in rounds:
+                        original = target.split()
+                        if offset == 3:
+                            self.assertTrue(all(word[0].isupper() and word[1:].islower() for word in original))
+                        else:
+                            self.assertTrue(all(word.islower() for word in original))
+                        words = [word.lower() for word in original]
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertLessEqual(set(alphabets[layout]), set("".join(words)))
+                    self.assertGreaterEqual(len(set(" ".join(rounds).lower().split())), 100)
+
+    def test_practice_and_short_exam_words_cover_each_layout_with_large_banks(self):
+        alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": "abcdefghijklmnopqrstuvwxyz"}
+        lengths = ((2, 5), (3, 10), (6, 24))
+        for layout, alphabet in alphabets.items():
+            modes = [(f"Words{layout}", level, bounds) for level, bounds in enumerate(lengths)]
+            modes.append((f"exam:{layout.lower()}-letters", 0, (2, 5)))
+            for mode, level, (minimum, maximum) in modes:
+                with self.subTest(mode=mode, level=level):
+                    all_words = set()
+                    for target in self.draw(mode, level, layout=layout):
+                        words = target.split()
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertEqual(set(alphabet), set("".join(words)))
+                        self.assertTrue(all(minimum <= len(word) <= maximum for word in words))
+                        all_words.update(words)
+                    self.assertGreaterEqual(len(all_words), 130)
+
+    def test_words_and_numbers_deal_new_labels_in_both_layouts(self):
+        used = {"RU": set(), "EN": set()}
+        for seed in range(10, 20):
+            state = self.engine.call("typing-start", mode="WordsDigits", level=0, seed=seed, layout="RU")
+            typed = []
+            for _ in range(state["progressTotal"]):
+                char = state["after"][0]
+                typed.append(char)
+                state = self.engine.call("typing-key", text=char, layout=state["wantedLayout"])
+            self.assertTrue(state["finished"])
+            self.assertEqual(state["errors"], 0)
+            labels = re.findall(r"\b([а-яёa-z]+) \d+", "".join(typed))
+            self.assertGreaterEqual(len(labels), 25)
+            self.assertEqual(len(labels), len(set(labels)))
+            for label in labels:
+                used["EN" if label.isascii() else "RU"].add(label)
+        self.assertTrue(all(len(labels) >= 60 for labels in used.values()), used)
 
     def test_supplied_sources_and_numbered_rounds_remain_reproducible(self):
         custom = "Встреча в 08:15 on Friday."

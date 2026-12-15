@@ -66,7 +66,7 @@ def exercise_header_focus(self):
     assert self.mode == "settings"
     yield from QA.chord(self, "Esc")
     assert self.mode == "shortcut-presets" and not self.window.has_css_class("reference-light")
-    if tuple(map(int, package_version().split("."))) >= (2, 6, 9):
+    if tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 6, 9):
         yield from exercise_menu_components(self)
     print("PASS single dark menu, section ordering, settings focus and removed history/theme actions", flush=True)
 

@@ -25,17 +25,26 @@ internal sealed partial class VirtualTerminal
         StartInsideProject();
     }
 
-    private sealed record PsWord(string Value, bool Quoted);
+    private sealed record PsWord(string Value, bool Quoted, List<string> Items = null);
 
-    private static List<PsWord> PowerShellWords(string input)
+    private static List<PsWord> PowerShellWords(string input, bool allowLists = false)
     {
-        // This is deliberately not a shell interpreter. Only literals and the
-        // two supported cmdlets can reach the task's virtual files.
+        // Only the field command binder opts into argument lists.
+        // A comma in quotes is always part of the literal value.
         var words = new List<PsWord>();
+        bool more = false;
         for (int i = 0; i < input.Length;)
         {
             while (i < input.Length && char.IsWhiteSpace(input[i])) i++;
             if (i == input.Length) break;
+            if (allowLists && input[i] == ',')
+            {
+                if (more || words.Count < 2)
+                    throw Error("PowerShell", "перед запятой укажите значение");
+                more = true;
+                i++;
+                continue;
+            }
             var value = new StringBuilder();
             char quote = input[i] is '\'' or '"' ? input[i++] : '\0';
             if (quote != '\0')
@@ -54,12 +63,12 @@ internal sealed partial class VirtualTerminal
                         throw Error("PowerShell", "в учебном стенде используйте буквальные значения, без подстановки");
                     value.Append(c);
                 }
-                if (!closed || i < input.Length && !char.IsWhiteSpace(input[i]))
+                if (!closed || i < input.Length && !char.IsWhiteSpace(input[i]) && !(allowLists && input[i] == ','))
                     throw Error("PowerShell", "закройте кавычки и отделите следующие аргументы пробелом");
             }
             else
             {
-                while (i < input.Length && !char.IsWhiteSpace(input[i]))
+                while (i < input.Length && !char.IsWhiteSpace(input[i]) && !(allowLists && input[i] == ','))
                 {
                     char c = input[i++];
                     if (c is '\'' or '"' or '|' or '>' or '<' or ';' or '&' or '(' or ')' or '$' or '`' or ',')
@@ -67,8 +76,20 @@ internal sealed partial class VirtualTerminal
                     value.Append(c);
                 }
             }
-            words.Add(new(value.ToString(), quote != '\0'));
+            if (more)
+            {
+                var previous = words[^1];
+                if (!previous.Quoted && previous.Value.StartsWith('-') || quote == '\0' && value[0] == '-')
+                    throw Error("PowerShell", "отделите значения от параметров");
+                var list = previous.Items ?? [previous.Value];
+                if (list.Count >= 32) throw Error("PowerShell", "слишком много значений");
+                list.Add(value.ToString());
+                if (previous.Items == null) words[^1] = previous with { Items = list };
+                more = false;
+            }
+            else words.Add(new(value.ToString(), quote != '\0'));
         }
+        if (more) throw Error("PowerShell", "после запятой укажите значение");
         return words;
     }
 

@@ -71,19 +71,13 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawSimulatedWindows10(DrawingContext dc)
+        private void DrawWindows10Backdrop(DrawingContext dc, Rect surface)
         {
-            double scale = Math.Min(ActualWidth / WidthUnits, ActualHeight / HeightUnits);
-            NotebookStartFrame(scale, (ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2);
-            dc.PushTransform(new TranslateTransform((ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2));
-            dc.PushTransform(new ScaleTransform(scale, scale));
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, HeightUnits), 10, 10));
             var background = new LinearGradientBrush { StartPoint = new Point(0, .1), EndPoint = new Point(1, .75) };
             background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(211, 228, 243) : Color.FromRgb(6, 38, 76), 0));
             background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(197, 220, 239) : Color.FromRgb(6, 75, 135), .35));
             background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(213, 236, 248) : Color.FromRgb(8, 124, 186), .71));
             background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(192, 214, 238) : Color.FromRgb(6, 62, 130), 1));
-            var surface = new Rect(0, 0, WidthUnits, HeightUnits);
             dc.DrawRectangle(background, null, surface);
             var glow = new RadialGradientBrush(LivePalette.IsLight ? Color.FromArgb(115, 249, 253, 255)
                 : Color.FromArgb(115, 58, 197, 249), Colors.Transparent);
@@ -95,6 +89,17 @@ namespace TouchTypingStudio
 
             WindowsAppIcon("files", 23, 29, 31);
             Text("Проводник", 14, 67, 12, "#F4F9FF", 85);
+        }
+
+        private void DrawSimulatedWindows10(DrawingContext dc)
+        {
+            double scale = Math.Min(ActualWidth / WidthUnits, ActualHeight / HeightUnits);
+            NotebookStartFrame(scale, (ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2);
+            dc.PushTransform(new TranslateTransform((ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2));
+            dc.PushTransform(new ScaleTransform(scale, scale));
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, HeightUnits), 10, 10));
+            var surface = new Rect(0, 0, WidthUnits, HeightUnits);
+            DrawWindows10Backdrop(dc, surface);
             var all = scene.Items("windows").Where(w => w.S("state") != "closed").ToArray();
             var current = all.Where(w => w.I("workspace") == scene.I("workspace")).ToArray();
             var visible = current.Where(w => w.S("state") != "minimized" && w.S("state") != "min")
@@ -108,6 +113,8 @@ namespace TouchTypingStudio
             NotebookWindow(surface);
             DrawWindows10Taskbar(current);
             string overlay = scene.S("desktopOverlay");
+            if (scene.D("presentationApp").Exists && (overlay == "start" || overlay == "task-view" || overlay == "snap"))
+                AddNotebookHit(new Rect(0, 0, WidthUnits, HeightUnits), ExplorerPrefix + "desktop-dismiss", "Закрыть панель");
             if (overlay == "start") DrawWindows10Start();
             if (overlay == "task-view" || overlay == "snap") DrawWindows10Tasks(all, overlay);
             if (scene.B("switcher")) DrawSwitcher();
@@ -140,6 +147,7 @@ namespace TouchTypingStudio
             {
                 DrawCode(window, bounds.Width, bounds.Height);
                 DrawEditorClosePrompt(window, bounds.Width, bounds.Height);
+                DrawFieldEditorSwitcher(window, bounds.Width, bounds.Height);
             }
             else if (app == "chrome")
             {
@@ -164,6 +172,7 @@ namespace TouchTypingStudio
             }
             context.DrawRectangle(null, new Pen(Ui.Brush(window.B("active") ? "#42A5E2" : "#798B9F"), 1),
                 new Rect(.5, .5, bounds.Width - 1, bounds.Height - 1));
+            DrawFieldConfirmation(window, bounds.Width, bounds.Height);
             context.Pop(); context.Pop();
         }
 
@@ -197,6 +206,7 @@ namespace TouchTypingStudio
 
         private void DrawWindows10Taskbar(Data[] windows)
         {
+            if (scene.D("presentationApp").Exists) { DrawFieldWindowsTaskbar(windows); return; }
             Rectangle(0, WindowsWorkHeight, WidthUnits, HeightUnits - WindowsWorkHeight, "#171F2D");
             if (scene.S("desktopOverlay") == "start") Rectangle(0, WindowsWorkHeight, 50, 44, "#36506D");
             WindowsMark(14, WindowsWorkHeight + 12, 20);
@@ -284,6 +294,8 @@ namespace TouchTypingStudio
                 if (i == selected) Rectangle(11, y - 3, 365, 39, "#306294");
                 WindowsAppIcon(apps[i], 21, y, 29);
                 Text(AppTitle(apps[i]), 67, y + 5, 15, "#FFFFFF", 299);
+                if (scene.D("presentationApp").Exists)
+                    AddNotebookHit(new Rect(11, y - 3, 365, 39), ExplorerPrefix + "desktop-launch", "Открыть " + AppTitle(apps[i]), path: apps[i]);
             }
         }
 
@@ -319,9 +331,19 @@ namespace TouchTypingStudio
                 double x = snap ? (currentRight ? 0 : WidthUnits / 2) + 28 + (i % 2) * 276 : 45 + (i % 3) * 373;
                 double y = (snap ? 81 : 151) + (i / (snap ? 2 : 3)) * 135;
                 double w = snap ? 257 : 337;
-                Rounded(x, y, w, 114, i == selected ? "#3079AC" : "#314760", 7);
-                WindowsAppIcon(candidates[i].S("app"), x + 17, y + 18, 28);
-                Text(candidates[i].S("title"), x + 55, y + 20, 14, "#F0F8FF", w - 70);
+                Rounded(x, y, w, 114, i == selected ? (scene.D("presentationApp").Exists ? "#78B8E5" : "#3079AC") : "#314760", 7);
+                if (scene.D("presentationApp").Exists)
+                {
+                    DrawFieldWindowPreview(candidates[i], new Rect(x + 5, y + 4, w - 10, 87));
+                    WindowsAppIcon(candidates[i].S("app"), x + 10, y + 95, 14);
+                    Text(FieldWindowTitle(candidates[i]), x + 30, y + 95, 12, "#F0F8FF", w - 38);
+                    AddNotebookHit(new Rect(x, y, w, 114), ExplorerPrefix + "desktop-choose", "Перейти в " + FieldWindowTitle(candidates[i]), path: candidates[i].S("id"));
+                }
+                else
+                {
+                    WindowsAppIcon(candidates[i].S("app"), x + 17, y + 18, 28);
+                    Text(candidates[i].S("title"), x + 55, y + 20, 14, "#F0F8FF", w - 70);
+                }
             }
         }
     }

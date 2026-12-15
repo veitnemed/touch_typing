@@ -87,6 +87,20 @@ class UpdateTests(unittest.TestCase):
         self.entry.write_text("raise SystemExit(4)\n", encoding="utf-8")
         self.assertIsNone(app_update.run_new_copy(self.entry, []))
 
+    def test_beta_identity_is_displayed_without_joining_stable_auto_updates(self):
+        beta = "2.8.7-beta.2"
+        (self.entry.parent / "VERSION").write_text(beta, encoding="utf-8")
+        self.assertEqual(app_update.package_version(self.entry.parent), beta)
+        self.assertTrue(app_update.newer(beta, "2.8.7-beta.1"))
+        self.assertTrue(app_update.newer("2.8.7", beta))
+        self.assertIsNone(app_update.release_entry({**self.ready, "version": beta}, "2.8.6", self.root))
+        pointer = self.root / "nabirashka/updates/current.json"
+        pointer.parent.mkdir(parents=True)
+        pointer.write_text("{}", encoding="utf-8")
+        with patch("app_update.subprocess.run") as resolver:
+            self.assertIsNone(app_update.managed_entry(self.root, beta, {"XDG_DATA_HOME": str(self.root)}))
+            resolver.assert_not_called()
+
     @unittest.skipUnless(importlib.util.find_spec("gi") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")),
                          "requires a disposable GTK display")
     def test_card_actions_real_fraction_reduced_motion_and_lesson_guard(self):

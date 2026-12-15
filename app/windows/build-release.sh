@@ -23,6 +23,12 @@ for launcher in Start-Live.cmd Start-Workday.cmd; do
     sed "s/@ENTRY@/$entry/g" "$root/windows/$launcher" > "$target/$launcher"
 done
 git -C "$root" rev-parse HEAD > "$target/BUILD_SHA"
+for asset in cinema.jpg lake.jpg night.jpg; do
+    cmp "$root/assets/web/$asset" "$target/web/$asset"
+done
+for asset in wgn09.air README.md chronicle.json; do
+    cmp "$root/assets/aircheck/$asset" "$target/aircheck/$asset"
+done
 # Fail packaging rather than silently launching the redesigned screens with a fallback family.
 for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt DejaVuSansMono.ttf DejaVuSansMono-LICENSE.txt; do
     cmp "$root/assets/fonts/$font" "$target/fonts/$font"
@@ -43,6 +49,7 @@ runtime_package="$packages/microsoft.netcore.app.runtime.win-x64/$runtime_versio
 cp -- "$runtime_package/LICENSE.TXT" "$runtime_package/THIRD-PARTY-NOTICES.TXT" "$target/engine/"
 install -m 644 -- "$root/START-RU.txt" "$root/windows/Test-Live-UI.ps1" "$root/windows/LiveUiSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-OrdinaryWpfLaunch.ps1" "$root/windows/OrdinaryWpfLaunchSmoke.cs" "$target/"
+install -m 644 -- "$root/windows/Test-SelectionTraining.ps1" "$root/windows/SelectionTrainingSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-TypingReview.ps1" "$root/windows/TypingReviewWindowSmoke.cs" "$root/windows/TypingProofClient.cs" "$target/"
 install -m 644 -- "$root/windows/README.md" "$target/README.md"
 mkdir -p -- "$target/code-lesson"

@@ -13,7 +13,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
     private readonly TypingAccuracyStore store;
     private readonly Timer timer;
     private readonly object sync = new();
-    private Dictionary<(string Layout, string Key), TypingAccuracyEntry> pending = [];
+    private Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> pending = [];
     private int events;
     private long due, retryAfter;
     private bool writing, disposed;
@@ -29,15 +29,15 @@ internal sealed class TypingAccuracyBuffer : IDisposable
 
     internal string Error => Volatile.Read(ref error);
 
-    internal void Record(string layout, string key, bool correct)
+    internal void Record(string layout, string key, string layer, bool correct)
     {
         lock (sync)
         {
             if (events == 0) due = Environment.TickCount64 + FlushIntervalMs;
-            var id = (layout, key);
+            var id = (layout, key, layer);
             pending.TryGetValue(id, out var previous);
             pending[id] = new TypingAccuracyEntry(layout, key,
-                (previous?.Attempts ?? 0) + 1, (previous?.Correct ?? 0) + (correct ? 1 : 0));
+                (previous?.Attempts ?? 0) + 1, (previous?.Correct ?? 0) + (correct ? 1 : 0), layer);
             if (++events == BatchSize) due = Environment.TickCount64;
             ScheduleLocked();
         }
@@ -51,7 +51,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
 
     private void OnTimer(object _)
     {
-        Dictionary<(string Layout, string Key), TypingAccuracyEntry> batch;
+        Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> batch;
         lock (sync)
         {
             if (disposed || writing || events == 0) return;
@@ -67,7 +67,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
 
     internal void Flush()
     {
-        Dictionary<(string Layout, string Key), TypingAccuracyEntry> batch;
+        Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> batch;
         lock (sync)
         {
             while (writing) Monitor.Wait(sync);
@@ -77,7 +77,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         Write(batch);
     }
 
-    private Dictionary<(string Layout, string Key), TypingAccuracyEntry> TakeLocked()
+    private Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> TakeLocked()
     {
         writing = true;
         events = 0;
@@ -86,7 +86,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         return batch;
     }
 
-    private void Write(Dictionary<(string Layout, string Key), TypingAccuracyEntry> batch)
+    private void Write(Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> batch)
     {
         bool saved = false;
         try
@@ -120,7 +120,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         }
     }
 
-    internal Dictionary<string, object> Read(string layout)
+    internal Dictionary<string, object> Read(string layout, string layer)
     {
         Flush();
         lock (sync)
@@ -129,7 +129,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         }
         try
         {
-            var result = store.Read(layout);
+            var result = store.Read(layout, layer);
             Volatile.Write(ref error, null);
             return result;
         }

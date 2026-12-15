@@ -12,6 +12,10 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+
+import gi
+
+gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 from test_preview2_native import QA, codes, out, ptr, x, xt
 
@@ -38,6 +42,8 @@ class TypingCycles(QA):
         while self.state["errorPause"]["remainingMs"] > 0:
             assert time.monotonic() < deadline, self.state["errorPause"]
             yield
+        if self.state["errorPause"].get("awaitingCorrect"):
+            return
         if resume and hasattr(self.typing_recovery_view, "resume"):
             position = self.state["progressDone"]
             yield from self.chord("Space")
@@ -64,7 +70,7 @@ class TypingCycles(QA):
 
     def exercise(self):
         self.focus_window()
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
         checkpoint = out / "typing-native-checkpoint.json"
@@ -142,8 +148,15 @@ class TypingCycles(QA):
         yield from self.landmark("06-before-closing")
         self.window.close()
         assert self.close_dialog is not None
-        self.close_dialog.response(Gtk.ResponseType.ACCEPT)
-        assert self.allow_close and not self.workout
+        # Suspending the attempt completes asynchronously and closes the last window.
+        self.hold()
+        try:
+            self.close_dialog.response(Gtk.ResponseType.ACCEPT)
+            yield from self.wait_for_typing_reply()
+            assert self.allow_close and not self.workout
+            assert not self.window.get_mapped()
+        finally:
+            self.release()
         print(f"PASS GTK: accepted {first}/{total} → {first+1}/{total}; error and pause do not move cursor.", flush=True)
 
 

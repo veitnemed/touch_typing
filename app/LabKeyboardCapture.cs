@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace TouchTypingStudio
@@ -14,25 +16,82 @@ namespace TouchTypingStudio
     {
         private readonly IntPtr window;
         private readonly Dispatcher dispatcher;
+        private readonly Dispatcher captureDispatcher;
+        private readonly uint layoutThread;
         private readonly Action<int, int, bool, bool, bool, string, IntPtr> receive;
+        private readonly bool editorNavigation;
         private readonly Hook callback;
         private readonly byte[] keys = new byte[256];
         private readonly HashSet<int> held = new HashSet<int>();
         private readonly HashSet<int> carried = new HashSet<int>();
+        private readonly HashSet<int> systemHeld = new HashSet<int>();
         private IntPtr handle;
-        private bool disposed, suspended, suppressCarriedRepeats;
-        private int generation;
+        // The capture pump owns held, carried and keys. Only invalidate queued
+        // deliveries across threads; do not share the mutable keyboard state.
+        private bool suppressCarriedRepeats;
+        private volatile bool disposed, suspended;
+        private volatile int generation;
 
-        internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive)
+        internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive,
+            bool editorNavigation = false)
         {
             this.window = window;
             this.dispatcher = dispatcher;
             this.receive = receive;
+            this.editorNavigation = editorNavigation;
             callback = Capture;
-            // A hook installed on resume did not see the original presses.
-            // Ignore any release/repeat sequence already held when it started.
+            layoutThread = GetCurrentThreadId();
+            if (editorNavigation)
+                captureDispatcher = StartEditorPump();
+            else
+            {
+                captureDispatcher = dispatcher;
+                Install();
+            }
+        }
+
+        // A Live editor redraw can be busy building a notebook or waiting for
+        // its engine. Keep input ordered independently of that work. Only the
+        // foreground lesson receives events, on its original WPF dispatcher.
+        private Dispatcher StartEditorPump()
+        {
+            var ready = new TaskCompletionSource<Dispatcher>();
+            var worker = new Thread(delegate()
+            {
+                Dispatcher pump;
+                try
+                {
+                    pump = Dispatcher.CurrentDispatcher;
+                    Install();
+                }
+                catch (Exception error)
+                {
+                    ready.SetException(error);
+                    return;
+                }
+                ready.SetResult(pump);
+                try { Dispatcher.Run(); }
+                finally { Remove(); }
+            });
+            worker.IsBackground = true;
+            worker.Name = "Live lesson input";
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            return ready.Task.GetAwaiter().GetResult();
+        }
+
+        private void RefreshSystemHeld()
+        {
+            // Windows must see the matching key-up for presses it handled
+            // before the lesson started or while another window was active.
+            systemHeld.Clear();
             for (int vk = 8; vk < keys.Length; vk++)
-                if ((GetAsyncKeyState(vk) & 0x8000) != 0) carried.Add(vk);
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) systemHeld.Add(vk);
+        }
+
+        private void Install()
+        {
+            RefreshSystemHeld();
             handle = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0);
             if (handle == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         }
@@ -50,48 +109,66 @@ namespace TouchTypingStudio
             var stroke = (Stroke)Marshal.PtrToStructure(pointer, typeof(Stroke));
             int vk = (int)stroke.VirtualKey;
             // Keep hardware Num Lock under the OS's control while practising.
-            if (vk == 0x90) return CallNextHookEx(handle, code, message, pointer);
+            bool lockKey = vk == 0x90;
+            if (lockKey && (!editorNavigation || passive)) return CallNextHookEx(handle, code, message, pointer);
+            int scan = (int)stroke.ScanCode;
+            bool extended = (stroke.Flags & 1) != 0;
+            // A keypad key's virtual key can change with Num Lock while its switch stays down.
+            // Async-held keys from before capture are still identified by virtual key.
+            int identity = editorNavigation && scan != 0 ? 0x10000 | (extended ? 0x8000 : 0) | scan : vk;
+            bool wasCarried = carried.Contains(identity) || systemHeld.Contains(vk);
             if (passive)
             {
                 if (down)
-                    return carried.Contains(vk) && GetForegroundWindow() == window ? new IntPtr(1) :
+                    return wasCarried && GetForegroundWindow() == window ? new IntPtr(1) :
                         CallNextHookEx(handle, code, message, pointer);
-                held.Remove(vk);
-                carried.Remove(vk);
+                held.Remove(identity);
+                carried.Remove(identity);
+                systemHeld.Remove(vk);
                 return CallNextHookEx(handle, code, message, pointer);
             }
-            if (carried.Contains(vk))
+            if (!lockKey && wasCarried)
             {
-                if (!down) carried.Remove(vk);
+                if (!down)
+                {
+                    carried.Remove(identity);
+                    if (systemHeld.Remove(vk)) return CallNextHookEx(handle, code, message, pointer);
+                }
                 return new IntPtr(1);
             }
-            bool repeat = down && !held.Add(vk);
-            if (!down) held.Remove(vk);
+            bool repeat = down && !held.Add(identity);
+            if (!down) held.Remove(identity);
             if (vk < keys.Length) keys[vk] = down ? (byte)0x80 : (byte)0;
             keys[0x10] = (byte)(keys[0xa0] | keys[0xa1]);
             keys[0x11] = (byte)(keys[0xa2] | keys[0xa3]);
             keys[0x12] = (byte)(keys[0xa4] | keys[0xa5]);
             string text = "";
-            IntPtr inputLayout = GetKeyboardLayout(0);
+            // The lesson window and the pump may have different input languages.
+            IntPtr inputLayout = GetKeyboardLayout(layoutThread);
             if (down)
             {
                 var output = new StringBuilder(8);
                 int count = ToUnicodeEx(stroke.VirtualKey, stroke.ScanCode, keys, output, output.Capacity, 4, inputLayout);
                 if (count > 0 && count <= output.Length) text = output.ToString(0, count);
             }
-            int scan = (int)stroke.ScanCode;
-            bool extended = (stroke.Flags & 1) != 0;
             int receivedIn = generation;
             dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
             {
                 if (!disposed && !suspended && receivedIn == generation && GetForegroundWindow() == window) receive(vk, scan, extended, down, repeat, text, inputLayout);
             }));
-            return new IntPtr(1);
+            // The selection lesson receives the change to clear its notice, while
+            // Windows must still toggle the actual keypad mode.
+            return lockKey ? CallNextHookEx(handle, code, message, pointer) : new IntPtr(1);
         }
 
         internal void Suspend(bool suppressRepeats = false)
         {
             if (suspended || disposed) return;
+            if (!captureDispatcher.CheckAccess())
+            {
+                captureDispatcher.Invoke(DispatcherPriority.Send, new Action(() => Suspend(suppressRepeats)));
+                return;
+            }
             suspended = true;
             suppressCarriedRepeats = suppressRepeats;
             generation++;
@@ -103,10 +180,13 @@ namespace TouchTypingStudio
         internal void Resume()
         {
             if (!suspended || disposed) return;
-            // The OS async state omits keydowns suppressed by our hook. Keep the
-            // carried set from the prior session and add only genuinely visible keys.
-            for (int vk = 8; vk < keys.Length; vk++)
-                if ((GetAsyncKeyState(vk) & 0x8000) != 0) carried.Add(vk);
+            if (!captureDispatcher.CheckAccess())
+            {
+                captureDispatcher.Invoke(DispatcherPriority.Send, new Action(Resume));
+                return;
+            }
+            // Preserve suppressed keys in carried until their own release.
+            RefreshSystemHeld();
             suppressCarriedRepeats = false;
             suspended = false;
         }
@@ -115,10 +195,21 @@ namespace TouchTypingStudio
         {
             if (disposed) return;
             disposed = true;
+            if (captureDispatcher == dispatcher) Remove();
+            else captureDispatcher.Invoke(DispatcherPriority.Send, new Action(delegate
+            {
+                Remove();
+                captureDispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
+            }));
+        }
+
+        private void Remove()
+        {
             if (handle != IntPtr.Zero) UnhookWindowsHookEx(handle);
             handle = IntPtr.Zero;
             held.Clear();
             carried.Clear();
+            systemHeld.Clear();
         }
 
         private delegate IntPtr Hook(int code, IntPtr message, IntPtr pointer);
@@ -138,6 +229,8 @@ namespace TouchTypingStudio
         private static extern IntPtr GetForegroundWindow();
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr GetModuleHandle(string name);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
         [DllImport("user32.dll")]
         private static extern IntPtr GetKeyboardLayout(uint thread);
         [DllImport("user32.dll")]

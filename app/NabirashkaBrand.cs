@@ -63,7 +63,7 @@ namespace TouchTypingStudio
             }
             shape.Freeze();
             var mark = new Image { Source = new DrawingImage(new GeometryDrawing(TerminalInk(), null, shape)),
-                Height = 17.5, Stretch = Stretch.Uniform, IsHitTestVisible = false,
+                Height = 21, Stretch = Stretch.Uniform, IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Center };
             RenderOptions.SetEdgeMode(mark, EdgeMode.Aliased);
             return mark;

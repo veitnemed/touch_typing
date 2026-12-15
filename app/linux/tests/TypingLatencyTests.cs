@@ -120,7 +120,7 @@ internal static class TypingLatencyTests
         Check(state.GetProperty("cpm").GetInt32() == 60 && state.GetProperty("textCpm").GetInt32() == 40 &&
             state.GetProperty("textWpm").GetInt32() == 8 && state.GetProperty("hasCommands").GetBoolean(),
             "words and text rate omit chords but the action rate includes them");
-        mixed.Enter("a");
+        mixed.Enter(new("a", "EN", "A"));
         Check(mixed.MakeResult(DateTime.Now).TypedTextCount == 41, "finished mixed runs retain the exact text total");
         var space = new TypingAtom("text", " ", "EN");
         var chords = MixedTypingRun.FromPlan("mistake-review", "Review", [command, space, command], position: 2, activeSeconds: 3);

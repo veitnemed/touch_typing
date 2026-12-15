@@ -19,10 +19,32 @@
 
 Поддерживаются Windows x64 и Linux x64. Установите Git, .NET SDK 10 и Python 3.11 или новее для проверок. На Linux нужны системные GTK 4, PyGObject и Cairo. Для тестов X11 понадобятся Xvfb, xauth, setxkbmap и libXtst, для тестов Wayland — GNOME Shell и D-Bus.
 
+На новом ПК используйте `git clone --filter=blob:none --single-branch https://github.com/veitnemed/touch_typing.git`. При таком клонировании Git загружает файлы текущего дерева и получает старые архивы только при необходимости.
+
 - `python3 run.py --dev` на Linux или `py run.py --dev` на Windows собирает текущие исходники и открывает тренажёр с отдельным профилем. Если SDK доступен вне PATH, задайте `TOUCH_TYPING_DOTNET`.
 - `python3 run.py` / `py run.py` запускает стабильный выпуск. Для первой установки при отсутствии локального архива и манифеста нужен интернет. Распакованная проверенная сборка запускается из кэша без сети.
 - `python3 run.py --dev --app-update-probe` на Linux собирает движок и проверяет загрузку модулей GTK без открытия окна.
 
+### Где искать код
+
+- Обычные уроки **Live → VS Code** описаны в `app/linux/engine/EditorLessons.cs`. Каждый проект реализует `EditorProject`, а `SelectionTraining` отвечает за счёт, время, очередь проектов и рекорды. Интерфейсы находятся в `app/linux/selection_live.py` и `app/LiveSelectionTraining.cs`. Обновляя шаг, проверяйте состояние до и после нажатия, переключение фокуса, результат проекта и повторный вход. Данные для примеров должны быть учебными и автономными.
+- Макет результата формирует движок. `ProjectArtifact` хранит этап, подпись, вид и детали макета. Для урока «Вкладки и ячейки» используются сами измерения. В GTK отрисовка находится в `selection_live.py` и `workshop.css`, в WPF в `LiveProjectArtwork.cs` и `LiveSelectionTraining.cs`. Не запускайте учебный Python-код внутри приложения.
+- Прохождение всех этапов проверяют `test_editor_workshop.py` и `test_selection_live.py`. Для GTK с настоящими нажатиями используйте `test_workshop_x11.py`, `test_workshop_layout_x11.py`, `test_selection_live_x11.py` и `test_exam_events_x11.py`. В Windows группа `editor` проверяет доступность элементов через UI Automation. Для сравнения экранов используйте отдельный профиль. Проверьте масштабы 100% и 125%. В окне 960×600 должны быть доступны все пять работ, на узком экране результат располагается под редактором.
+- Главный экран называется `dashboard` в GTK и `DashboardPage` в WPF. Прежний идентификатор `home` сохранён для каталога Live. Навигацию проверяют `test_dashboard_x11.py` и `SelectionTrainingSmoke.cs`.
+
+- Правила ввода, прогресса и каталога печати находятся в общем движке `app/linux/engine`. GTK и WPF передают ввод через контроллеры `typing_session.py` и `TypingSessionController.cs`.
+- Общая экранная клавиатура GTK, подсказки для пальцев и карта точности находятся в `typing_keyboard.py`. При добавлении модуля GTK внесите его в `app/linux/runtime-files.txt`, который читают сборка и запуск из исходников.
+- Занятие Live в GTK находится в `lab_page.py`. Экранные контролы общие с другими режимами и лежат в `practice_widgets.py`. GTK и WPF применяют ответы Live и горячих клавиш по порядку через `practice_input.py` и `PracticeInputPresentation.cs`.
+- В WPF итоговый экран печати и горячих клавиш находится в `LivePracticeResults.cs`. Каталог наборов лежит в `LiveShortcutPresets.cs`, а редактирование и запись сочетаний — в `LiveShortcutPresetEditor.cs`.
+
+### Проверки пакета
+
+- `python3 app/check.py engine ПАПКА_СБОРКИ` проверяет правила движка и сохранение данных.
+- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. Из распакованного Linux-архива можно отдельно проверить GNOME Wayland командами `check.sh --system-typing-native` и `check.sh --layout-picker`. В GitHub Actions две обязательные группы WPF работают параллельно на разных виртуальных рабочих столах. Флаг `--windows-group editor` проверяет мастерскую VS Code, `--windows-group desktop` запускает остальные проверки интерфейса и связи с движком. Без флага выполняются обе группы.
+- `python3 app/check.py release АРХИВ --baseline-dir КАТАЛОГ` проверяет обновление и восстановление после сбоев. Получите предыдущие архивы через `python3 .github/fetch_desktop_baselines.py linux КАТАЛОГ` или вариант `windows`. Для проверки можно также передать пути к прежним архивам явно.
+
 Workflow **Build and verify desktop source** собирает Linux и Windows из SHA проверяемого коммита. В нём перечислены команды быстрых, нативных и выпускных проверок. Для локальной упаковки используйте `app/linux/build-release.sh ПАПКА` или `app/windows/build-release.sh ПАПКА`. Укажите новую папку. Корневой `VERSION` задаёт версию обеих платформ.
 
 Стабильный тег `vX.Y.Z` публикует архивы, уже прошедшие проверку, вместе с `SHA256SUMS.txt`, `update.json` и SHA коммита. Архивы нового выпуска не нужно добавлять в Git. Чтобы поставить проверенную сборку Linux и обновить ярлык, выполните `install.sh` из её распакованной папки.
+
+Тег `vX.Y.Z-beta.N` проходит ту же сборку и нативные тесты и публикуется как предварительный выпуск. Скачайте beta со страницы её выпуска. Автообновление стабильной версии пропускает предварительные выпуски. Перед тегированием запишите соответствующую версию в `VERSION` и добавьте заметки в `docs/releases`. Предыдущие сборки, которых нет в GitHub Releases, перечислены в [архивном указателе](docs/HISTORICAL_ARCHIVES.md).

@@ -49,7 +49,7 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal string SearchDraft = "", SearchFrom = "";
     internal string ShellInput = "";
     internal ShellCompletion Completion;
-    private object TerminalCandidates => Completion is ShellCompletion completion && completion.Applied == ShellInput &&
+    private object TerminalCandidates => Completion is { CycleOnly: false } completion && completion.Applied == ShellInput &&
         completion.Caret == Cursor && (App == "terminal" && Focus == "body" || Focus == "terminal")
         ? new { completion.Options, completion.Index } : null;
     internal string OtherTab, ImagePreview, PickerMode = "";
@@ -137,10 +137,12 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal LabTab EditorClosingTab => EditorClosingId == null ? null : Tabs.Find(tab => tab.Id == EditorClosingId);
     internal object Snapshot(bool active, LabEntry[] entries, IEnumerable<string> projectFiles, IEnumerable<string> changedFiles, IEnumerable<string> searchResults, string projectName, string projectRelative, string windowsPath = null, bool browserPractice = false, int projectRootDepth = 3,
         LabEntry[] explorerEntries = null, bool canUndoExplorer = false, bool explorerCanPaste = false, bool canPasteCell = false,
-        object tabSearch = null, object sourceReview = null, object sourceControl = null, object fileManager = null, object chromeMenu = null, bool examMode = false) => new { sourceControl, windowsPath, fileManager, browserPractice, projectRootDepth, renamePath = RenamePath, tabSearch, sourceReview, chromeMenu, creatingProjectFile = CircleNewFilePath != null, comparisonSplit = Split && CircleComparisonTab != null,
+        object tabSearch = null, object sourceReview = null, object sourceControl = null, object fileManager = null, object chromeMenu = null, bool examMode = false,
+        object fieldPage = null, string historyFocus = null, string[] historyChecked = null, bool historyOptions = false,
+        string visitQuery = null) => new { fieldPage, historyFocus, historyChecked, historyOptions, sourceControl, windowsPath, fileManager, browserPractice, projectRootDepth, renamePath = RenamePath, tabSearch, sourceReview, chromeMenu, creatingProjectFile = CircleNewFilePath != null, comparisonSplit = Split && CircleComparisonTab != null,
         explorerActions = App == "code", explorerEntries, canUndoExplorer, explorerCanPaste, expandedFolders = ExpandedProjectFolders, notebook = Tab?.Notebook?.Snapshot(canPasteCell), notebookDescription = Tab?.Notebook?.Describe(), syntax = App == "code" ? PythonHighlight.For(Body, Url) : [], projectFiles, changedFiles, searchResults, projectName, projectRelative, ProjectSearchQuery, Id, App, Title, Workspace, State, NormalSlot, canGoBack = App == "chrome" && Tab?.HistoryIndex > 0, canGoForward = App == "chrome" && Tab != null && Tab.HistoryIndex + 1 < Tab.History.Count, restoreState = MinimizedFrom, active, Folder, folderCanBack = FolderBack.Count != 0, folderCanForward = FolderForward.Count != 0, Item, Group, ImagePreview, otherTab = Tabs.Find(tab => tab.Id == OtherTab)?.Snapshot(App == "code"), View, Query, matches = Tab?.ExtraMatches.ToArray() ?? [], entries,
         tabs = Tabs.Select(tab => tab.Snapshot()), editorClose = EditorClosingTab is LabTab closing ? new { closing.Title, selected = EditorCloseSelection } : null,
-        ActiveTab, Url, Body, Focus, Input, HistorySearch, Find, Sidebar, SecondarySidebar, PanelMaximized, PickerMode, TerminalSessions, ActiveTerminalId, TerminalNotice, terminalTabs = TerminalTabs.Select(t => new { t.Id, t.Title, active = t.Id == ActiveTerminalId }), terminalCompletion = TerminalCandidates, Split, Status = examMode ? "" : StatusFor(entries), Zoom, Selected, Cursor, Anchor, Panel, bodyCursor = Tab?.Position.Caret ?? 0, bodyAnchor = Tab?.Position.Anchor ?? 0, OptionIndex, Bookmarks, savedBookmarks = SavedBookmarks.ToArray() };
+        ActiveTab, Url, Body, Focus, Input, HistorySearch = visitQuery ?? HistorySearch, Find, Sidebar, SecondarySidebar, PanelMaximized, PickerMode, TerminalSessions, ActiveTerminalId, TerminalNotice, terminalTabs = TerminalTabs.Select(t => new { t.Id, t.Title, active = t.Id == ActiveTerminalId }), terminalCompletion = TerminalCandidates, Split, Status = examMode ? "" : StatusFor(entries), Zoom, Selected, Cursor, Anchor, Panel, bodyCursor = Tab?.Position.Caret ?? 0, bodyAnchor = Tab?.Position.Anchor ?? 0, OptionIndex, Bookmarks, savedBookmarks = SavedBookmarks.ToArray() };
     internal LabWindow Clone()
     {
         var copy = new LabWindow(App, int.Parse(Id[7..]), Workspace)
@@ -243,8 +245,8 @@ internal sealed partial class LabScene
         else
         {
             Terminal.CreateFolder("~/project/src");
-            foreach (var group in TypingRun.Project.GroupBy(item => item.Path))
-                Terminal.StoreFile("~/project/" + group.Key, string.Join("\n\n", group.Select(item => item.Code)) + "\n");
+            foreach (var sample in AudioExamples)
+                Terminal.StoreFile("~/project/" + sample.Path, sample.Code);
         }
         foreach (var path in ProjectDocuments()) originalFiles[path] = Terminal.ReadFile(path);
         Layout = layout == "RU" ? "RU" : "EN";
@@ -331,7 +333,7 @@ internal sealed partial class LabScene
             window.Tabs.Add(new LabTab("Документация Python", "https://docs.python.org/3/", "Python\nДокументация языка Python.\nФункции, модули и примеры."));
             window.Tabs.Add(NeutralWorkspace
                 ? new LabTab("Учебный проект task-list", NeutralProject.ProjectPage, NeutralProject.ProjectBody)
-                : new LabTab("Проект piling-main", "https://github.com/veitnemed/piling-main", "piling-main\nСигналы, спектр и направляющие векторы."));
+                : new LabTab("Проект audio-lab", "https://practice.local/audio-lab", "audio-lab\nЗвуки, громкость и частоты."));
         }
         else if (app == "code")
         {
@@ -674,8 +676,8 @@ internal sealed partial class LabScene
 
     private static EditRevision Revision(LabWindow window) => new(window.Body, window.Cursor, window.Anchor);
     private static void Remember(LabWindow window) { window.Undo.Push(Revision(window)); window.Redo.Clear(); }
-    private static int LineStart(string value, int at) => at <= 0 || value.Length == 0 ? 0 : value.LastIndexOf('\n', Math.Min(value.Length, at) - 1) + 1;
-    private static int LineEnd(string value, int at) => value.IndexOf('\n', Math.Clamp(at, 0, value.Length)) is int n && n >= 0 ? n : value.Length;
+    internal static int LineStart(string value, int at) => at <= 0 || value.Length == 0 ? 0 : value.LastIndexOf('\n', Math.Min(value.Length, at) - 1) + 1;
+    internal static int LineEnd(string value, int at) => value.IndexOf('\n', Math.Clamp(at, 0, value.Length)) is int n && n >= 0 ? n : value.Length;
     // A nonempty selection covers [start, end). Ctrl+L deliberately includes
     // the line break, making end the following line's start, not its content.
     private static (int First, int Last) AffectedLines(LabWindow w)
@@ -974,10 +976,10 @@ internal sealed partial class LabScene
         return false;
     }
 
-    private static int PreviousBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
+    internal static int PreviousBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
         .Where(index => index < cursor).DefaultIfEmpty(0).Last();
 
-    private static int NextBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
+    internal static int NextBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
         .FirstOrDefault(index => index > cursor, value.Length);
 
     // Keep published cursor positions in UTF-16 for the two renderers, but
@@ -989,7 +991,7 @@ internal sealed partial class LabScene
         return found < 0 ? Math.Max(0, (~found) - 1) : found;
     }
 
-    private static int InsertionBoundary(string value, int caret)
+    internal static int InsertionBoundary(string value, int caret)
     {
         if (caret == 0 || caret == value.Length) return caret;
         // Between two ASCII characters, only CRLF is one grapheme. A
@@ -1100,17 +1102,19 @@ internal sealed partial class LabScene
             "https://docs.python.org/3/" => ("Документация Python", "Python\nДокументация языка Python.\nФункции, модули и примеры."),
             NeutralProject.ProjectPage => ("Учебный проект task-list", NeutralProject.ProjectBody),
             NeutralProject.GuidePage => ("Как вести список задач", NeutralProject.GuideBody),
-            "https://github.com/veitnemed/piling-main" => ("Проект piling-main", "piling-main\nСигналы, спектр и направляющие векторы."),
+            "https://practice.local/audio-lab" => ("Проект audio-lab", "audio-lab\nЗвуки, громкость и частоты."),
             "https://practice.local/spectrum" => ("Методика расчёта спектра", "Спектр сигнала\nПрямое преобразование возвращает комплексный спектр.\nЦентрированный спектр позволяет сопоставить частоты.\nМатериалы и отчёт доступны ниже."),
             _ => ("Учебная страница", url)
         });
         tab.Position = new();
     }
 
-    internal object Snapshot(bool windowsStyle = false, bool editorControlsLocked = false, bool examMode = false) => new { Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = SwitchChoices, OverviewIndex, overviewApps = Overview && Search.Length > 0 ? OverviewApps() : [],
+    internal object Snapshot(bool windowsStyle = false, bool editorControlsLocked = false, bool examMode = false,
+        string presentationApp = null, Func<LabWindow, object> projectWindow = null, int? pendingProblems = null) => new { presentationApp, Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = SwitchChoices, OverviewIndex, overviewApps = Overview && Search.Length > 0 ? OverviewApps() : [],
         desktopStyle = windowsStyle || WindowsDesktop || Terminal.IsPowerShell ? "win10" : "ubuntu", DesktopOverlay, DesktopOverlaySelection, DesktopOverlayWindows,
-        startApps = VisibleStartApps, StartQuery, desktopStartApps = WindowsDesktop ? VisibleStartApps : [], Dock,
+        startApps = projectWindow != null && WindowsDesktop ? MatchingStartApps() : VisibleStartApps,
+        StartQuery, desktopStartApps = WindowsDesktop ? VisibleStartApps : [], Dock,
         gnomeDockTargets = Dock.Where(IsGnomeDockTarget), Layout, ActiveWindow, GnomeWindows, GnomePractice, DebugDay, circleProject = CircleProjectSnapshot(),
-        windows = Windows.Select(window => WindowSnapshot(window, examMode)), terminal = Terminal.Snapshot(), terminalInput = TerminalInput, editorControlsLocked, examMode,
-        RecordedNavigation, Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, DiagnosticProblemCount };
+        windows = Windows.Select(window => projectWindow == null ? WindowSnapshot(window, examMode) : projectWindow(window)), terminal = Terminal.Snapshot(), terminalInput = TerminalInput, editorControlsLocked, examMode,
+        RecordedNavigation, Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, diagnosticProblemCount = pendingProblems ?? DiagnosticProblemCount };
 }

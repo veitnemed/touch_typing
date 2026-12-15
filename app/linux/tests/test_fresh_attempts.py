@@ -14,7 +14,7 @@ from test_registered_keyboard import transitions
 class FreshAttempts(unittest.TestCase):
     def setUp(self):
         profile = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=profile))
+        self.enterContext(patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=profile, TOUCH_TYPING_QA_LEGACY_LIVE="1"))
 
     def open(self, fresh=True):
         engine = self.enterContext(closing(Engine(verify=True)))

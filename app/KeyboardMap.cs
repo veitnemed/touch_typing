@@ -63,6 +63,7 @@ namespace TouchTypingStudio
         public readonly Key Modifier;
         public readonly Layout Layout;
         public readonly string PhysicalName;
+        public bool IsShifted { get { return Modifier == Key.LeftShift || Modifier == Key.RightShift; } }
         public KeyHint(Cap cap, Key modifier, Layout layout, string physicalName = null)
         {
             Cap = cap; Modifier = modifier; Layout = layout;
@@ -86,8 +87,28 @@ namespace TouchTypingStudio
         }
     }
 
+    internal sealed class ScreenKeyboardProfile
+    {
+        public readonly string Id, Title;
+        public readonly bool SupportsFn;
+        public readonly int Columns, Rows;
+        public readonly AuxiliaryCap[] Deck;
+
+        public ScreenKeyboardProfile(string id, string title, bool supportsFn, int columns, int rows, AuxiliaryCap[] deck)
+        {
+            Id = id;
+            Title = title;
+            SupportsFn = supportsFn;
+            Columns = columns;
+            Rows = rows;
+            Deck = deck;
+        }
+    }
+
     internal static class TypingKeyboard
     {
+        public const string DefaultProfile = "matebook-d16";
+
         private static Cap K(Key key, int finger, string en, string ens, string ru, string rus)
         { return new Cap(key, 1, finger, en, ens, ru, rus); }
 
@@ -175,6 +196,55 @@ namespace TouchTypingStudio
         // four-column pad. Geometry uses quarter-key units on both desktop clients.
         public const int MateBookColumns = 76, MateBookRows = 23;
         public static readonly AuxiliaryCap[] MateBookDeck = BuildMateBookDeck();
+        public static readonly ScreenKeyboardProfile[] Profiles =
+        {
+            new ScreenKeyboardProfile(DefaultProfile, "HUAWEI MateBook D 16", true, MateBookColumns, MateBookRows, MateBookDeck),
+            new ScreenKeyboardProfile("standard", "Стандартная", false, 0, 0, new AuxiliaryCap[0]),
+            new ScreenKeyboardProfile("ansi-104", "ANSI · полноразмерная (104)", false, 92, 26, BuildAnsiDeck(true)),
+            new ScreenKeyboardProfile("ansi-tkl", "ANSI · без цифрового блока (87)", false, 74, 26, BuildAnsiDeck(false))
+        };
+
+        public static ScreenKeyboardProfile FindProfile(string id)
+        { return Array.Find(Profiles, profile => profile.Id == id); }
+
+        private static AuxiliaryCap[] BuildAnsiDeck(bool withPad)
+        {
+            var deck = new List<AuxiliaryCap> { new AuxiliaryCap("Esc", "Esc", "function", 0, 0, 4, 4) };
+            // A standard desktop board separates the function banks and the
+            // navigation cluster. The gap below the function bank is half a key.
+            int[] functionBankColumns = { 8, 26, 44 };
+            for (int i = 0; i < 12; i++)
+            {
+                string key = "F" + (i + 1);
+                deck.Add(new AuxiliaryCap(key, key, "function", functionBankColumns[i / 4] + i % 4 * 4, 0, 4, 4));
+            }
+            deck.Add(new AuxiliaryCap("Print", "PrtSc", "service", 62, 0, 4, 4));
+            deck.Add(new AuxiliaryCap("ScrollLock", "Scroll", "service", 66, 0, 4, 4));
+            deck.Add(new AuxiliaryCap("Pause", "Pause", "service", 70, 0, 4, 4));
+            foreach (var cap in Auxiliary.Where(cap => cap.Group == "service" && cap.Row >= 1 && cap.Row <= 2))
+                deck.Add(new AuxiliaryCap(cap.Key, cap.Label, cap.Group, 62 + cap.Column * 4, 2 + cap.Row * 4, 4, 4));
+
+            AddMainRows(deck, 6);
+            string[] bottom = { "LCtrl", "LSuper", "LAlt", "Space", "RAlt", "RSuper", "Menu", "RCtrl" };
+            string[] labels = { "Ctrl", "⊞", "Alt", "", "Alt", "⊞", "Menu", "Ctrl" };
+            int bottomColumn = 0;
+            for (int i = 0; i < bottom.Length; i++)
+            {
+                int width = bottom[i] == "Space" ? 25 : 5;
+                deck.Add(new AuxiliaryCap(bottom[i], labels[i], "main", bottomColumn, 22, width, 4));
+                bottomColumn += width;
+            }
+            deck.Add(new AuxiliaryCap("Up", "↑", "service", 66, 18, 4, 4));
+            deck.Add(new AuxiliaryCap("Left", "←", "service", 62, 22, 4, 4));
+            deck.Add(new AuxiliaryCap("Down", "↓", "service", 66, 22, 4, 4));
+            deck.Add(new AuxiliaryCap("Right", "→", "service", 70, 22, 4, 4));
+
+            if (withPad)
+                foreach (var cap in Auxiliary.Where(cap => cap.Group == "pad"))
+                    deck.Add(new AuxiliaryCap(cap.Key, cap.Label, cap.Group, 76 + cap.Column * 4, 6 + cap.Row * 4,
+                        cap.Width * 4, cap.Height * 4, cap.Alias));
+            return deck.ToArray();
+        }
 
         private static AuxiliaryCap[] BuildMateBookDeck()
         {
@@ -185,16 +255,7 @@ namespace TouchTypingStudio
                 "F9", "F10", "F11", "F12", "Del", "Calc", "⌕", "▣", "Cam" };
             for (int i = 0; i < top.Length; i++)
                 deck.Add(new AuxiliaryCap(top[i], legends[i], "function", i * 4, 0, 4, 3));
-            for (int row = 0; row < 4; row++)
-            {
-                int column = 0;
-                foreach (var cap in Rows[row])
-                {
-                    int width = (int)System.Math.Round(cap.Units * 4);
-                    deck.Add(new AuxiliaryCap(cap.PhysicalName, cap.English, "main", column, 3 + row * 4, width, 4));
-                    column += width;
-                }
-            }
+            AddMainRows(deck, 3);
             string[] bottom = { "LCtrl", "Fn", "LSuper", "LAlt", "Space", "RAlt", "RCtrl", "Left", "Right" };
             string[] captions = { "Ctrl", "Fn", "⊞", "Alt", "", "Alt", "Ctrl", "←", "→" };
             int[] starts = { 0, 5, 9, 13, 17, 40, 44, 48, 56 }, widths = { 5, 4, 4, 4, 23, 4, 4, 4, 4 };
@@ -206,6 +267,20 @@ namespace TouchTypingStudio
                 deck.Add(new AuxiliaryCap(pad.Key, pad.Label, "pad", 60 + pad.Column * 4, 3 + pad.Row * 4,
                     pad.Width * 4, pad.Height * 4, pad.Alias));
             return deck.ToArray();
+        }
+
+        private static void AddMainRows(List<AuxiliaryCap> deck, int firstRow)
+        {
+            for (int row = 0; row < 4; row++)
+            {
+                int column = 0;
+                foreach (var cap in Rows[row])
+                {
+                    int width = (int)Math.Round(cap.Units * 4);
+                    deck.Add(new AuxiliaryCap(cap.PhysicalName, cap.English, "main", column, firstRow + row * 4, width, 4));
+                    column += width;
+                }
+            }
         }
 
         public static string NavigationAlias(string key)

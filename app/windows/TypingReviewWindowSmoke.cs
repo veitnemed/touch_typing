@@ -36,7 +36,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingCatalog-free"); }, "ordinary typing catalog");
     }
 
-    private static void StartReviewFixture(string set, bool curatedPractice)
+    private static void StartReviewFixture(string set, bool curatedPractice, bool verifySaveRetry)
     {
         string id = "set:" + set;
         if (!curatedPractice)
@@ -65,9 +65,45 @@ internal static partial class LiveUiSmoke
         Invoke(trueType);
         Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
             "the editor can launch the authored text in True Type mode");
-        Invoke("PracticeStop");
-        Until(delegate { return Visible(trueType) && Find(trueType).Current.HasKeyboardFocus; }, "True Type returns to the editor action");
+        if (verifySaveRetry)
+        {
+            CheckTypingSaveRetry(trueType, true);
+            Invoke(trueType);
+            CheckTypingSaveRetry(trueType, false);
+        }
+        else Invoke("PracticeStop");
+        Until(delegate { return Visible(trueType); }, "ending True Type returns to the originating editor");
+        Until(delegate { return Find(trueType).Current.HasKeyboardFocus; }, "the editor restores focus to the True Type action");
         Invoke(launch);
+    }
+
+    private static void CheckTypingSaveRetry(string origin, bool retry)
+    {
+        Until(delegate { return Visible("TypingTape") && Name("TypingCount") == "0/391"; }, "fresh authored True Type");
+        var counts = ReviewProfile().SelectNodes("/StudioProfile/Results/TypingResult").Count;
+        var obstruction = ReviewFile + ".writing";
+        var accuracy = Path.Combine(Path.GetDirectoryName(ReviewFile), "typing-key-accuracy.v1.json");
+        if (retry) File.WriteAllText(accuracy, "{\"version\":2,\"keys\":[]}");
+        EnterReviewedText("s", 0, 1, 391);
+        Directory.CreateDirectory(obstruction);
+        try
+        {
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingSaveFailureTitle") && Visible("TypingSaveRetry") && Visible("TypingSaveDiscard"); },
+                "typing asks to retry a blocked save");
+            Check(Name("TypingCount") == "1/391" && ReviewProfile().SelectNodes("/StudioProfile/Results/TypingResult").Count == counts,
+                "write failure keeps the original attempt active without acknowledging a result");
+            if (retry) Directory.Delete(obstruction);
+            Invoke(retry ? "TypingSaveRetry" : "TypingSaveDiscard");
+            Until(delegate { return Visible(origin) && Find(origin).Current.HasKeyboardFocus; }, "finish restores editor after retry or discard");
+            Check(ReviewProfile().SelectNodes("/StudioProfile/Results/TypingResult").Count == counts + (retry ? 1 : 0),
+                "retry persists exactly one result and discarding persists none");
+        }
+        finally
+        {
+            if (Directory.Exists(obstruction)) Directory.Delete(obstruction);
+            if (retry && File.Exists(accuracy)) File.Delete(accuracy);
+        }
     }
 
     private static void CheckReviewCursorAndRail(string screenshot, int rgb)
@@ -129,7 +165,8 @@ internal static partial class LiveUiSmoke
     {
         try
         {
-            if (args.Length != 2 || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")))
+            bool verifySaveRetry = args.Length == 3 && args[2] == "--verify-save-retry";
+            if ((args.Length != 2 && !verifySaveRetry) || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")))
                 throw new ArgumentException("An isolated QA root, extracted executable path, output folder are required.");
             string path = Path.GetFullPath(args[0]);
             var fileVersion = FileVersionInfo.GetVersionInfo(path);
@@ -150,7 +187,7 @@ internal static partial class LiveUiSmoke
             Check(text.Length == 391 && text[0] == 's', "Known 391-character source exercise authored by the engine");
             string set = fixture.SelectSingleNode("Id").InnerText;
             OpenReviewApp(path);
-            StartReviewFixture(set, curatedPractice);
+            StartReviewFixture(set, curatedPractice, verifySaveRetry);
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "0/391"; }, "known 391-character primary attempt");
             // Eight errors: 391/399 is 97.9949...%, below the 98% cutoff.
             if (modern) EnterReviewedText(text, 0, 1, 391);
@@ -190,7 +227,8 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return Visible("TypingRecoveryCountdown"); }, "the wrong key reaches the corrective countdown");
                     if (Visible("TypingRecoveryTitle"))
                     {
-                        Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled &&
+                        Check(!Find("TypingTape").Current.IsEnabled &&
+                            (!Visible("TypingRecoveryResume") || !Find("TypingRecoveryResume").Current.IsEnabled) &&
                             Name("TypingCount") == checkpoint + "/" + modernTotal,
                             "the modal countdown blocks correction and preserves its current position");
                         CaptureReferenceFrame("review-wpf-recovery-dialog");

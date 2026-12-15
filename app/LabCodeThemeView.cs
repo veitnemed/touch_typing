@@ -17,6 +17,14 @@ namespace TouchTypingStudio
         // No Primer override: inherited VS Code dark selection and its half-alpha inactive state.
         private const string CodeSelection = "#264F78", CodeInactiveSelection = "#80264F78";
         private const double CodeFontSize = 14;
+        private static readonly Geometry[] CodeActivityIcons = {
+            Geometry.Parse("M7,3 H15 L19,7 V20 H7 Z M15,3 V7 H19 M4,6 H2 V23 H15 V20"),
+            Geometry.Parse("M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 M14.3,14.3 L20,20"),
+            null,
+            Geometry.Parse("M2,4 H22 V20 H2 Z M6,9 L9,12 L6,15 M12,16 H17"),
+            Geometry.Parse("M3,3 H10 V10 H3 Z M3,13 H10 V20 H3 Z M13,13 H20 V20 H13 Z M14,3 L20,2 L21,8 L15,9 Z"),
+            Geometry.Parse("M3,4 H21 M3,10 H21 M3,16 H21 M7,20 H17")
+        };
 
         private static string CodeRelativePath(Data window)
         {
@@ -54,12 +62,11 @@ namespace TouchTypingStudio
         {
             Rectangle(0, 29, width, h - 50, CodeCanvas);
             Rectangle(width - 1, 29, 1, h - 50, CodeBorder);
-            string[] glyphs = { "▤", "⌕", "", "›_", "▦", "☷" };
             string[] actions = { "explorer", "search", "", "terminal", "extensions", "editors" };
             string[] titles = { "Проводник файлов", "Поиск по проекту", "", "Показать или скрыть терминал", "Расширения", "Открытые редакторы" };
             string view = window.S("view");
             int current = view == "project-search" ? 1 : view == "changes" ? 2 : view == "extensions" ? 4 : 0;
-            for (int index = 0; index < glyphs.Length && 39 + index * 44 < h - 66; index++)
+            for (int index = 0; index < actions.Length && 39 + index * 44 < h - 66; index++)
             {
                 double y = 29 + index * 44;
                 if (current == index && window.B("sidebar", true)) Rectangle(0, y, 2, 44, CodeForeground);
@@ -78,7 +85,10 @@ namespace TouchTypingStudio
                 }
                 else
                 {
-                    Text(glyphs[index], 12, y + (index == 3 ? 13 : 9), index == 3 ? 16 : 23, tint, 29);
+                    var pen = new Pen(SceneInk(tint), 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                    context.PushTransform(new TranslateTransform((width - 24) / 2, y + 10));
+                    context.DrawGeometry(null, pen, CodeActivityIcons[index]);
+                    context.Pop();
                     AddEditorSurfaceHit(window, new Rect(0, y, width, 44), actions[index], titles[index]);
                 }
             }
@@ -325,26 +335,59 @@ namespace TouchTypingStudio
             const int rowPitch = 20;
             string[] lines = code.Split('\n');
             int caretLine = code.Substring(0, caret).Count(c => c == '\n');
-            int first = focused ? Math.Max(0, caretLine - visible + 1) : 0;
+            var page = document.D("fieldPage"); var issue = page.D("activeIssue");
+            int issuePosition = issue.I("position", -1);
+            bool issueOpen = document.B("active") && focused && issue.Exists && issuePosition >= 0 && issuePosition <= code.Length && issuePosition == caret;
+            int issueLine = issueOpen ? code.Substring(0, issuePosition).Count(c => c == '\n') : -1;
+            const double issueHeight = 44;
+            int reserveRows = issueOpen ? 4 : 1;
+            int first = focused ? Math.Max(0, caretLine - visible + reserveRows) : 0;
             double gutter = Math.Max(49, 21 + lines.Length.ToString(CultureInfo.InvariantCulture).Length * 8);
             int offset = 0;
             var syntax = document.Items("syntax").ToArray();
-            for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
+            var diagnostics = page.Items("diagnostics").Select(item => item.Integer(-1))
+                .Where(position => position >= 0 && position <= code.Length).Distinct().ToArray();
+            int visibleDiagnostics = 0;
+            bool issueVisible = false, caretVisible = false;
+            double viewBottom = y + Math.Max(0, visible) * rowPitch;
+            for (int i = 0; i < lines.Length; i++)
             {
                 if (i >= first)
                 {
-                    double row = y + (i - first) * rowPitch;
+                    double row = y + (i - first) * rowPitch + (issueOpen && i > issueLine ? issueHeight : 0);
+                    if (row + rowPitch > viewBottom + .1) break;
                     bool current = focused && i == caretLine;
-                    if (current) Rectangle(x, row - 1, width, rowPitch, CodeActiveLine);
+                    if (current) { Rectangle(x, row - 1, width, rowPitch, CodeActiveLine); caretVisible = true; }
                     CodeRightText((i + 1).ToString(CultureInfo.InvariantCulture), x + 5, row, gutter - 19, 13,
                         current ? CodeForeground : CodeGutter);
                     bool hasLineBreak = i + 1 < lines.Length;
                     string line = hasLineBreak && lines[i].EndsWith("\r", StringComparison.Ordinal)
                         ? lines[i].Substring(0, lines[i].Length - 1) : lines[i];
-                    DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
-                        offset, caret, anchor, focused, hasLineBreak);
+                    visibleDiagnostics += DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
+                        offset, caret, anchor, focused, hasLineBreak, diagnostics: diagnostics);
+                    if (issueOpen && i == issueLine && row + rowPitch + issueHeight <= viewBottom + .1)
+                    {
+                        double top = row + rowPitch;
+                        Rectangle(x, top, width, issueHeight, "#0D1117");
+                        Rectangle(x, top, width, 20, "#3A2226");
+                        Rectangle(x, top, width, 1, "#F85149"); Rectangle(x, top + issueHeight - 1, width, 1, "#F85149");
+                        string heading = "×  " + issue.S("file") + "  ·  " + issue.I("number") + " из " + issue.I("total");
+                        Text(heading, x + 12, top + 3, 11, "#F0CAC6", Math.Max(1, width - 24));
+                        Text(issue.S("message"), x + 12, top + 23, 12, CodeForeground, Math.Max(1, width - 24));
+                        issueVisible = true;
+                    }
                 }
                 offset += lines[i].Length + 1;
+            }
+            if (document.B("active") && page.D("diagnostics").Exists)
+            {
+                string current = System.Windows.Automation.AutomationProperties.GetItemStatus(this) ?? "";
+                int marker = current.IndexOf(";diagnostics=", StringComparison.Ordinal);
+                if (marker >= 0) current = current.Substring(0, marker);
+                current += ";diagnostics=" + diagnostics.Length + ";diagnostics-visible=" + visibleDiagnostics + ";problems=" + scene.I("diagnosticProblemCount");
+                current += ";issue-open=" + issueOpen + ";issue-visible=" + issueVisible + ";issue-caret-visible=" + caretVisible;
+                if (issueOpen) current += ";issue-position=" + issuePosition + ";issue-number=" + issue.I("number") + ";issue-total=" + issue.I("total");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, current);
             }
         }
 
@@ -393,10 +436,11 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawStyledCodeLine(string value, Data window, Data[] syntax, double x, double y, double width,
-            int offset, int caret, int anchor, bool focused, bool hasLineBreak, double manualScroll = -1)
+        private int DrawStyledCodeLine(string value, Data window, Data[] syntax, double x, double y, double width,
+            int offset, int caret, int anchor, bool focused, bool hasLineBreak, double manualScroll = -1, int[] diagnostics = null)
         {
-            if (width <= 0) return;
+            if (width <= 0) return 0;
+            int visibleDiagnostics = 0;
             int localCaret = caret - offset, localAnchor = anchor - offset;
             bool drawCaret = focused && localCaret >= 0 && localCaret <= value.Length;
             bool hasSelection = window.I("bodyAnchor") != window.I("bodyCursor");
@@ -433,10 +477,28 @@ namespace TouchTypingStudio
                     if (selectBreak)
                         Rectangle(origin.X + line.WidthWithTrailingWhitespace, y, breakWidth, 17, selection);
                     line.Draw(context, origin);
+                    if (diagnostics != null)
+                    {
+                        foreach (int position in diagnostics)
+                        {
+                            int local = position - offset;
+                            if (local < 0 || local > value.Length) continue;
+                            double distance = line.Distance(local);
+                            double start = origin.X + Math.Max(0, distance - (local == value.Length && local > 0 ? 6 : 0));
+                            double end = start + 6;
+                            if (end <= x || start >= x + width) continue;
+                            var pen = new Pen(SceneInk("#FF7B72"), 1.25);
+                            context.DrawLine(pen, new Point(start, y + 18), new Point(start + 2, y + 16));
+                            context.DrawLine(pen, new Point(start + 2, y + 16), new Point(start + 4, y + 18));
+                            context.DrawLine(pen, new Point(start + 4, y + 18), new Point(end, y + 16));
+                            visibleDiagnostics++;
+                        }
+                    }
                     if (drawCaret) Rectangle(origin.X + cx, y + 1, 1.5, 17, CodeCaret);
                 }
                 finally { context.Pop(); }
             }
+            return visibleDiagnostics;
         }
     }
 }

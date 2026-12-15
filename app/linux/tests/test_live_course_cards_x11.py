@@ -71,6 +71,9 @@ class CourseCards(QA):
         titles = picker.get_model()
         name = "Разобрать сбой синхронизации в Windows PowerShell" if ps else "Найти новый сбой в журнале Bash"
         picker.set_selected(next(i for i in range(titles.get_n_items()) if titles.get_string(i)==name))
+        # The journal tests check consecutive steps in one terminal workspace.
+        # The adaptive coaching mode can insert recall in an earlier workspace.
+        mode.set_selected(0)
         actions.set_selected(0); timer.set_selected(0); start.grab_focus()
         yield from self.chord("Enter")
         for _ in range(90):

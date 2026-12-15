@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace TouchTypingStudio;
@@ -37,19 +38,35 @@ internal static class TypingMaterial
             $"Mark request #{id} as {mark} and send {copies} copies to {contact} by {time}.";
     }
 
-    internal static string NumberPhrase(Random r, string lang, int level)
+    private const string RussianNumberLabels =
+        "адрес ангар анкета архив абонемент багаж билет блокнот борт вагон ведомость ваучер вкладка выпуск выставка " +
+        "глава группа депозит доклад журнал завод заказ запись заявка зал жетон зона каталог кабинет карточка касса " +
+        "класс ключ код коллекция команда комплект конверт коридор маршрут место номер накладная номерок образец " +
+        "объект окно отдел отчёт пачка папка пароль партия план полка подпись посылка проход пункт рейс ряд " +
+        "секция сектор серия склад смета справка стол страница счёт табло товар том точка фактура файл фишка " +
+        "чек шкаф шифр экран экспонат этаж этап ящик";
+
+    private const string EnglishNumberLabels =
+        "address aisle album annex archive asset batch berth bill binder bin block board boat book booth box bundle " +
+        "cabin cabinet card cart case catalog channel chart check class clip code copy counter crate deck depot desk " +
+        "directory display dock drawer edition entry exhibit export file flight folder frame gallery gate group hall " +
+        "index invoice issue item key kit label lane ledger level locker lot map memo module note office order pack " +
+        "page panel parcel pass patch permit phase plan plot port print record report request room route row sample " +
+        "section seat service shelf shipment slip slot stage station stock store suite table tag task ticket track train " +
+        "tray unit vault vehicle volume voucher waypoint window zone";
+
+    internal static IEnumerable<string> NumberLabels(string lang, Random random) =>
+        TypingWordBank.Deal((lang == "RU" ? RussianNumberLabels : EnglishNumberLabels).Split(' '), random);
+
+    internal static string NumberPhrase(Random r, string lang, int level, string label)
     {
         bool ru = lang == "RU";
         int n = r.Next(1, level == 0 ? 30 : level == 1 ? 300 : 10000);
-        string label = ru ? Pick(r, "заказ", "вагон", "рейс", "этап", "билет", "сектор", "стол", "кабинет", "ящик", "ряд",
-            "полка", "путь", "класс", "запись", "страница", "ключ", "склад", "участок", "группа", "маршрут") :
-            Pick(r, "order", "car", "flight", "stage", "ticket", "zone", "desk", "room", "box", "row",
-                "shelf", "track", "class", "entry", "page", "key", "depot", "plot", "group", "route");
         if (level == 0) return label + " " + n;
         return r.Next(3) switch {
-            0 => (ru ? "рейс " : "flight ") + n + (ru ? " в " : " at ") + TypingPassageTheme.Clock(r),
+            0 => label + " " + n + (ru ? " в " : " at ") + TypingPassageTheme.Clock(r),
             1 => label + " " + n + (ru ? " от " : " on ") + TypingPassageTheme.Date(r),
-            _ => (ru ? "заявка " : "request ") + n + (ru ? " заказ " : " order ") + r.Next(10, 99)
+            _ => label + " " + n + (ru ? " номер " : " no ") + r.Next(10, 99)
         };
     }
 

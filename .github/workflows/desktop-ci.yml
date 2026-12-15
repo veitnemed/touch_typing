@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, 'codex/**']
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
   workflow_dispatch:
 
 permissions:
@@ -26,10 +26,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -81,12 +77,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/*
-            /app/packages/touch-typing-v2.6.0-linux-x64.tar.gz
-            /app/packages/touch-typing-v2.8.4-linux-x64.tar.gz
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -96,9 +86,15 @@ jobs:
           path: ${{ runner.temp }}/desktop-archives
       - name: Install native GTK test dependencies
         run: |
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6
-      - name: Check packaged engine and the 2.6.0 and 2.8.4 update paths
+          # Both GTK test environments use only the Ubuntu archive. A runner's
+          # preinstalled vendor repositories should not gate native tests.
+          sources=()
+          if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6
+      - name: Check packaged engine, release updates and interrupted installs
         shell: bash
         run: |
           set -euo pipefail
@@ -106,6 +102,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
           test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
           version="$(python3 run.py --version)"
+          version_core="${version%%-*}"
           test "$(cat "$artifacts/VERSION")" = "$version"
           (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)
           archive="$artifacts/touch-typing-v$version-linux-x64.tar.gz"
@@ -113,18 +110,12 @@ jobs:
           root="$RUNNER_TEMP/touch-typing-linux-x64"
           export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine"
           test "$(cat "$root/BUILD_SHA")" = "$PRODUCT_SHA"
-          test "$("$TOUCH_TYPING_ENGINE" --app-update-probe)" = "$version"
+          test "$("$TOUCH_TYPING_ENGINE" --app-update-probe)" = "$version_core"
           test "$(/usr/bin/python3 "$root/touch_typing.py" --app-update-probe)" = "$version"
-          for baseline in app/packages/touch-typing-v{2.6.0,2.8.4}-linux-x64.tar.gz; do
-            test -s "$baseline"
-          done
-          sha256sum --check --ignore-missing .github/desktop-baselines.sha256
-          dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
-            --verify-package "$archive" "$version" app/packages/touch-typing-v{2.6.0,2.8.4}-linux-x64.tar.gz
-          PYTHONPATH="$PWD:$root:$PWD/app/linux/tests" /usr/bin/python3 -m unittest -q \
-            test_launcher test_engine_menu_transport test_fresh_attempts test_typing_key_accuracy test_typing_accuracy_storage test_typing_error_pause \
-            test_mixed_typing test_first_correct_input test_practice_exam_rules test_true_type test_code_practice \
-            test_typing_review test_shortcut_presets test_shortcut_review
+          export TOUCH_TYPING_BASELINE_DIR="$RUNNER_TEMP/desktop-baselines"
+          python3 .github/fetch_desktop_baselines.py linux "$TOUCH_TYPING_BASELINE_DIR" --before "$version_core"
+          python3 app/check.py release "$archive" --baseline-dir "$TOUCH_TYPING_BASELINE_DIR"
+          /usr/bin/python3 -B app/check.py engine "$root"
       - name: Exercise the packaged GTK window and Linux shortcut
         shell: bash
         env:
@@ -141,15 +132,7 @@ jobs:
           output="$RUNNER_TEMP/desktop-linux-proof"
           mkdir -p "$output"
           cp "$RUNNER_TEMP/desktop-archives/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
-          for suite in test_app_update_gtk test_home_focus_x11 test_typing_progress_x11 test_typing_error_pause_x11 test_true_type_feedback_x11 test_live_pause_focus_x11; do
-            profile="$(mktemp -d)"
-            mkdir -m 700 "$profile"/{data,runtime}
-            export TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" XDG_RUNTIME_DIR="$profile/runtime"
-            export TOUCH_TYPING_QA_OUTPUT="$output/$suite"
-            mkdir -p "$TOUCH_TYPING_QA_OUTPUT"
-            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- \
-              /usr/bin/python3 "$PWD/app/linux/tests/$suite.py"
-          done
+          /usr/bin/python3 -B app/check.py ui "$root" --output "$output"
           profile="$(mktemp -d)"
           export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_RUNTIME_DIR="$profile/runtime"
           mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
@@ -172,7 +155,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-wayland:
-    if: github.ref_type == 'tag' || github.ref_name == 'main' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
     needs: build
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -188,8 +171,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           set -euo pipefail
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+          # Both GTK test environments use only the Ubuntu archive. A runner's
+          # preinstalled vendor repositories should not gate native tests.
+          sources=()
+          if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
           artifacts="$RUNNER_TEMP/desktop-archives"
           test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
           (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)
@@ -198,10 +187,14 @@ jobs:
           mkdir -p "$output"
           cp "$artifacts/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
           tar -xzf "$artifacts/touch-typing-v$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
-          bash "$RUNNER_TEMP/touch-typing-linux-x64/check.sh" --system-typing-native --output "$output" || {
-            tail -n 80 "$output/"*.log || true
-            exit 1
-          }
+          status=0
+          for scenario in system-typing-native layout-picker selection-keypad; do
+            bash "$RUNNER_TEMP/touch-typing-linux-x64/check.sh" "--$scenario" --output "$output/$scenario" || {
+              tail -n 80 "$output/$scenario/"*.log || true
+              status=1
+            }
+          done
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -211,7 +204,14 @@ jobs:
 
   windows:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: desktop, proof: windows}
+          - {suite: editor, proof: editor}
     env:
+      WINDOWS_SUITE: ${{ matrix.suite }}
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: windows-2025
     timeout-minutes: 30
@@ -220,12 +220,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/*
-            /app/packages/touch-typing-v2.6.0-windows-x64.zip
-            /app/packages/touch-typing-v2.8.4-windows-x64.zip
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -233,7 +227,7 @@ jobs:
         with:
           name: ${{ needs.build.outputs.archive_artifact }}
           path: ${{ runner.temp }}/desktop-archives
-      - name: Check packaged updater, ordinary WPF launch and typing review
+      - name: Verify Windows package and run the selected WPF checks
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -243,6 +237,7 @@ jobs:
             throw 'The packaged source does not match the verifier commit'
           }
           $version = (python run.py --version).Trim()
+          $versionCore = ($version -split '-', 2)[0]
           if ((Get-Content (Join-Path $artifacts 'VERSION') -Raw).Trim() -ne $version) { throw 'Packaged version mismatch' }
           $name = "touch-typing-v$version-windows-x64.zip"
           $archive = Join-Path $artifacts $name
@@ -250,32 +245,40 @@ jobs:
           if (-not $checksum -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
             throw 'The WPF package does not match the verified build'
           }
-          $baselines = @('app/packages/touch-typing-v2.6.0-windows-x64.zip', 'app/packages/touch-typing-v2.8.4-windows-x64.zip')
-          $known = Get-Content '.github/desktop-baselines.sha256'
-          foreach ($baseline in $baselines) {
-            $checksum = $known | Where-Object { ($_ -split '\s+')[1] -eq $baseline }
-            if (-not $checksum -or (Get-FileHash $baseline -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
-              throw "Unexpected baseline archive $baseline"
+          if ($env:WINDOWS_SUITE -eq 'desktop') {
+            $baselineRoot = Join-Path $env:RUNNER_TEMP 'desktop-baselines'
+            if ($version -eq $versionCore) {
+              python .github/fetch_desktop_baselines.py windows $baselineRoot --before $versionCore
+              if ($LASTEXITCODE) { throw 'Failed to prepare verified Windows baselines' }
             }
+            python -B app/check.py release $archive --baseline-dir $baselineRoot
+            if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           }
-          dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package $archive $version @baselines
-          if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           $installRoot = Join-Path $env:RUNNER_TEMP 'desktop-windows'
           Expand-Archive -LiteralPath $archive -DestinationPath $installRoot
           if ((Get-Content (Join-Path $installRoot 'BUILD_SHA') -Raw).Trim() -ne $env:PRODUCT_SHA) {
             throw 'Windows package build SHA mismatch'
           }
           $app = Join-Path $installRoot "Nabirashka-$version.exe"
-          if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Windows build version' }
+          $identity = (Get-Item -LiteralPath $app).VersionInfo
+          if ($identity.FileVersion -ne "$versionCore.0" -or ($identity.ProductVersion -split '\+', 2)[0] -ne $version) {
+            throw 'Incorrect Windows build identity'
+          }
+          $engine = Join-Path $installRoot 'engine/TouchTyping.Engine.exe'
+          if ((& $engine --app-update-probe) -ne $versionCore -or $LASTEXITCODE) { throw 'Incorrect Windows engine version' }
           $proof = Join-Path $env:RUNNER_TEMP 'desktop-windows-proof'
           New-Item -ItemType Directory -Path $proof | Out-Null
           Copy-Item (Join-Path $artifacts 'SOURCE-SHA.txt'), (Join-Path $artifacts 'SHA256SUMS.txt') -Destination $proof
-          & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory (Join-Path $proof 'ordinary')
-          & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory (Join-Path $proof 'typing-review')
+          if ($env:WINDOWS_SUITE -eq 'desktop') {
+            python -B app/check.py engine $installRoot
+            if ($LASTEXITCODE) { throw 'Windows engine regression checks failed' }
+          }
+          python -B app/check.py ui $installRoot --output $proof --windows-group $env:WINDOWS_SUITE
+          if ($LASTEXITCODE) { throw 'Windows UI and transport checks failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-windows-proof-${{ github.run_attempt }}
+          name: desktop-${{ matrix.proof }}-proof-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-windows-proof/
           if-no-files-found: ignore
 
@@ -311,9 +314,15 @@ jobs:
           test "$(cat SOURCE-SHA.txt)" = "$PRODUCT_SHA"
           test "v$(cat VERSION)" = "$tag"
           sha256sum -c SHA256SUMS.txt
+          release_type=()
+          latest=(--latest)
+          if [[ "$tag" == *-beta.* ]]; then
+            release_type=(--prerelease)
+            latest=(--latest=false)
+          fi
           files=("touch-typing-$tag-linux-x64.tar.gz" "touch-typing-$tag-windows-x64.zip" SHA256SUMS.txt update.json SOURCE-SHA.txt)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Nabirashka ${tag#v}" --notes-file "$notes"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${release_type[@]}" --title "Nabirashka ${tag#v}" --notes-file "$notes"
           fi
           if [[ $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) == true ]]; then
             gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber
@@ -325,5 +334,5 @@ jobs:
           cmp SOURCE-SHA.txt "$downloaded/SOURCE-SHA.txt"
           (cd "$downloaded" && sha256sum -c SHA256SUMS.txt)
           if [[ $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) == true ]]; then
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "${release_type[@]}" "${latest[@]}"
           fi

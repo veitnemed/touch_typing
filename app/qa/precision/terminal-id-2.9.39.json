@@ -1,0 +1,287 @@
+{
+  "before": {
+    "ubuntu-06": {
+      "runs": 6,
+      "prefixFinishes": 6,
+      "prefixEvidence": [
+        [
+          1,
+          2
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          1,
+          2
+        ]
+      ],
+      "structuralRows": [
+        [
+          1,
+          1
+        ]
+      ],
+      "prefixRows": [
+        [
+          1,
+          1
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "ubuntu-09": {
+      "runs": 6,
+      "prefixFinishes": 6,
+      "prefixEvidence": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          1,
+          1
+        ]
+      ],
+      "structuralRows": [
+        [
+          2,
+          1,
+          2
+        ]
+      ],
+      "prefixRows": [
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "windows-06": {
+      "runs": 6,
+      "prefixFinishes": 6,
+      "prefixEvidence": [
+        [
+          1,
+          2
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          1,
+          2
+        ]
+      ],
+      "structuralRows": [
+        [
+          1,
+          1
+        ]
+      ],
+      "prefixRows": [
+        [
+          1,
+          1
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "windows-09": {
+      "runs": 6,
+      "prefixFinishes": 6,
+      "prefixEvidence": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          1,
+          1
+        ]
+      ],
+      "structuralRows": [
+        [
+          2,
+          1,
+          2
+        ]
+      ],
+      "prefixRows": [
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    }
+  },
+  "after": {
+    "ubuntu-06": {
+      "runs": 6,
+      "prefixFinishes": 0,
+      "prefixEvidence": [
+        [
+          0,
+          0
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "structuralRows": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "prefixRows": [
+        [
+          3,
+          3
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "ubuntu-09": {
+      "runs": 6,
+      "prefixFinishes": 0,
+      "prefixEvidence": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "structuralRows": [
+        [
+          2,
+          2,
+          2
+        ]
+      ],
+      "prefixRows": [
+        [
+          2,
+          2,
+          2
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "windows-06": {
+      "runs": 6,
+      "prefixFinishes": 0,
+      "prefixEvidence": [
+        [
+          0,
+          0
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "structuralRows": [
+        [
+          0,
+          3
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "prefixRows": [
+        [
+          3,
+          3
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    },
+    "windows-09": {
+      "runs": 6,
+      "prefixFinishes": 0,
+      "prefixEvidence": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "structuralEvidence": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "structuralRows": [
+        [
+          2,
+          2,
+          2
+        ]
+      ],
+      "prefixRows": [
+        [
+          2,
+          2,
+          2
+        ]
+      ],
+      "targetedFinishes": 6,
+      "targetedWithoutErrors": 6,
+      "f7Restorations": 6
+    }
+  },
+  "nativeFilters": 8
+}

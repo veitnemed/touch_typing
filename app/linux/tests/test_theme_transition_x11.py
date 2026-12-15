@@ -66,7 +66,7 @@ class ThemeTransition(NativeMixed):
         assert initial_size == (self.window.get_width(), self.window.get_height())
 
         error_limit = self.state["errorLimit"]
-        distinct_mistakes = hasattr(self.typing_recovery_view, "resume")
+        distinct_mistakes = any(hasattr(self.typing_recovery_view, marker) for marker in ("resume", "ring"))
         for miss in range(error_limit + 1):
             yield from self.chord("1")
             if distinct_mistakes and miss < error_limit:

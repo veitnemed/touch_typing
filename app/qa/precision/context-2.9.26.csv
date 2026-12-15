@@ -1,0 +1,13 @@
+profile,lesson,seed,route,beforeSteps,afterSteps,beforeErrors,afterErrors,beforeKeys,afterKeys,beforeSequence,afterSequence
+ubuntu,field-terminal-05,417,guide,6,6,0,0,403,403,75b886a6944ad81c,75b886a6944ad81c
+ubuntu,field-terminal-05,1176,guide,6,6,0,0,403,403,75b886a6944ad81c,75b886a6944ad81c
+ubuntu,field-terminal-05,1176,unchanged-keys,6,6,0,0,403,403,75b886a6944ad81c,75b886a6944ad81c
+ubuntu,field-basics-07,417,guide,4,4,0,0,100,154,203f2dc2e73535ba,13c978de35d907c1
+ubuntu,field-basics-07,1176,guide,4,4,0,0,100,157,203f2dc2e73535ba,a58ca1b9cec2eb21
+ubuntu,field-basics-07,1176,unchanged-keys,4,0,0,4,100,154,203f2dc2e73535ba,13c978de35d907c1
+windows,field-terminal-05,417,guide,6,6,0,0,645,645,95880452565e0a46,95880452565e0a46
+windows,field-terminal-05,1176,guide,6,6,0,0,645,645,95880452565e0a46,95880452565e0a46
+windows,field-terminal-05,1176,unchanged-keys,6,6,0,0,645,645,95880452565e0a46,95880452565e0a46
+windows,field-basics-07,417,guide,4,4,0,0,173,267,0e24cf1a0b2a942f,849410ff5c3bed86
+windows,field-basics-07,1176,guide,4,4,0,0,173,273,0e24cf1a0b2a942f,849410ff5c3bed86
+windows,field-basics-07,1176,unchanged-keys,4,0,0,4,173,267,0e24cf1a0b2a942f,849410ff5c3bed86

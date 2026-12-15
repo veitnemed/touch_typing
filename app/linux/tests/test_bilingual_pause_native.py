@@ -75,11 +75,16 @@ class BilingualPause(NativeMixed):
         # The layout shortcut can be consumed by XKB before GTK dispatches it.
         yield from QA.chord(self, "Alt+Shift")
         assert xkb_group() == 1
+        # The hint is drawn from live XKB. A reply already in flight can
+        # describe the old EN snapshot for one more frame. Observe both.
         for _ in range(60):
-            if not self.typing_layout_hint.has_css_class("switch-needed"):
+            if (self.layout == self.bilingual_input_layout == "RU" and
+                    not self.typing_layout_hint.has_css_class("switch-needed") and not self.state["wrongLayout"]):
                 break
             yield
-        assert self.layout == "RU" and not self.state["wrongLayout"]
+        else:
+            raise AssertionError(("RU did not settle", xkb_group(), self.layout, self.bilingual_input_layout,
+                                  self.typing_layout_hint.get_label(), self.state["wrongLayout"]))
         assert (self.state["progressDone"], self.state["errors"]) == (done, 1)
         yield from self.landmark("bilingual-layout-ready")
         assert self.geometry(*surfaces) == warning_geometry, "Switching from the orange notice shifted the lesson"
@@ -166,7 +171,11 @@ class BilingualPause(NativeMixed):
         yield from QA.chord(self, "Space")
         assert not self.paused and self.window.get_focus() is self.hero
         self.pause_live()
+        assert self.window.get_focus() is self.practice_resume
         yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_side_animation
+        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_finish
         yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
         print("PASS GTK stable keyboard layout cues in the bilingual and regular lessons, pause, resume and both themes", flush=True)
