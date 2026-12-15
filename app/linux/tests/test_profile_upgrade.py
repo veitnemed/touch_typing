@@ -16,9 +16,9 @@ from test_editor_workshop import gestures
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "Linux archives")
 class ProfileUpgrade(unittest.TestCase):
-    def old_engine(self, directory):
+    def old_engine(self, directory, version):
         root = Path(__file__).resolve().parents[3]
-        archive = "touch-typing-v2.9.39-linux-x64.tar.gz"
+        archive = f"touch-typing-v{version}-linux-x64.tar.gz"
         checksums = dict(line.split()[::-1] for line in (root / ".github/desktop-baselines.sha256").read_text().splitlines())
         package = Path(os.environ["TOUCH_TYPING_BASELINE_DIR"]) / archive
         with package.open("rb") as source:
@@ -51,6 +51,11 @@ class ProfileUpgrade(unittest.TestCase):
         return result
 
     def test_stable_to_current_to_restart_with_real_records_and_settings(self):
+        for version in ("2.9.39", "2.9.46"):
+            with self.subTest(version=version):
+                self.upgrade_profile(version)
+
+    def upgrade_profile(self, version):
         # Ordinary production path, no "verify", no XML fixture, no personal data.
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
@@ -61,7 +66,7 @@ class ProfileUpgrade(unittest.TestCase):
             return {row.get("Key"): int(row.get("Solved")) for row in
                     ElementTree.parse(profile).findall("./LiveSkills/LiveSkillRecord")}
 
-        with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root))), closing(Engine()) as old:
+        with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, version))), closing(Engine()) as old:
             original = self.ordinary_courses(old)
             self.assertEqual(76, sum(map(len, original.values())))
             old.call("settings", keys=False)
