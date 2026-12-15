@@ -84,18 +84,20 @@ def main(proof):
             Image.frombytes("RGB", (rect.width, rect.height), bitmap.data, "raw", "BGRX").save(proof / frame)
             frames.append({"keys": keys, "focused": where, "image": frame})
 
-        record("ctrl+1", "Home")
+        record("ctrl+1", "Home", "Down", "Up")
         record("F10")
-        record("Escape", "Home", "shift+F10")
-        record("Escape", "Home", "ctrl+F10")
-        record("Escape", "ctrl+l", "Escape", "Home")
-        record("F6")
-        record("Escape", "ctrl+l", "Escape", "Home")
-        for _ in range(13):
-            record("shift+Tab")
-        record("ctrl+l", "Escape", "Home")
-        for _ in range(11):
+        record("Escape")
+        for _ in range(4):
             record("Tab")
+        record("F10", "Escape", "Tab", "Tab", "Tab")
+        record("space")
+        for _ in range(6):
+            record("Down")
+        record("Up")
+        record("Escape")
+        record("shift+Tab")
+        record("shift+Tab")
+        record("shift+Tab")
         (proof / "focus.json").write_text(json.dumps(dict(version=version, frames=frames), indent=2) + "\n")
     finally:
         proc.terminate()
