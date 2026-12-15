@@ -2,6 +2,7 @@
 from contextlib import closing
 from catalog_expectations import CODE_MISSIONS, CORE_CODE, PUBLIC_COUNT
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -180,8 +181,77 @@ class ProfileUpgrade(unittest.TestCase):
             self.assertEqual((0, 0), (start["progressDone"], start["errors"]))
             reopened.call("typing-stop")
 
+    def test_saved_custom_lesson_survives_upgrade_edit_and_restart_without_replacing_the_plan(self):
+        # The two passages have different lengths. The engine draws the order,
+        # so use its actual first character and compare every subsequent one.
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
+                                     NABIRASHKA_DEV_PROFILE="", TOUCH_TYPING_QA_LEGACY_LIVE="0"))
+        root = Path(home)
+        profile = root / "TouchTypingStudio/progress.xml"
+        passages = ("река поле " * 39 + "три облака", "море река " * 49 + "два облака")
+        source = "\n\n".join(passages)
+        replacement = "книга " * 70 + "ночь"
+        title = "Два отрывка"
+
+        def open_desktop(engine):
+            return engine.call("configure", layout="RU", platform="linux", freshAttempts=True)["typing"]
+
+        with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, "3.3.15"))), closing(Engine()) as old:
+            open_desktop(old)
+            item, = old.call("typing-save-set", title=title, content=source)["typing"]["sets"]
+            before = old.call("typing-start", mode=item["id"], cycles=2, layout="RU")
+            first, second = passages if before["after"][0] == passages[0][0] else passages[::-1]
+            self.assertEqual([len(first), len(second)], before["cycleLengths"])
+            for position, char in enumerate(first + second[:7]):
+                self.assertEqual(char, before["after"][0])
+                if position == 1:
+                    self.assertEqual(1, old.call("typing-key", text="я", layout="RU")["progressDone"])
+                before = old.call("typing-key", text=char, layout="RU")
+            self.assertEqual((2, len(first) + 7, 900, 1),
+                             tuple(before[key] for key in ("cycle", "progressDone", "progressTotal", "errors")))
+            old.call("typing-pause", layout="RU")
+            old.call("typing-suspend", layout="RU", saveForLater=True)
+            saved = old.call("library")["typing"]["savedClassic"]
+            self.assertEqual(before["id"], saved["id"])
+        snapshot = ElementTree.parse(profile)
+        self.assertEqual([], snapshot.findall("Results/TypingResult"))
+        draft = snapshot.findtext("ClassicTypingDraft")
+        self.assertEqual([first, second], ["".join(cycle) for cycle in json.loads(draft)["plan"]["cycles"]])
+
+        with closing(Engine()) as current:
+            catalog = open_desktop(current)
+            self.assertEqual([item], catalog["sets"])
+            self.assertEqual(saved, catalog["savedClassic"])
+            changed = current.call("typing-save-set", id=item["id"].removeprefix("set:"), title=title,
+                                   content=replacement)["typing"]
+            self.assertEqual([dict(item, content=replacement)], changed["sets"])
+            self.assertEqual(saved, changed["savedClassic"])
+        self.assertEqual(draft, ElementTree.parse(profile).findtext("ClassicTypingDraft"))
+
+        with closing(Engine()) as resumed:
+            self.assertEqual(saved, open_desktop(resumed)["savedClassic"])
+            state = resumed.call("typing-continue", layout="RU", id=saved["id"], revision=saved["revision"])
+            for field in ("id", "mode", "cycle", "cycles", "cycleLengths", "progressDone", "progressTotal",
+                          "progressFraction", "after", "before", "errors", "expected", "round", "topMistakes"):
+                self.assertEqual(before[field], state[field], field)
+            for char in second[7:]:
+                self.assertEqual(char, state["after"][0])
+                state = resumed.call("typing-key", text=char, layout="RU")
+            self.assertTrue(state["finished"])
+            resumed.call("typing-stop")
+        with closing(Engine()) as reopened:
+            final = open_desktop(reopened)
+            self.assertIsNone(final["savedClassic"])
+            self.assertEqual(changed["sets"], final["sets"])
+            row, = reopened.call("library")["typingHistory"]
+            self.assertEqual((900, 1), (row["count"], row["errors"]))
+        result, = ElementTree.parse(profile).findall("Results/TypingResult")
+        self.assertEqual((saved["id"], "true", "900", "1"),
+                         tuple(result.findtext(key) for key in ("PracticeAttemptId", "Completed", "Count", "Errors")))
+
     def test_stable_to_current_to_restart_with_real_records_and_settings(self):
-        for version in ("2.9.39", "2.9.46", "3.0.0", "3.1.10"):
+        for version in ("2.9.39", "2.9.46", "3.0.0", "3.1.10", "3.3.14", "3.3.15"):
             with self.subTest(version=version):
                 self.upgrade_profile(version)
 

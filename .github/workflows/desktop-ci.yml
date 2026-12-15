@@ -104,7 +104,7 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 python3-xlib gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 python3-xlib python3-pyatspi at-spi2-core dbus-x11 fonts-dejavu-core gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base
       - name: Check packaged engine, release updates and interrupted installs
         shell: bash
         run: |
@@ -165,6 +165,12 @@ jobs:
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
             /usr/bin/python3 -B app/linux/tests/check_installed_tour.py \
             "$RUNNER_TEMP/desktop-archives/touch-typing-v$version-linux-x64.tar.gz" "$proof/dashboard"
+          mkdir -p "$proof/carry"
+          cp "$proof/SOURCE-SHA.txt" "$proof/carry/"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_classic_upgrade.py \
+            "$RUNNER_TEMP/desktop-baselines/touch-typing-v3.3.15-linux-x64.tar.gz" \
+            "$RUNNER_TEMP/desktop-archives/touch-typing-v$version-linux-x64.tar.gz" "$proof/carry"
           python3 -B app/check.py history "$RUNNER_TEMP/touch-typing-linux-x64" \
             --baseline-dir "$RUNNER_TEMP/desktop-baselines" --output "$proof"
       - uses: actions/upload-artifact@v4
