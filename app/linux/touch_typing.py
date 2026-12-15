@@ -6241,6 +6241,7 @@ class Studio(Gtk.Application):
         self.set_body.update_property([Gtk.AccessibleProperty.DESCRIPTION], [keys])
         self.set_body.add_css_class("mono")
         self.set_actions = row()
+        self.set_actions.add_css_class("text-set-actions")
         content = expand(scroll(self.set_body, 112), True)
         form.set_valign(Gtk.Align.FILL)
         content.set_overlay_scrolling(False)
@@ -6284,6 +6285,22 @@ class Studio(Gtk.Application):
                 item["title"], int(item.get("kind") == "Symbols"), item["content"]):
             self.message("Набор изменён. Сохраните его сочетанием Ctrl+S.")
             self.set_save.grab_focus()
+            # The warning shrinks the text view. The first GTK tick runs
+            # before layout, so reveal the edit once on the following frame.
+            save = self.set_save
+            wait_for_layout = True
+
+            def reveal_edit(view, _clock):
+                nonlocal wait_for_layout
+                if self.set_body is not view or self.window.get_focus() is not save:
+                    return GLib.SOURCE_REMOVE
+                if wait_for_layout:
+                    wait_for_layout = False
+                    return GLib.SOURCE_CONTINUE
+                view.scroll_to_mark(view.get_buffer().get_insert(), .15, False, 0, 0)
+                return GLib.SOURCE_REMOVE
+
+            self.set_body.add_tick_callback(reveal_edit)
             return
         mode = item["id"]
         self.typing_choice = mode

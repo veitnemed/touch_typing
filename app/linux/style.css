@@ -1957,6 +1957,10 @@ window.studio-dialog:not(.light-dialog) {
   box-shadow: inset 0 1px alpha(white,.055), 0 2px 0 alpha(black,.22);
 }
 .arcade-window .editor-form .editor-heading { font-size: 23px; }
+.arcade-window .text-set-actions button:focus { outline: 2px solid #e1caff; outline-offset: -4px; }
+.arcade-window .text-set-actions button.reference-primary:focus { outline-color: @mint_ink; }
+.arcade-window.reference-light .text-set-actions button:focus { outline-color: #553275; }
+.arcade-window.reference-light .text-set-actions button.reference-primary:focus { outline-color: white; }
 .arcade-window .studio-settings-card dropdown > button,
 .arcade-window .studio-settings-card button.reference-quiet,
 .arcade-window .reference-settings-panel dropdown > button,
