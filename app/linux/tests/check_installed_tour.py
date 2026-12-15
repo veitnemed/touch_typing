@@ -24,7 +24,10 @@ def explore(server, shortcut, env, app, proof):
         visit("04-result", "F10")
         visit("05-return", "Escape", "Alt_L+0")
         visit("06-hotkeys", "Tab", "Return")
-        visit("07-preset", "Return")
+        for n in range(3):
+            visit(f"06-step-{n+1}", "Shift_L+Tab")
+        visit("07-commands", "Return")
+        visit("07-copy", "F5")
         visit("08-01-left", "Control_L+c")
         visit("08-02-right", "Control_R+c")
         visit("08-keys-result", "F10")
