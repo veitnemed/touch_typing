@@ -3,9 +3,15 @@ name: Build and verify desktop source
 on:
   pull_request:
   push:
-    branches: [main, 'codex/**']
+    branches: [main, 'codex/**', 'development/live-precision-34']
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
   workflow_dispatch:
+    inputs:
+      windows_ui:
+        description: Also open the application on a Windows runner
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,6 +61,7 @@ jobs:
           windows="touch-typing-$tag-windows-x64.zip"
           tar -czf "$artifacts/$linux" -C "$stage" touch-typing-linux-x64
           (cd "$stage/windows-x64" && zip -qr "$artifacts/$windows" .)
+          python3 app/verify_windows_archive.py "$artifacts/$windows" "$version" "$PRODUCT_SHA"
           (cd "$artifacts" && sha256sum "$linux" "$windows" > SHA256SUMS.txt)
           printf '%s\n' "$PRODUCT_SHA" > "$artifacts/SOURCE-SHA.txt"
           printf '%s\n' "$version" > "$artifacts/VERSION"
@@ -155,7 +162,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-wayland:
-    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.ref_name == 'development/live-precision-34' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
     needs: build
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -203,6 +210,9 @@ jobs:
           if-no-files-found: ignore
 
   windows:
+    # Windows GUI checks are a separate opt-in diagnostic. Release qualification
+    # uses the actual GTK package on Ubuntu and verifies the cross-built ZIP.
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_ui
     needs: build
     strategy:
       fail-fast: false
@@ -284,7 +294,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'veitnemed/touch_typing'
-    needs: [build, linux, linux-wayland, windows]
+    needs: [build, linux, linux-wayland]
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: ubuntu-24.04

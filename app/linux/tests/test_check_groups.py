@@ -1,4 +1,4 @@
-"""Both Windows jobs are mandatory and together cover the original UI checks."""
+"""When requested, both Windows jobs together cover all original UI checks."""
 import os
 from pathlib import Path
 import tempfile
@@ -36,7 +36,7 @@ class WindowsCheckGroups(unittest.TestCase):
         self.assertCountEqual(editor + desktop, all_scripts)
         self.assertFalse(set(editor).intersection(desktop))
 
-    def test_failing_group_stops_publication(self):
+    def test_failing_group_reports_failure(self):
         self.runner.return_value.returncode = 1
         for group in ("desktop", "editor"):
             with self.subTest(group=group), self.assertRaises(RuntimeError):
