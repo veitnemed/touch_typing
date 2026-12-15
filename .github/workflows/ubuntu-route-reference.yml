@@ -1,4 +1,4 @@
-name: Compare memory use of two public Ubuntu packages on the same runner
+name: Check the compact Russian lesson with an ordinary restart and two mistakes
 
 on:
   push:
@@ -10,12 +10,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 82
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
-        route: [hour, burst]
+        route: [russian]
     env:
       PRODUCT_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       PRODUCT_VERSION: 3.4.0
@@ -26,7 +26,7 @@ jobs:
         with:
           ref: ${{ env.PRODUCT_SHA }}
           persist-credentials: false
-      - name: Install Python GTK bindings for the released Linux clients
+      - name: Prepare GTK, accessibility and the isolated Ubuntu display
         run: |
           set -euo pipefail
           sources=()
@@ -34,8 +34,8 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" -o Acquire::Retries=2 update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 libgtk-4-1
-      - name: Verify both releases and use independent ordinary Ubuntu profiles
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core dbus-x11 fonts-dejavu-core
+      - name: Download by tag, verify identity, install and follow the ordinary keyboard route
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
@@ -50,117 +50,172 @@ jobs:
             echo "$2  $name" | tee -a "$proof/inputs.sha256" | sha256sum -c -
           }
           download "$PRODUCT_VERSION" "$PRODUCT_DIGEST"
-          download 3.3.2 17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561
-          for ver in 3.3.2 "$PRODUCT_VERSION"; do
-            mkdir -p "pack-$ver"
-            tar -xzf "touch-typing-v$ver-linux-x64.tar.gz" -C "pack-$ver"
-            path="pack-$ver/touch-typing-linux-x64"
-            test "$(cat "$path/VERSION")" = "$ver"
-            cp "$path/BUILD_SHA" "$proof/sha-$ver.txt"
-          done
-          test "$(cat "$proof/sha-3.3.2.txt")" = "c0c64ac6aae8a50d7f020d4917c9b5cd17ab5838"
-          test "$(cat "$proof/sha-$PRODUCT_VERSION.txt")" = "$PRODUCT_SHA"
+          published="$RUNNER_TEMP/touch-typing-v$PRODUCT_VERSION-linux-x64.tar.gz"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/BUILD_SHA)" = "$PRODUCT_SHA"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/VERSION)" = "$PRODUCT_VERSION"
           cd "$GITHUB_WORKSPACE"
-          select_release() {
-            local root="$RUNNER_TEMP/pack-$1/touch-typing-linux-x64"
-            export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
-            export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine" NABIRASHKA_UPDATE_OFFLINE=1
-            /usr/bin/python3 -B -c 'import os,platform_linux as p; from pathlib import Path; assert p.ROOT == Path(os.environ["TOUCH_TYPING_ENGINE"]).parents[1]'
-          }
-          if [[ "$CHECK" == hour ]]; then
-            hour() {
-              select_release "$1"
-              /usr/bin/python3 -B app/linux/tests/measure_timed_practice.py --minutes 60 | tee "$proof/hour-$1.csv"
-            }
-            hour 3.3.2 &
-            previous=$!
-            hour "$PRODUCT_VERSION" &
-            current=$!
-            status=0
-            wait "$previous" || status=1
-            wait "$current" || status=1
-            test "$status" = 0
-            echo "PASS two 3600-second Ubuntu profiles, 720 actions per release, records verified on restart"
-          else
-            for ver in 3.3.2 "$PRODUCT_VERSION"; do
-              select_release "$ver"
-              /usr/bin/python3 -B - 21600 <<'PY' | tee "$proof/burst-$ver.csv"
-          """Record working set boundaries under many ordinary Ubuntu editor actions.
+          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp -noreset" dbus-run-session -- \
+            /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
+          """Resume the introductory Russian lesson from the ordinary Ubuntu shortcuts.
 
-          No GUI and no accelerated clock. This is a throughput test, not a timed
-          exercise. Five clock polls per solved action approximate the total number
-          of state exchanges in the half-hour run without waiting for each tick.
+          Use an isolated Xvfb server only. Test data and screenshots are from the
+          first four-letter exercise and a new temporary profile.
           """
-          from contextlib import closing
-          import csv
+          from hashlib import sha256
+          import json
           import os
           from pathlib import Path
+          import subprocess
           import sys
           from tempfile import TemporaryDirectory
-          from time import monotonic
-          from unittest.mock import patch
+          from time import sleep
+          from xml.etree import ElementTree
 
-          from diagnostic_gestures import diagnostic_gestures
-          from platform_linux import Engine, ROOT
+          from Xlib import X, XK, display
+          from Xlib.ext import xtest
 
-
-          def memory(engine):
-              status = Path("/proc", str(engine.process.pid), "status").read_text().splitlines()
-              entries = {line.split(":")[0]: int(line.split()[1]) for line in status
-                         if line.startswith(("VmRSS:", "RssAnon:", "RssFile:", "RssShmem:"))}
-              return entries["VmRSS"], entries["RssAnon"], entries["RssFile"], entries["RssShmem"]
+          from check_installed_classic import catalog, close_studio, stream, two_cycles, visible_tape
+          from check_installed_launch import install, installed_home, launch, picture, press, wait_for
+          from check_public_handoff import accessible, name_present, window_for
 
 
-          def run(out, steps):
-              assert steps > 0 and steps % 120 == 0
-              version = (ROOT / "VERSION").read_text().strip()
-              assert Path(os.environ["TOUCH_TYPING_ENGINE"]).resolve() == (ROOT / "engine/TouchTyping.Engine").resolve()
-              with closing(Engine()) as engine:
-                  engine.require_typing_protocol()
-                  engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
-                  catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
-                  lesson, = (item for item in catalog["selection"]["lessons"]
-                             if item["id"] == "diagnostics" and item["available"])
-                  view = engine.call("selection-start", id=lesson["id"], desktopProfile="ubuntu", practiceSeconds=600)
-                  writer = csv.writer(out, lineterminator="\n")
-                  writer.writerow(("version", "wall_s", "actions", "rounds", "key_events", "polls", "errors",
-                                   "pending", "rss_kib", "anonymous_kib", "file_kib", "shared_kib"))
-                  started = monotonic()
-                  events = polls = 0
-                  for step in range(1, steps + 1):
-                      for chord in diagnostic_gestures(view):
-                          keys = chord.split("+")
-                          for down in (True, False):
-                              for key in keys if down else reversed(keys):
-                                  view = engine.call("selection-key", key=key, pressed=down, repeat=False,
-                                                     session=view["session"])
-                                  events += 1
-                      practice = view["practice"]
-                      assert view["session"] and not view["finished"]
-                      assert practice["solved"] == step and not practice["errors"]
-                      for _ in range(5):
-                          state = engine.call("selection-state", clockOnly=True, session=view["session"])
-                          polls += 1
-                          assert state["session"] == view["session"] and state["practice"]["solved"] == step
-                      assert not engine.disconnected and not engine.storage_error and not engine.pending.qsize()
-                      if step % 120 == 0:
-                          assert practice["completed"] == step // 20
-                          writer.writerow((version, round(monotonic() - started, 2), step, practice["completed"],
-                                           events, polls, practice["errors"], engine.pending.qsize(), *memory(engine)))
-                          out.flush()
-                  engine.call("selection-leave", session=view["session"])
+          def compact(server, window):
+              window.configure(width=960, height=600)
+              server.sync()
+              wait_for(lambda: (window.get_geometry().width, window.get_geometry().height) == (960, 600),
+                       "compact window missing")
+              sleep(.6)
+
+
+          def key(server, char):
+              physical = {"в": "d", "а": "f", "о": "j", "л": "k", " ": "space"}
+              code = server.keysym_to_keycode(XK.string_to_keysym(physical[char]))
+              assert code
+              for event in (X.KeyPress, X.KeyRelease):
+                  xtest.fake_input(server, event, code)
+              server.sync()
+              sleep(.023)
+
+
+          def position(done, total):
+              def at_position():
+                  status = stream()
+                  return status if status and status[:2] == (done, total) else None
+              return wait_for(at_position, f"did not reach {done} of {total}")
+
+
+          def wrong(server, before):
+              char = "а" if before[2] != "а" else "о"
+              key(server, char)
+              sleep(.55)
+              assert stream() == before, "wrong key advanced the cursor"
+              print("MISS", before, char, flush=True)
+
+
+          def run(server, archive, out, home):
+              env = installed_home(home)
+              env["GTK_A11Y"] = "atspi"
+              app, menu, desktop = install(archive, home, env)
+              assert (app.parent / "BUILD_SHA").read_bytes() == (out / "SOURCE-SHA.txt").read_bytes()
+              path = home / "data/TouchTypingStudio/progress.xml"
+              assert not path.exists()
+              subprocess.run(["gio", "launch", menu], env=env, cwd=home, check=True, timeout=10)
+              window, pid = wait_for(lambda: window_for(server, app), "original launcher failed")
+              compact(server, window)
+              press(server, "Tab")
+              press(server, "Shift_L", "Tab")
+              two_cycles(server, window, out)
+              done, total, first, cycle = wait_for(stream, "Russian course missing")
+              print("START", first, total, cycle, flush=True)
+              assert done == 0 and cycle == "1" and first in "ваол " and 700 <= total <= 1100
+              entered = ""
+              while True:
+                  state = position(len(entered), total)
+                  if state[3] == "2":
+                      break
+                  if len(entered) == 3:
+                      wrong(server, state)
+                  key(server, state[2])
+                  entered += state[2]
+              cut = len(entered)
+              assert 350 <= cut <= 550
+              picture(window, out / "boundary.png")
+              for i in range(7):
+                  state = position(len(entered), total)
+                  if i == 3:
+                      wrong(server, state)
+                  key(server, state[2])
+                  entered += state[2]
+              before = position(cut + 7, total)
+              sleep(.6)
+              picture(window, out / "before.png")
+              tape = visible_tape(window)
+              close_studio(server, window)
+              wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "old process did not exit")
+              saved = ElementTree.parse(path)
+              assert not saved.findall("Results/TypingResult")
+              draft = saved.findtext("ClassicTypingDraft")
+              checkpoint = json.loads(draft)
+              print("SOURCE", checkpoint["mode"], checkpoint["title"], flush=True)
+              assert checkpoint["mode"] == "lesson:ru-home"
+              assert checkpoint["cycles"] == checkpoint["cycle"] == 2
+              first, second = map("".join, checkpoint["plan"]["cycles"])
+              assert len(first) == cut and len(first + second) == checkpoint["total"] == total
+              assert entered == first + second[:7] and len(entered) == checkpoint["done"]
+              attempts = checkpoint["plan"]["attempts"]
+              assert sum(r["errors"] for r in attempts[:-1]) == attempts[-1]["errors"] == 1
+              assert attempts[-1]["position"] == 7 and before[2] == second[7]
+              print("SAVED", cut, total, len(entered), "errors", [r["errors"] for r in attempts], flush=True)
+
+              with launch(server, desktop, env, app) as window:
+                  compact(server, window)
+                  catalog(server, window, out, "resume")
+                  assert any(focus and name == f"Продолжить · {cut + 7}/{total}" for name, focus in accessible())
+                  press(server, "Return")
+                  assert position(cut + 7, total) == before
+                  picture(window, out / "continued.png")
+                  assert visible_tape(window) == tape
+                  assert ElementTree.parse(path).findtext("ClassicTypingDraft") == draft
+                  for index, char in enumerate(second[7:], cut + 7):
+                      assert position(index, total)[2:] == (char, "2")
+                      key(server, char)
+                  wait_for(lambda: name_present("Результат"), "final result missing")
+                  picture(window, out / "completed.png")
+
+              def final():
+                  xml = ElementTree.parse(path)
+                  assert not xml.findtext("ClassicTypingDraft")
+                  row, = xml.findall("Results/TypingResult")
+                  assert row.findtext("Completed") == "true" and row.findtext("PracticeAttemptId") == checkpoint["id"]
+                  assert int(row.findtext("Count")) == total and row.findtext("Errors") == "2"
+                  return ElementTree.tostring(row)
+
+              previous = final()
+              with launch(server, menu, env, app) as window:
+                  compact(server, window)
+                  catalog(server, window, out, "final")
+                  assert not name_present("Продолжить ·")
+              assert final() == previous
+              report = dict(mode=checkpoint["mode"], cycles=[cut, len(second)], done=cut + 7, position=7, total=total,
+                            remaining=len(second) - 7, errors=[1, 1], resultErrors=2, results=1, tapeSha256=tape,
+                            textSha256=sha256((first + second).encode()).hexdigest(),
+                            remainingSha256=sha256(second[7:].encode()).hexdigest())
+              (out / "russian.json").write_text(json.dumps(report, indent=2) + "\n")
+              (out / "passages.txt").write_text(first + "\n" + second, encoding="utf-8")
+              print("PASS two Russian cycles, both errors and one result through the compact launchers", report, flush=True)
 
 
           if __name__ == "__main__":
-              if not __debug__:
-                  raise SystemExit("Run without -O so the route checks remain active.")
-              with TemporaryDirectory() as home, patch.dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
-                                                            NABIRASHKA_DEV_PROFILE="", TOUCH_TYPING_QA_LEGACY_LIVE="0"):
-                  run(sys.stdout, int(sys.argv[1]))
+              assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
+              subprocess.run(["setxkbmap", "-layout", "ru,us", "-option", ""], check=True)
+              server = display.Display()
+              try:
+                  with TemporaryDirectory(prefix="Два цикла с ошибками ") as root:
+                      run(server, *map(Path, sys.argv[1:]), Path(root) / "profile")
+              finally:
+                  server.close()
           PY
-            done
-            echo "PASS 21600 accelerated actions and 108000 polls in each published package"
-          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
