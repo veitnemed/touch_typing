@@ -4,6 +4,7 @@ import subprocess
 from test_live_navigation_x11 import NavigationAuditWindow
 from test_preview2_native import QA
 from test_selection_live_x11 import EditorWindow
+from test_catalog_return_x11 import FollowFocus
 
 
 class QuickStart(NavigationAuditWindow):
@@ -30,6 +31,11 @@ class QuickStart(NavigationAuditWindow):
         yield from self.until(lambda: self.mode == "selection-catalog")
         yield from self.choose_one_assignment()
         yield from self.journal(100)
+        assert self.selection_training_cards["field-code-11"].has_focus()
+        yield from QA.chord(self, "Esc")
+        yield from self.until(lambda: self.mode == "home" and self.home_cards["code"].has_focus())
+        assert FollowFocus.caption(self.home_cards["code"]) == "Тренировки 1/11 · Навыки 0/6"
+        yield from self.proof("guide-journal-complete", 100)
         yield from QA.chord(self, "Alt+0")
         yield from self.until(lambda: self.mode == "dashboard")
         assert self.dashboard_cards["home"].has_focus()

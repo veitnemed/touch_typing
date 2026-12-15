@@ -1305,6 +1305,25 @@ def make_terminal_catalog(host, content_root, course, search):
     show(initial)
 
 
+def course_progress(course, selection):
+    """Count completed public cards, keeping each path visible on the home page."""
+    def tally(items):
+        available = [item for item in items or () if item.get("available")]
+        return f'{sum(bool(item.get("best")) for item in available)}/{len(available)}' if available else ""
+
+    tasks = tally(course.get("assignments"))
+    if course.get("id") == "terminal":
+        basics = tally(course.get("terminalLessons"))
+        if basics:
+            return f"С нуля {basics} · Практика {tasks}" if tasks else f"С нуля {basics}"
+    parts = [f"Тренировки {tasks}"] if tasks else []
+    if course.get("id") == "code":
+        skills = tally(selection.get("lessons"))
+        if skills:
+            parts.append(f"Навыки {skills}")
+    return " · ".join(parts)
+
+
 def make_catalog(host, catalog):
     """Present one focused exercise per card, with records close to each lesson."""
     selected = catalog.get("selection") or {}

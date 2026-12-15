@@ -5,7 +5,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 
-from selection_live import catalog_index, catalog_match, catalog_query
+from selection_live import catalog_index, catalog_match, catalog_query, course_progress
 from test_selection_live import EditorCase
 
 
@@ -23,6 +23,27 @@ class CatalogSearchTests(EditorCase):
         self.sections["code"] = self.sections["code"] + catalog["selection"]["lessons"]
         self.sections["basics"] = next(course["terminalLessons"] for course in catalog["classes"]
                                        if course["id"] == "terminal")
+
+    def test_public_card_counts_include_the_introductory_lessons_and_skill_workshops(self):
+        catalog = self.engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
+        summaries = {c["id"]: course_progress(c, catalog["selection"]) for c in catalog["classes"]}
+        self.assertEqual({"ubuntu", "chrome", "code", "terminal", "workday", "circle"}, set(summaries))
+        self.assertEqual("Тренировки 0/11 · Навыки 0/6", summaries.pop("code"))
+        self.assertEqual("С нуля 0/10 · Практика 0/10", summaries.pop("terminal"))
+        self.assertEqual({"Тренировки 0/10"}, set(summaries.values()))
+
+    def test_home_card_counts_only_completed_available_work_in_the_correct_section(self):
+        waiting = dict(available=True)
+        solved = dict(available=True, best=dict(accuracy=0, errors=7))
+        retired = dict(available=False, best=dict(accuracy=100))
+        selection = {"lessons": [waiting, solved, retired]}
+        card = {"id": "code", "assignments": [waiting, waiting, retired], "terminalLessons": [solved]}
+        self.assertEqual("Тренировки 0/2 · Навыки 1/2", course_progress(card, selection))
+        card["id"] = "terminal"
+        self.assertEqual("С нуля 1/1 · Практика 0/2", course_progress(card, selection))
+        card["id"] = "ubuntu"
+        self.assertEqual("Тренировки 0/2", course_progress(card, selection))
+        self.assertEqual("Навыки 1/2", course_progress({"id": "code"}, selection))
 
     def find(self, text, section="code"):
         query = catalog_query(text)

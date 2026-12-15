@@ -397,7 +397,6 @@ namespace TouchTypingStudio
             legacyLiveTraining = catalog.B("legacyTraining");
             var classes = catalog.Items("classes").Where(UsesSelectedDesktop).ToArray();
             var selection = catalog.D("selection");
-            int lessonCount = selection.D("lessons").Exists ? selection.Items("lessons").Count() : selection.B("available") ? 1 : 0;
             var distinctConfirmed = new HashSet<string>(library.Items("liveSkills").Where(item => item.B("confirmed")).Select(item => item.S("key")));
             var main = new Grid { Background = Brushes.Transparent };
             referenceHome = main;
@@ -413,7 +412,7 @@ namespace TouchTypingStudio
             pageContent.Children.Add(headline);
             if (!legacyLiveTraining)
             {
-                var premise = ReferenceLabel("Выберите среду и тренируйте привычные действия с клавиатуры.", 13, ReferenceMuted, false);
+                var premise = ReferenceLabel("Выберите среду. Счётчики показывают, сколько заданий пройдено целиком.", 13, ReferenceMuted, false);
                 premise.TextWrapping = TextWrapping.Wrap; premise.Margin = new Thickness(0, 0, 0, 15);
                 pageContent.Children.Add(premise);
             }
@@ -452,7 +451,7 @@ namespace TouchTypingStudio
                 int completed = shortcuts.Count(id => learned.Contains(id) || distinctConfirmed.Contains("lab/" + app + "/" + id));
                 int percent = shortcuts.Length > 0 ? (int)Math.Round(completed * 100.0 / shortcuts.Length) : 0;
                 Action<bool> applyDensity;
-                var card = BuildReferenceCard(item, percent, completed, shortcuts.Length, app == labApp, lessonCount, out applyDensity);
+                var card = BuildReferenceCard(item, percent, completed, shortcuts.Length, app == labApp, selection, out applyDensity);
                 density.Add(applyDensity);
                 var tile = new Grid();
                 tile.Children.Add(card);
@@ -575,7 +574,24 @@ namespace TouchTypingStudio
             return main;
         }
 
-        private Button BuildReferenceCard(Data course, int percent, int completed, int total, bool selected, int lessonCount, out Action<bool> applyDensity)
+        private static string CourseProgress(Data course, Data selection)
+        {
+            if (!course.B("available")) return "Скоро появится";
+            var app = course.S("id");
+            var parts = new List<string>();
+            Action<string, IEnumerable<Data>> add = delegate(string title, IEnumerable<Data> source)
+            {
+                var items = source.Where(item => item.B("available")).ToArray();
+                if (items.Length > 0)
+                    parts.Add(title + " " + items.Count(item => item.D("best").Exists) + "/" + items.Length);
+            };
+            if (app == "terminal") add("С нуля", course.Items("terminalLessons"));
+            add(parts.Count == 0 ? "Тренировки" : "Практика", course.Items("assignments"));
+            if (app == "code") add("Навыки", selection.Items("lessons"));
+            return string.Join(" · ", parts);
+        }
+
+        private Button BuildReferenceCard(Data course, int percent, int completed, int total, bool selected, Data selection, out Action<bool> applyDensity)
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
             var heading = ArcadeCardHeader(title, app, large: true);
@@ -584,18 +600,7 @@ namespace TouchTypingStudio
             description.Margin = new Thickness(0, 8, 0, 7);
 
             var footer = Stack();
-            var assignments = course.Items("assignments").Where(x => x.B("available")).ToArray();
-            int last = lessonCount % 10, lastTwo = lessonCount % 100;
-            string countLabel = last == 1 && lastTwo != 11 ? "тренировка доступна" :
-                last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "тренировки доступны" : "тренировок доступно";
-            string publicProgress = course.B("available") ? lessonCount + " " + countLabel : "Скоро появится";
-            if (assignments.Length > 0)
-            {
-                int done = assignments.Count(x => x.D("best").Exists);
-                publicProgress = "Тренировки · " + done + " / " + assignments.Length;
-                int basics = course.Items("terminalLessons").Count();
-                if (app == "terminal" && basics > 0) publicProgress = "Тренировки · " + done + " / " + assignments.Length;
-            }
+            string publicProgress = legacyLiveTraining ? "" : CourseProgress(course, selection);
             var progress = Label(!legacyLiveTraining ? publicProgress :
                 completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
             progress.Margin = new Thickness(0, 0, 0, 5);
