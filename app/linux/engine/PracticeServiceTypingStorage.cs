@@ -41,8 +41,8 @@ internal sealed partial class PracticeService
 
     private static void RequireSavedClassic(JsonElement message, string current)
     {
-        if (!TypingDraftHasId(current, Text(message, "id")) || TypingRun.DraftHeader(current) == null ||
-            Text(message, "revision") != TypingRun.DraftRevision(current))
+        var item = TypingRun.DraftHeader(current);
+        if (item == null || item.Id != Text(message, "id") || item.Revision != Text(message, "revision"))
             throw new InvalidOperationException("Сохранённое занятие изменилось. Снова откройте «Печать».");
     }
 

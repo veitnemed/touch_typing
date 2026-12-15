@@ -1,4 +1,5 @@
 """Drive the first two-cycle exercise on a newly installed Ubuntu desktop."""
+
 import hashlib
 import json
 import os
@@ -24,8 +25,9 @@ def reach(server, caption, back=False):
         accessible()
         control = focused(pyatspi.Registry.getDesktop(0))
         names = labels(control) if control is not None else []
-        print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], control.description if control is not None else "", flush=True)
-        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption):
+        print("TAB", i, [s[:78] for s in names[:4]], flush=True)
+        if control is not None and (control.name == caption or
+                                    caption == "Параметры занятия" and control.name.startswith(caption)):
             return
         press(server, *("Shift_L", "Tab") if back else ("Tab",))
     raise AssertionError("Cannot reach " + caption)
@@ -105,7 +107,6 @@ def focus_modal(server, window):
     dialog = wait_for(modal, "no modal")
     dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
     server.sync()
-    return dialog
 
 
 def close_studio(server, window, choice="Сохранить и закрыть"):
@@ -114,7 +115,6 @@ def close_studio(server, window, choice="Сохранить и закрыть"):
     server.flush()
     wait_for(lambda: name_present("Закрыть тренажёр?"), "Exit dialog missing")
     focus_modal(server, window)
-    print("DIALOG", [(n[:80], f) for n, f in accessible() if f or "запуск" in n or "Закрыть" in n], flush=True)
     reach(server, choice)
     press(server, "Return")
     wait_for(lambda: not find_window(server), "app remained open")
@@ -157,8 +157,7 @@ def run(server, app, menu, desktop, env, proof):
     subprocess.run(["gio", "launch", menu], env=env, cwd=env["HOME"], check=True, timeout=10)
     window, pid = wait_for(lambda: window_for(server, app), "menu did not launch")
     two_cycles(server, window, proof)
-    print("INPUT", [s[:80] for s, f in accessible()][:28], flush=True)
-    done, total, first, cycle = wait_for(stream, "No next character")
+    done, total, _, cycle = wait_for(stream, "No next character")
     assert done == 0 and 700 <= total <= 1100
     entered = ""
     assert cycle == "1", cycle
@@ -174,7 +173,7 @@ def run(server, app, menu, desktop, env, proof):
     picture(window, proof / "04-boundary.png")
     for _ in range(7):
         entered += next_char(server, len(entered), total)
-    wait_for(lambda: stream() and stream()[:2] == (len(entered), total), "lost progress")
+    wait_for(lambda: (stream() or ())[:2] == (len(entered), total), "lost progress")
     before = stream()
     picture(window, proof / "05-before.png")
     tape = visible_tape(window)
@@ -182,7 +181,8 @@ def run(server, app, menu, desktop, env, proof):
     wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
     saved = ElementTree.parse(path)
     draft = saved.findtext("ClassicTypingDraft")
-    print("SAVED", len(entered), total, "draft", bool(draft), "rows", len(saved.findall("Results/TypingResult")), flush=True)
+    print("SAVED", len(entered), total, "draft", bool(draft),
+          "rows", len(saved.findall("Results/TypingResult")), flush=True)
     assert draft and not saved.findall("Results/TypingResult")
     checkpoint = json.loads(draft)
     cycles = checkpoint["plan"]["cycles"]
@@ -203,7 +203,7 @@ def run(server, app, menu, desktop, env, proof):
         catalog(server, reopened, proof, "06")
         visible = [n[:120] for n, focus in accessible() if focus]
         print("REOPEN", visible, flush=True)
-        assert any("Продолжить" in n and f"{len(entered)}/{total}" in n for n in visible)
+        assert f"Продолжить · {len(entered)}/{total}" in visible
         press(server, "Return")
         after = wait_for(stream, "Could not continue")
         picture(reopened, proof / "07-continued.png")
@@ -230,6 +230,7 @@ def run(server, app, menu, desktop, env, proof):
         return row.findtext("Date")
 
     stamp = completed()
+    assert stamp
     with launch(server, desktop, env, app) as reopened:
         catalog(server, reopened, proof, "09")
         assert not name_present("Продолжить ·")

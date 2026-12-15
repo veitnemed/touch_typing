@@ -3258,10 +3258,13 @@ class Studio(Gtk.Application):
         if self.workout == "typing" and self.state.get("canSaveForLater"):
             previous = self.library["typing"].get("savedClassic")
             replace = previous if previous and previous["id"] != self.state["id"] else None
-            draft = dict(saveForLater=True, replaceRevision=replace["revision"] if replace else "")
+            other = self.library["typing"].get("otherDraftRevision")
+            draft = dict(saveForLater=True, replaceRevision=replace["revision"] if replace else other or "")
             detail = "При следующем запуске откройте «Печать» и выберите «Продолжить»."
             if replace:
                 detail += f' Это заменит сохранённое занятие «{replace["title"]}» ({replace["done"]}/{replace["total"]}).'
+            elif other:
+                detail += " Это заменит прежнее сохранение, которое не удалось открыть в разделе «Печать»."
             dialog.set_property("secondary-text", detail)
             dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
             dialog.add_button("Закрыть без сохранения", Gtk.ResponseType.REJECT)
