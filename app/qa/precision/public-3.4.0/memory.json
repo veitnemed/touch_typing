@@ -30,5 +30,20 @@
         "3.4.0": "54732292676450ad87ae08305eee62b4d6ee736b1a35b6093adafada6020be09"
       }
     }
+  },
+  "schedules": {
+    "source": "23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1",
+    "sha": "7ba3c8c53fb389030b22f9734a16a4af693aa3de",
+    "run": 49674475748,
+    "job": 153007082119,
+    "artifact": 16944966370,
+    "artifact_sha256": "1602797ea8e6e68e9f81c6e9bf360ea42ccee111e15badf0ac3f0d135ce65135",
+    "script": "b3df501ee5bb97f740bbd45b2f4764b361a0b3f6b4209b94dd620465e0404bc3",
+    "csv": {
+      "rate-1-1.csv": "24681bc91454b35af57a813928e0ae7c83bd1346d8fd9e9d1ae910a094649ad1",
+      "rate-1-10.csv": "f275d22a9489417685db524bb0e6b9a2b73f0a346493a923acd0d3fff1d93d7b",
+      "rate-10-1.csv": "34ec2c4d850424fd1821a545be1118d539f5305d6465e0a0208f668dd73a4229",
+      "rate-10-10.csv": "f1ac232e21c4115116c523f7e57b47df7a4ead7b9c4963beba06962493200c5a"
+    }
   }
 }

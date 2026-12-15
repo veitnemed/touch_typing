@@ -362,6 +362,37 @@ def check_load_runs():
         print("PASS", version, "21600 rapid actions and an independent 3600 s run with 720 actions")
 
 
+def check_cadence():
+    info = read_json("memory.json")["schedules"]
+    script = HERE.parents[2] / "linux/tests/measure_ubuntu_cadence.py"
+    assert sha256(script.read_bytes()).hexdigest() == info["script"]
+    assert re.fullmatch(r"[0-9a-f]{64}", info["artifact_sha256"])
+    assert info["source"] == COMMIT and len(info["csv"]) == 4
+    for action in (1, 10):
+        for timer in (1, 10):
+            name = f"rate-{action}-{timer}.csv"
+            assert sha256((HERE / name).read_bytes()).hexdigest() == info["csv"][name]
+            samples = read_csv(name)
+            assert len(samples) == 122 and float(samples[-1]["wall_s"]) >= 1200
+            for column in ("wall_s", "active_s", "events", "actions", "polls"):
+                values = [float(row[column]) for row in samples]
+                assert values == sorted(values)
+            for index, row in enumerate(samples):
+                assert (int(row["action_rate"]), int(row["timer_rate"])) == (action, timer)
+                assert row["errors"] == row["pending"] == "0"
+                period, tick = divmod(index, 61)
+                # At tick zero the first step and first poll have already occurred.
+                actions = period * 120 * action + min(120 * action, 2 * action * tick + 1)
+                polls = period * (600 * timer + 1) + tick * 10 * timer + 1
+                assert (int(row["actions"]), int(row["rounds"]), int(row["polls"])) == (actions, actions // 20, polls)
+                assert int(row["events"]) >= actions * 2 and int(row["threads"]) > 0
+                assert int(row["rss_kib"]) == sum(int(row[k]) for k in ("anonymous_kib", "file_kib", "shared_kib"))
+                assert int(row["peak_kib"]) >= int(row["rss_kib"])
+                if tick == 60:
+                    assert int(row["active_s"]) == 600 * (period + 1)
+    print("PASS four real 1200 s schedules, separate keyboard and poll rates, 488 samples")
+
+
 def main():
     if not __debug__:
         raise SystemExit("Run without -O so that all assertions are enabled.")
@@ -379,6 +410,7 @@ def main():
     check_retries()
     check_time()
     check_load_runs()
+    check_cadence()
 
 
 if __name__ == "__main__":
