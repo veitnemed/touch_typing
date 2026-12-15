@@ -69,9 +69,25 @@ def check_editor(window):
         print("EDITOR", boxes, flush=True)
     assert boxes.keys() == names, names - boxes.keys()
     for name, (x, y, w, h) in boxes.items():
-        # GTK gives client coordinates. Leave room for both frame borders.
-        assert 0 <= x < x + w <= size.width - 8, (name, x, w)
-        assert 0 <= y < y + h <= size.height - 8, (name, y, h)
+        # AT-SPI can report logical coordinates from inside the scaled GTK
+        # child. Its coordinate system does not include X11 frame offsets.
+        assert 0 <= x < x + w <= size.width, (name, x, w)
+        assert 0 <= y < y + h <= size.height, (name, y, h)
+
+    # Check the actual unscaled window as well. The panels must end before
+    # the outer gutters on both sides and below the last row of buttons.
+    # In the old layout the form filled the right gutter, and the focused
+    # save button reached the bottom edge after a warning.
+    def pixels(x, y, width, height):
+        data = window.get_image(x, y, width, height, X.ZPixmap, 0xffffffff).data
+        return set(zip(data[0::4], data[1::4], data[2::4]))
+
+    background = pixels(12, 196, 3, 3)
+    assert len(background) == 1
+    for edge in ((10, 240, 5, 346), (944, 240, 5, 346), (15, 587, 930, 5)):
+        colors = pixels(*edge)
+        assert colors == background, ("clipped editor", edge, len(colors))
+    assert len(pixels(300, 270, 575, 280)) > 100, "missing editor contents"
 
 
 def known_cycles(server, window, proof):
