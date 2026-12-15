@@ -24,6 +24,37 @@ def write(server, text):
         sleep(.005)
 
 
+def check_editor(window):
+    """Require the editor to fit after a resize, even with a visible warning."""
+    import pyatspi
+
+    size = window.get_geometry()
+    assert (size.width, size.height) == (960, 600)
+    names = {"← К печати", "Найти в библиотеке", "Название набора печати", "Тип набора",
+             "Содержимое набора печати", "Сохранить набор", "Начать печать", "Объём и таймер",
+             "True Type", "Удалить"}
+    boxes = {}
+
+    def inspect(node):
+        if node is None:
+            return
+        if node.name in names:
+            rect = node.queryComponent().getExtents(pyatspi.WINDOW_COORDS)
+            if rect.width > 0 and rect.height > 0:
+                boxes.setdefault(node.name, tuple(rect))
+        for i in range(node.childCount):
+            inspect(node[i])
+
+    accessible()
+    inspect(pyatspi.Registry.getDesktop(0))
+    print("EDITOR", boxes, flush=True)
+    assert boxes.keys() == names, names - boxes.keys()
+    for name, (x, y, w, h) in boxes.items():
+        # GTK gives client coordinates. Leave room for both frame borders.
+        assert 0 <= x < x + w <= size.width - 8, (name, x, w)
+        assert 0 <= y < y + h <= size.height - 8, (name, y, h)
+
+
 def known_cycles(server, window, proof):
     def snap(name):
         picture(window, proof / f"{name}.png")
@@ -53,6 +84,7 @@ def known_cycles(server, window, proof):
     server.sync()
     wait_for(lambda: window.get_geometry().width == 960, "compact editor missing")
     snap("02-compact")
+    check_editor(window)
     # A pending change must not silently launch an older copy of the set.
     press(server, "Shift_L", "Tab")
     focus("Сохранить набор")
@@ -66,6 +98,7 @@ def known_cycles(server, window, proof):
     focus("Начать печать")
     press(server, "Return")
     snap("02-edited")
+    check_editor(window)
     assert name_present("Набор изменён")
     focus("Сохранить набор")
     press(server, "Shift_L", "Tab")

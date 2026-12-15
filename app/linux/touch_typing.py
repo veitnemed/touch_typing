@@ -324,15 +324,34 @@ def read_review_dictionary(path, max_bytes):
     return content.decode("utf-8-sig")
 
 
+class EditorDeskLayout(Gtk.LayoutManager):
+    """Centre the editor without making yesterday's width a new minimum."""
+
+    def do_get_request_mode(self, widget):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, widget, orientation, for_size):
+        child = widget.get_first_child()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum, natural, _, _ = child.measure(orientation, -1)
+            return minimum, max(minimum, min(natural, 1120)), -1, -1
+        return child.measure(orientation, min(for_size, 1120) if for_size >= 0 else 1120)
+
+    def do_allocate(self, widget, width, height, baseline):
+        column = min(width, 1120)
+        offset = Graphene.Point().init((width - column) // 2, 0)
+        widget.get_first_child().allocate(column, height, -1, Gsk.Transform.new().translate(offset))
+
+
 class EditorLibrary(Gtk.Box):
     """Searchable navigation shared by the two document editors."""
-    def __init__(self, heading, new_title, records, on_select):
+    def __init__(self, heading, new_title, records, on_select, *, compact=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add_css_class("editor-library")
         self.on_select = on_select
         self.index = 0
         self.set_hexpand(False)
-        self.set_size_request(255, -1)
+        self.set_size_request(215 if compact else 255, -1)
         self.query = Gtk.SearchEntry()
         self.query.set_property("placeholder-text", "Найти в библиотеке")
         bind_name(self.query, "Найти в библиотеке")
@@ -360,7 +379,7 @@ class EditorLibrary(Gtk.Box):
         self.empty.set_visible(not records)
         self.add_new = button(new_title, lambda: self.set_selected(0, force=True), "editor-new")
         header = add(row(6), expand(text(heading, "journey-name")), text(str(len(records)), "editor-count"))
-        view = scroll(self.list, 160)
+        view = scroll(self.list, 110 if compact else 160)
         view.set_vexpand(True)
         add(self, header, self.add_new, self.query, self.empty, view)
         self.query.connect("search-changed", self.filter)
@@ -5915,10 +5934,10 @@ class Studio(Gtk.Application):
                                       else self.navigate("typing"), "reference-quiet")
             self.page.append(catalog_heading("Редактор", tabs, back=self.editor_back))
         self.editor_host = expand(row(14, "editor-desk"), True)
-        self.editor_host.set_halign(Gtk.Align.CENTER)
-        self.editor_host.set_hexpand(True)
-        self.fit_page_width(self.page, self.editor_host)
-        self.page.append(self.editor_host)
+        desk = box()
+        desk.set_layout_manager(EditorDeskLayout())
+        desk.append(self.editor_host)
+        self.page.append(expand(desk, True))
         if self.editor_section == "text":
             self.edit_texts()
         else:
@@ -5956,10 +5975,10 @@ class Studio(Gtk.Application):
                 else:
                     tab.remove_css_class("active")
         library = EditorLibrary("Сочетания" if shortcut else "Тексты и символы",
-                                "+ Новое сочетание" if shortcut else "+ Новый набор", records, load)
+                                "+ Новое сочетание" if shortcut else "+ Новый набор", records, load, compact=not shortcut)
         library.set_visible(self.preset_draft is None)
         self.editor_host.append(library)
-        form = expand(box(gap=13))
+        form = expand(box(gap=13 if shortcut else 9))
         form.add_css_class("editor-form")
         form.set_valign(Gtk.Align.START)
         self.editor_host.append(form)
@@ -6155,6 +6174,8 @@ class Studio(Gtk.Application):
                    for item in self.text_sets[1:]]
         self.text_choice, form = self.editor_workspace("text", records, self.load_text_form)
         self.text_form = form
+        self.editor_heading.set_ellipsize(Pango.EllipsizeMode.END)
+        self.editor_heading.set_single_line_mode(True)
         self.set_title = bind_name(Gtk.Entry(), "Название набора печати")
         self.set_kind = bind_name(dropdown(["Текст или код", "Символы"]), "Тип набора")
         self.set_body = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
@@ -6163,7 +6184,8 @@ class Studio(Gtk.Application):
         self.set_body.update_property([Gtk.AccessibleProperty.DESCRIPTION], [keys])
         self.set_body.add_css_class("mono")
         self.set_actions = row()
-        content = expand(scroll(self.set_body, 155), True)
+        content = expand(scroll(self.set_body, 112), True)
+        form.set_valign(Gtk.Align.FILL)
         content.set_overlay_scrolling(False)
         add(form, add(row(), expand(self.set_title), self.set_kind),
             text("Разделяйте тексты пустой строкой, группы символов — переносом строки. " + keys, "muted", wrap=True),
@@ -6177,6 +6199,7 @@ class Studio(Gtk.Application):
     def load_text_form(self):
         item = self.text_sets[self.text_choice.get_selected()] or {}
         self.editor_heading.set_label(item.get("title") or "Новый набор")
+        self.editor_heading.set_tooltip_text(item.get("title") or None)
         self.set_id = item.get("id", "").removeprefix("set:")
         self.set_title.set_text(item.get("title", ""))
         self.set_kind.set_selected(int(item.get("kind") == "Symbols"))
