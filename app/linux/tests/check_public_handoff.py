@@ -168,12 +168,17 @@ def run(server, env, app, menu, desktop, proof, target, published):
     with launch(server, desktop, env, updated) as reopened:
         picture(reopened, proof/"08-reopen.png")
         assert saved(env) == original
-        for _ in range(6):
-            press(server, "Tab")
-        press(server, "Return")
-        wait_for(lambda: name_present("Установлена актуальная версия") and name_present("Nabirashka " + target),
-                 "expected the installed target to be current")
-        picture(reopened, proof/"09-current.png")
+        try:
+            focus(server, "Обновления")
+            press(server, "Return")
+            wait_for(lambda: name_present("Установлена актуальная версия") and name_present("Версия " + target),
+                     "expected the installed target to be current")
+            picture(reopened, proof/"09-current.png")
+        except Exception:
+            print("Reopen", [n[:80] for n, _ in accessible() if any(k in n.lower() for k in
+                  ("верс", "обнов", "прове", "загру", "запуст", "доступ", "готов", "подключ", "ошиб", "nabirashka"))][:18])
+            picture(reopened, proof/"interrupted-end.png")
+            raise
     print("PASS current release reached through the original desktop shortcut, saved result unchanged", flush=True)
 
 

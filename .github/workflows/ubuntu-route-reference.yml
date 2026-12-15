@@ -37,6 +37,25 @@ jobs:
           echo "17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561  $published" | sha256sum -c -
           echo "c0c64ac6aae8a50d7f020d4917c9b5cd17ab5838" > "$proof/SOURCE-SHA.txt"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- /usr/bin/python3 -B app/linux/tests/check_public_handoff.py "$older" "$published" "3.3.2" "$proof"
+      - uses: actions/setup-dotnet@v4
+        if: always()
+        with:
+          dotnet-version: '10.0.x'
+      - name: Exercise update controls and key repeat on the next Ubuntu build
+        if: always()
+        run: |
+          set -euo pipefail
+          bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
+          mkdir -p "$RUNNER_TEMP/qa/focus"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/qa/focus/SOURCE-SHA.txt"
+          /usr/bin/python3 -B - <<'PY'
+          from app import check
+          from pathlib import Path
+          import os
+          temp = Path(os.environ["RUNNER_TEMP"])
+          check.GTK_SUITES = ("test_arcade_surfaces_x11",)
+          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa/focus")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
