@@ -83,6 +83,7 @@ class BroadcastTest(FieldWindow):
         page = self.broadcast_page
         print('BROADCAST SCALE',scale,'fitted',self.ui_scale.factor,flush=True)
         assert len(page.rows) == 5
+        assert page.dateline.get_label() == "Чикаго, 18 октября 1984  ·  Вымышленная история"
         assert page.selected and page.action.get_sensitive()
         yield from self.proof('broadcast-story', scale)
         if 0 < sum(c['complete'] for c in page.serial['chapters']) < 5:

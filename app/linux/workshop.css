@@ -214,6 +214,8 @@
 
 /* The archive is a separate, optional exercise after the main environments. */
 .arcade-window button.aircheck-entry { color: #cbb8df; background: transparent; border: 1px solid #554b60; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; }
+.arcade-window .aircheck-entry-title { color: #e6d8f4; font-size: 13px; }
+.arcade-window .aircheck-entry-detail { color: #cdc2d9; font-size: 11px; }
 .arcade-window button.aircheck-entry:hover { background: #2b2533; border-color: #9c84ad; }
 .arcade-window button.aircheck-entry:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -2px; }
 

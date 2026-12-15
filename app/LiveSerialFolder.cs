@@ -75,7 +75,7 @@ namespace TouchTypingStudio
             var back = ActionButton("‹  К истории", BackFromSerialFolder);
             back.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(back, Dock.Left); heading.Children.Add(back);
             AutomationProperties.SetAutomationId(back, "SerialFolderBack");
-            var headingText = FolderText("Папка смены", 20, ink, true); headingText.VerticalAlignment = VerticalAlignment.Center;
+            var headingText = FolderText("Папка смены  ·  Вымышленная история", 20, ink, true); headingText.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(headingText, "SerialFolderTitle"); heading.Children.Add(headingText);
             root.Children.Add(heading);
             var workspace = new Grid();

@@ -67,7 +67,7 @@ namespace TouchTypingStudio
             var shade = new Border { Background = new LinearGradientBrush(Color.FromArgb(230, 7, 13, 23), Color.FromArgb(0, 7, 13, 23), 0), IsHitTestVisible = false };
             hero.Children.Add(shade);
             var intro = new StackPanel { Margin = new Thickness(28, 22, 0, 18), Width = 430, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-            var date = ReferenceLabel(serial.S("dateline"), 13, Ui.Brush("#D0D9E5"), true); date.TextWrapping = TextWrapping.Wrap; intro.Children.Add(date);
+            var date = ReferenceLabel(serial.S("dateline") + "  ·  Вымышленная история", 13, Ui.Brush("#D0D9E5"), true); date.TextWrapping = TextWrapping.Wrap; intro.Children.Add(date);
             var title = ReferenceLabel(serial.S("title", SerialPage), 32, Brushes.White, true); title.TextWrapping = TextWrapping.Wrap; title.Margin = new Thickness(0, 8, 0, 0);
             AutomationProperties.SetAutomationId(title, "SerialTitle"); intro.Children.Add(title);
             var lead = ReferenceLabel(serial.S("lead"), 18, Ui.Brush("#F4F2EF"), false); lead.TextWrapping = TextWrapping.Wrap; lead.Margin = new Thickness(0, 12, 0, 0);

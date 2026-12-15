@@ -51,7 +51,8 @@ class BroadcastPage(Gtk.Box):
         veil = box(Gtk.Orientation.VERTICAL, 5, 'broadcast-hero-copy')
         veil.set_halign(Gtk.Align.FILL); veil.set_valign(Gtk.Align.FILL)
         veil.set_hexpand(True); veil.set_vexpand(True)
-        dateline = text(str(serial.get('dateline') or ''), 'broadcast-date')
+        dateline = text(f"{serial.get('dateline') or ''}  ·  Вымышленная история", 'broadcast-date')
+        self.dateline = dateline
         title = text(str(serial.get('title') or 'Второе включение'), 'broadcast-title', wrap=True)
         lead = text(str(serial.get('lead') or ''), 'broadcast-lead', wrap=True)
         lead.set_max_width_chars(55); lead.set_lines(2)
@@ -132,6 +133,7 @@ class BroadcastPage(Gtk.Box):
         nav = row(12, 'shift-folder-nav')
         nav.append(button('‹  К истории', self.close_folder, 'reference-quiet'))
         nav.append(text('Папка смены', 'shift-folder-name'))
+        nav.append(text('Вымышленная история', 'broadcast-date'))
         page.append(nav)
         columns = row(0, 'shift-folder-columns')
         self.folder_list = box(Gtk.Orientation.VERTICAL, 2, 'shift-folder-list')

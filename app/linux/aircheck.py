@@ -9,7 +9,7 @@ from air_source import AirArchive, archive_path, chronicle
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 from practice_widgets import ReferenceCanvas
-from studio_widgets import add, box, button, expand, row, text
+from studio_widgets import add, bind_name, box, button, expand, row, text
 from ui_scale import UiScale
 
 
@@ -137,6 +137,9 @@ class SignalGraph(ReferenceCanvas):
         self.plot = None
         self.set_size_request(-1, 68)
         self.set_can_target(True)
+        self.set_focusable(True)
+        self.add_css_class("aircheck-timeline")
+        bind_name(self, "Шкала записи WGN. Стрелки меняют кадр, пробел включает воспроизведение")
         self.set_hexpand(True)
         click = Gtk.GestureClick.new()
         click.connect("pressed", self.seek)
@@ -151,6 +154,7 @@ class SignalGraph(ReferenceCanvas):
         width = self.get_width()
         if width > 1 and self.owner.archive:
             frame = round(max(0, min(1, x / (width - 1))) * (self.owner.archive.count - 1))
+            self.grab_focus()
             self.owner.seek(frame)
 
     def draw_graph(self, _area, cr, width, height):
@@ -211,6 +215,7 @@ class AircheckWindow(Gtk.Window):
         self.entry_index = 0
         self.view_name = "chronicle"
         self.return_target = None
+        self.held_actions = set()
         self.archive_file = Path(path or archive_path())
         self.css_provider = Gtk.CssProvider()
         css_path = Path(__file__).with_name("aircheck.css")
@@ -262,7 +267,7 @@ class AircheckWindow(Gtk.Window):
                                 text("Чикаго · 22 ноября 1987", "aircheck-kicker", wrap=True),
                                 text("Запись WGN-TV, канал 9", "aircheck-task", wrap=True),
                                 text("Копия с VHS. Время на шкале отсчитывается от начала файла.", "aircheck-help", wrap=True),
-                                text("← → — кадр  ·  Space — воспроизвести", "aircheck-help", wrap=True))
+                                text("← →  кадр  ·  Space  воспроизвести\nEnter  открыть задание", "aircheck-help", wrap=True))
         self.exercise.connect("notify::expanded", lambda *_: self.record_about.set_visible(not self.exercise.get_expanded()))
         side = add(box(Gtk.Orientation.VERTICAL, 11, "aircheck-side"), self.exercise, self.record_about,
                    text("Источник: Wikimedia Commons / FuzzyMemories.TV", "aircheck-help", wrap=True))
@@ -290,9 +295,9 @@ class AircheckWindow(Gtk.Window):
         self.pages.set_vexpand(True)
         self.chronicle_tab = button("Хроника", lambda: self.show_view("chronicle"), "chronicle-tab")
         self.record_tab = button("Запись WGN", lambda: self.show_view("record"), "chronicle-tab")
-        close_button = button("Закрыть  ·  Esc", self.close, "aircheck-control")
+        self.close_button = button("Закрыть  ·  Esc", self.close, "aircheck-control")
         top = add(row(10, "aircheck-top"), text("Архив · 1987", "aircheck-window-title"),
-                  self.chronicle_tab, self.record_tab, expand(box()), close_button)
+                  self.chronicle_tab, self.record_tab, expand(box()), self.close_button)
         root = add(box(Gtk.Orientation.VERTICAL, 0), top, self.pages)
         scaled = UiScale(root, persistent=False)
         application = parent.get_application() if parent else None
@@ -304,6 +309,7 @@ class AircheckWindow(Gtk.Window):
         keys = Gtk.EventControllerKey.new()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.key_pressed)
+        keys.connect("key-released", self.key_released)
         self.add_controller(keys)
         self.connect("close-request", self.on_close)
         self.connect("destroy", self.on_close)
@@ -325,6 +331,8 @@ class AircheckWindow(Gtk.Window):
             self.task.set_label("Не удалось открыть архив WGN. Проверьте файлы приложения.")
             self.feedback.set_label(str(exc))
             self.progress.set_label("АРХИВ")
+            self.exercise.set_expanded(True)
+            self.graph.set_focusable(False)
             for control in (self.play_button, self.back_button, self.next_button, self.confirm_button, self.reset_button):
                 control.set_sensitive(False)
         self.load_chronicle()
@@ -485,7 +493,11 @@ class AircheckWindow(Gtk.Window):
         previous = self.view_name
         self.view_name = name
         self.pages.set_visible_child_name(name)
-        self.chronicle_tab.set_label("← К заметке" if name == "record" else "Хроника")
+        linked = name == "record" and self.return_target is not None
+        self.chronicle_tab.set_label("← К заметке  ·  Esc" if linked else "Хроника")
+        self.close_button.set_label("Закрыть" if linked else "Закрыть  ·  Esc")
+        if name == "record" and self.archive:
+            self.graph.grab_focus()
         for control, selected in ((self.chronicle_tab, name == "chronicle"), (self.record_tab, name == "record")):
             if selected: control.add_css_class("active")
             else: control.remove_css_class("active")
@@ -597,7 +609,7 @@ class AircheckWindow(Gtk.Window):
         self.play_button.set_label("▶  Воспроизвести  ·  Space")
 
     def mark(self):
-        if not self.archive or self.step >= len(self.archive.lessons):
+        if not self.archive or not self.exercise.get_expanded() or self.step >= len(self.archive.lessons):
             return
         self.pause()
         lesson = self.archive.lessons[self.step]
@@ -623,14 +635,20 @@ class AircheckWindow(Gtk.Window):
         self.update_frame()
         self.update_lesson()
 
-    def key_pressed(self, _controller, keyval, _keycode, state):
+    def key_released(self, _controller, _keyval, keycode, _state):
+        self.held_actions.discard(keycode)
+
+    def key_pressed(self, _controller, keyval, keycode, state):
         name = Gdk.keyval_name(keyval)
+        if name in ("Return", "KP_Enter", "space", "Escape"):
+            if keycode in self.held_actions:
+                return True
+            self.held_actions.add(keycode)
         if name == "Escape":
             if self.view_name == "record" and self.return_target is not None: self.show_view("chronicle")
             else: self.close()
             return True
         if self.view_name == "chronicle":
-            focused = self.get_focus()
             if name in ("Left", "Right") and self.chapters:
                 self.select_note(self.current_chapter() + (-1 if name == "Left" else 1))
                 return True
@@ -643,27 +661,32 @@ class AircheckWindow(Gtk.Window):
                 return True
             return False
         if name in ("space", "Left", "Right", "Home", "End", "Return", "KP_Enter") and self.archive:
-            if name in ("Return", "KP_Enter"):
-                focused = self.get_focus()
-                if isinstance(focused, Gtk.Button) and focused not in (self.confirm_button,):
+            focused = self.get_focus()
+            if name in ("Return", "KP_Enter", "space"):
+                # Tab must keep native button and expander activation intact.
+                if isinstance(focused, (Gtk.Button, Gtk.Expander)) and focused is not self.confirm_button:
                     return False
-                self.mark()
-            elif name == "space":
-                focused = self.get_focus()
-                if isinstance(focused, Gtk.Button) and focused is not self.play_button:
-                    return False
-                self.toggle()
-            elif name == "Home": self.seek(0)
-            elif name == "End": self.seek(self.archive.count - 1)
+                if name == "space":
+                    self.toggle()
+                elif not self.exercise.get_expanded():
+                    self.exercise.set_expanded(True)
+                else:
+                    self.mark()
             else:
-                distance = 30 if state & Gdk.ModifierType.SHIFT_MASK else 1
-                self.seek(self.frame + (-distance if name == "Left" else distance))
+                self.graph.grab_focus()
+                if name == "Home": self.seek(0)
+                elif name == "End": self.seek(self.archive.count - 1)
+                else:
+                    distance = 30 if state & Gdk.ModifierType.SHIFT_MASK else 1
+                    self.seek(self.frame + (-distance if name == "Left" else distance))
             return True
         return False
 
     def on_active(self, *_):
-        if not self.get_property("is-active") and self.playing:
-            self.pause()
+        if not self.get_property("is-active"):
+            self.held_actions.clear()
+            if self.playing:
+                self.pause()
 
     def on_close(self, *_):
         if not self.closed:

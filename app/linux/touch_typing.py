@@ -1851,12 +1851,17 @@ class Studio(Gtk.Application):
                 self.broadcast_button = button("", lambda: self.navigate("broadcast"),
                                                "broadcast-entry")
                 face = box(Gtk.Orientation.VERTICAL, 2)
-                add(face, text("Второе включение  →", "broadcast-entry-title"),
+                add(face, text("Второе включение · 5 глав  →", "broadcast-entry-title"),
                     text("Чикаго, 1984 · Вымышленная история", "broadcast-entry-detail"))
                 self.broadcast_button.set_child(face)
-                bind_name(self.broadcast_button, "Второе включение. Чикаго, 1984. Вымышленная история")
+                bind_name(self.broadcast_button, "Второе включение. Чикаго, 1984. Вымышленная история в пяти главах")
                 entries.append(self.broadcast_button)
-            self.aircheck_button = button("Архив 1987  ↗", self.open_aircheck, "aircheck-entry")
+            self.aircheck_button = button("", self.open_aircheck, "aircheck-entry")
+            entry = box(Gtk.Orientation.VERTICAL, 2)
+            add(entry, text("Архив 1987  ↗", "aircheck-entry-title"),
+                text("Запись WGN · Найдите три кадра", "aircheck-entry-detail"))
+            self.aircheck_button.set_child(entry)
+            bind_name(self.aircheck_button, "Архив 1987. Хроника и запись WGN. Найдите три кадра")
             self.aircheck_button.set_halign(Gtk.Align.START)
             self.aircheck_button.set_tooltip_text("Хроника двух перерывов в эфире и покадровый просмотр записи WGN")
             entries.append(self.aircheck_button)

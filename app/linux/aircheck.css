@@ -4,7 +4,7 @@
 .aircheck-window-title { color: #f1f3f5; font-size: 19px; font-weight: 700; }
 .aircheck-window button.chronicle-tab { color: #ccd4dc; background: transparent; border: 0; border-radius: 5px; padding: 8px 14px; font-size: 14px; }
 .aircheck-window button.chronicle-tab.active { color: #f8f6ef; background: #344658; font-weight: 700; }
-.aircheck-window button:focus-visible { outline: 2px solid #d5bd8b; outline-offset: -2px; }
+.aircheck-window .aircheck-timeline:focus, .aircheck-window button:focus-visible { outline: 2px solid #d5bd8b; outline-offset: -2px; }
 .chronicle-body-layout { padding: 24px; }
 .chronicle-copy { padding: 8px 4px; min-width: 290px; }
 .chronicle-when { color: #d7bc8b; font-size: 13px; font-weight: 700; }

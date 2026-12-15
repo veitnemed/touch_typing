@@ -62,6 +62,30 @@ class AircheckQA(EditorWindow):
             yield from self.chord("Tab")
         raise AssertionError(("source control not reachable", target))
 
+    def tab_to_control(self, player, target, reverse=False):
+        for _ in range(24):
+            if target.has_focus():
+                return
+            yield from self.chord("LShift+Tab" if reverse else "Tab")
+        raise AssertionError(("unreachable archive control", target, player.get_focus()))
+
+    def first_enter(self, player):
+        code, = self.chord_codes("Enter")
+        xt.XTestFakeKeyEvent(ptr, code, 1, 0)
+        x.XFlush(ptr)
+        try:
+            yield from self.until(lambda: player.exercise.get_expanded())
+            # Wait past the X11 repeat delay. Repeats must never submit a hidden answer.
+            deadline = time.monotonic() + .85
+            while time.monotonic() < deadline:
+                yield
+            assert player.step == player.misses == 0 and player.graph.has_focus()
+        finally:
+            xt.XTestFakeKeyEvent(ptr, code, 0, 0)
+            x.XFlush(ptr)
+        for _ in range(5): yield
+        assert not player.held_actions
+
     def archive_from_pause(self, view, kind, scale):
         assert view.state.get("paused")
         before = copy.deepcopy(view.state)
@@ -129,6 +153,7 @@ class AircheckQA(EditorWindow):
             self.navigate("home")
             for _ in range(25): yield
             assert self.aircheck_button.get_visible()
+            assert self.aircheck_button.get_child().get_last_child().get_text() == "Запись WGN · Найдите три кадра"
             self.capture_widget_png(output / f"air-home-{scale}.png")
             self.focus_window()
             cards = list(self.home_cards.values())
@@ -262,15 +287,18 @@ class AircheckQA(EditorWindow):
             yield from self.archive_tab_to(player, first["open"])
             yield from self.chord("Enter")
             assert player.view_name == "record" and player.frame == 287 and player.step == 0
+            assert player.graph.has_focus() and not player.exercise.get_expanded()
+            assert "Esc" in player.chronicle_tab.get_label() and "Esc" not in player.close_button.get_label()
             self.capture_widget_png(output / f"air-record-linked-{scale}.png", player)
             yield from self.chord("Esc")
             for _ in range(8): yield
             assert player.view_name == "chronicle" and player.frame == 287 and first["open"].has_focus()
-            assert player.record_tab.grab_focus()
+            yield from self.tab_to_control(player, player.record_tab, reverse=True)
             yield from self.chord("Enter")
             assert player.view_name == "record" and player.frame == 287
-            assert player.record_about.get_visible()
-            player.exercise.set_expanded(True)
+            assert "Esc" in player.close_button.get_label() and "Esc" not in player.chronicle_tab.get_label()
+            assert player.record_about.get_visible() and player.graph.has_focus()
+            yield from self.first_enter(player)
             for _ in range(10): yield
             assert not player.record_about.get_visible()
             assert "чёрного кадра" in player.feedback.get_label()
@@ -291,7 +319,7 @@ class AircheckQA(EditorWindow):
             x.XFlush(ptr)
             for _ in range(10): yield
             assert abs(player.frame - 497) <= 3, player.frame
-            player.set_focus(None)
+            assert player.graph.has_focus()
             yield from self.chord("Home")
             yield from self.chord("Right")
             assert player.frame == 1
@@ -323,7 +351,7 @@ class AircheckQA(EditorWindow):
             assert player.record_tab.grab_focus()
             yield from self.chord("Enter")
             assert player.view_name == "record" and player.frame == stopped_frame
-            player.set_focus(None)
+            assert player.graph.has_focus()
             yield from self.chord("Space")
             assert player.playing
             self.focus_window()
@@ -340,22 +368,44 @@ class AircheckQA(EditorWindow):
                     yield
                 assert not player.playing and player.frame == player.archive.count - 1
             for index, target in enumerate((149, 287, 783)):
-                player.seek(target)
+                keys = (["Home"] + ["LShift+Right"] * 5 + ["Left"],
+                        ["LShift+Right"] * 5 + ["Left"] * 12,
+                        ["End"] + ["LShift+Left"] * 7 + ["Left"])[index]
+                for key in keys:
+                    yield from self.chord(key)
+                assert player.frame == target and player.graph.has_focus(), (player.frame, target)
+                assert player.step == index
                 yield from self.chord("Enter")
                 assert player.step == index + 1
                 if index == 0:
-                    assert player.chronicle_tab.grab_focus()
+                    yield from self.tab_to_control(player, player.chronicle_tab, reverse=True)
                     yield from self.chord("Enter")
                     assert player.view_name == "chronicle" and player.frame == target and player.step == 1
-                    assert player.record_tab.grab_focus()
+                    yield from self.tab_to_control(player, player.record_tab)
                     yield from self.chord("Enter")
                     assert player.view_name == "record" and player.frame == target and player.step == 1
-                    player.set_focus(None)
+                    assert player.graph.has_focus()
                 for _ in range(4): yield
                 self.capture_widget_png(output / f"air-mark-{index + 1}-{scale}.png", player)
             assert "496 кадров" in player.task.get_label() and "16,55" in player.task.get_label()
             assert player.archive.zip.fp is not None
-            player.reset_button.emit("clicked")
+            if scale == 125:
+                x.XResizeWindow.argtypes = [C.c_void_p, C.c_ulong, C.c_uint, C.c_uint]
+                player.unmaximize()
+                assert x.XResizeWindow(ptr, xid, 960, 600)
+                x.XSync(ptr, False)
+                yield from self.until(lambda: 0 < player.get_width() <= 960 and 0 < player.get_height() <= 600)
+                for _ in range(10): yield
+                for control in (player.graph, player.reset_button, player.task, player.close_button):
+                    ok, bounds = control.compute_bounds(player)
+                    assert ok and 0 <= bounds.get_x() and 0 <= bounds.get_y(), (control, bounds)
+                    assert bounds.get_x()+bounds.get_width() <= player.get_width()+1
+                    assert bounds.get_y()+bounds.get_height() <= player.get_height()+1
+                self.capture_widget_png(output / "air-result-compact.png", player)
+                print("ARCHIVE COMPACT", player.get_width(), player.get_height(),
+                      round(player.get_child().factor, 3), flush=True)
+            yield from self.tab_to_control(player, player.reset_button)
+            yield from self.chord("Enter")
             assert player.step == 0 and player.frame == 0 and not player.playing
             archive = player.archive
             yield from self.chord("Esc")
@@ -364,6 +414,8 @@ class AircheckQA(EditorWindow):
             assert player.sound is None and player.picture.get_paintable() is None
             assert player.graph.plot is None and player.graph.cached_texture is None
             self.focus_window()
+            yield from self.until(lambda: self.aircheck_button.has_focus())
+            print("PASS archive entry, Enter, 149 / 287 / 783 by keyboard and return", scale, flush=True)
         # Damaged recording must not take the independent text away.
         from aircheck import AircheckWindow
         with tempfile.TemporaryDirectory(prefix="aircheck-corrupt-") as tmp:
@@ -379,6 +431,7 @@ class AircheckQA(EditorWindow):
             assert broken.chapters[0]["open"] is None and not broken.chapters[0]["picture"].get_visible()
             assert broken.record_tab.grab_focus(); broken.show_view("record")
             assert broken.heading.get_label() == "Запись недоступна"
+            assert broken.exercise.get_expanded() and not broken.graph.get_focusable()
             broken.close()
             for _ in range(6): yield
             (folder / "chronicle.json").write_text("{broken", encoding="utf-8")

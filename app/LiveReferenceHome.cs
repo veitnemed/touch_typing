@@ -394,12 +394,12 @@ namespace TouchTypingStudio
                 var serialEntryContent = new DockPanel();
                 var serialArrow = ReferenceLabel("→", 20, ReferenceAccent, true); DockPanel.SetDock(serialArrow, Dock.Right); serialEntryContent.Children.Add(serialArrow);
                 var serialEntryText = new StackPanel();
-                serialEntryText.Children.Add(ReferenceLabel("Второе включение", 16, ReferenceText, true));
+                serialEntryText.Children.Add(ReferenceLabel("Второе включение · 5 глав", 16, ReferenceText, true));
                 serialEntryText.Children.Add(ReferenceLabel("Чикаго, 1984 · Вымышленная история", 12, ReferenceMuted, false));
                 serialEntryContent.Children.Add(serialEntryText); serialEntry.Content = serialEntryContent;
                 AutomationProperties.SetAutomationId(serialEntry, "LiveSerial");
                 AutomationProperties.SetName(serialEntry, "Второе включение");
-                AutomationProperties.SetHelpText(serialEntry, "Вымышленная история · Чикаго, 1984");
+                AutomationProperties.SetHelpText(serialEntry, "Вымышленная история в пяти главах · Чикаго, 1984");
             }
             var grid = new Grid();
             pageContent.Children.Add(grid);
@@ -518,7 +518,7 @@ namespace TouchTypingStudio
 
             if (!legacyLiveTraining)
             {
-                var aircheck = ActionButton("Архив 1987", OpenLiveAircheck);
+                var aircheck = ActionButton("Архив 1987  ·  Запись WGN  ·  Найдите три кадра", OpenLiveAircheck);
                 aircheck.HorizontalAlignment = HorizontalAlignment.Left;
                 aircheck.Margin = new Thickness(9, 2, 0, 0);
                 AutomationProperties.SetAutomationId(aircheck, "LiveAircheck");

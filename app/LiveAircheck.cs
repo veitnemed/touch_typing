@@ -51,6 +51,7 @@ namespace TouchTypingStudio
             again = MakeButton("Повторить"), close = MakeButton("Закрыть · Esc");
         private readonly StackPanel milestones = new StackPanel();
         private readonly AircheckGraph graph = new AircheckGraph();
+        private readonly Expander exercise = new Expander { Header = "Задание по записи · необязательно", Foreground = Ink };
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         private readonly Stopwatch watch = new Stopwatch();
         private FileStream source;
@@ -111,7 +112,8 @@ namespace TouchTypingStudio
                 feedback.Text = "Проверьте, что файл aircheck/wgn09.air находится рядом с приложением.";
                 playbackNotice.Text = "Запись недоступна. Хронику можно читать отдельно.";
                 explanation.Text = ex.Message;
-                play.IsEnabled = mark.IsEnabled = again.IsEnabled = false;
+                play.IsEnabled = mark.IsEnabled = again.IsEnabled = graph.Focusable = false;
+                exercise.IsExpanded = true;
             }
             LoadChronicle(); ShowView(true);
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!closed && showingChronicle && noteTitles.Count > 0) noteTitles[0].Focus(); }));
@@ -172,7 +174,8 @@ namespace TouchTypingStudio
             legend.Children.Add(Text("ЯРКОСТЬ", 10, B("#c9a773"), true));
             DockPanel.SetDock(legend, Dock.Right); timeLine.Children.Add(legend); AutomationProperties.SetAutomationId(position, "AircheckPosition");
             timeLine.Children.Add(position); Grid.SetRow(timeLine, 1); left.Children.Add(timeLine);
-            graph.Height = 76; graph.Focusable = false; graph.Cursor = Cursors.Hand;
+            graph.Height = 76; graph.Focusable = true; graph.Cursor = Cursors.Hand;
+            AutomationProperties.SetName(graph, "Шкала записи WGN. Стрелки меняют кадр, пробел включает воспроизведение");
             AutomationProperties.SetAutomationId(graph, "AircheckTimeline");
             AutomationProperties.SetName(graph, "Шкала звука и яркости; щёлкните для перехода");
             Grid.SetRow(graph, 2); left.Children.Add(graph);
@@ -193,14 +196,14 @@ namespace TouchTypingStudio
             returnToNote.Visibility = Visibility.Collapsed; returnToNote.HorizontalAlignment = HorizontalAlignment.Left;
             returnToNote.Click += delegate { ReturnToNote(); }; side.Children.Add(returnToNote);
             var content = new StackPanel();
-            var exercise = new Expander { Header = "Задание по записи · необязательно", Foreground = Ink, Content = content };
+            exercise.Content = content;
             AutomationProperties.SetAutomationId(exercise, "AircheckExercise"); side.Children.Add(exercise);
             var mediaSummary = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
             var date = Text("Чикаго · 22 ноября 1987", 15, Ink, true); AutomationProperties.SetAutomationId(date, "AircheckMediaSummary"); date.Margin = new Thickness(0, 0, 0, 8); mediaSummary.Children.Add(date);
             var channel = Text("Запись WGN-TV, канал 9", 14, B("#d3dae2"), true); channel.Margin = new Thickness(0, 0, 0, 8); mediaSummary.Children.Add(channel);
             var medium = Text("Копия с VHS. Время на шкале отсчитывается от начала файла.", 14, B("#c3cdd6"));
             medium.Margin = new Thickness(0, 0, 0, 14); mediaSummary.Children.Add(medium);
-            mediaSummary.Children.Add(Text("← →  кадр  ·  Shift + ← →  30 кадров\nSpace  воспроизвести / пауза", 12, Muted));
+            mediaSummary.Children.Add(Text("← →  кадр  ·  Shift + ← →  30 кадров\nSpace  воспроизвести / пауза\nEnter  открыть задание", 12, Muted));
             side.Children.Add(mediaSummary);
             Action fitSummary = delegate { mediaSummary.Visibility = !exercise.IsExpanded && right.ActualHeight >= 330 ? Visibility.Visible : Visibility.Collapsed; };
             exercise.Expanded += delegate { fitSummary(); }; exercise.Collapsed += delegate { fitSummary(); };
@@ -516,12 +519,16 @@ namespace TouchTypingStudio
             chronicleTab.Background = chronicleView ? B("#344658") : B("#212b36"); recordTab.Background = chronicleView ? B("#212b36") : B("#344658");
             AutomationProperties.SetItemStatus(chronicleTab, chronicleView ? "Выбрано" : "Не выбрано");
             AutomationProperties.SetItemStatus(recordTab, chronicleView ? "Не выбрано" : "Выбрано");
-            returnToNote.Visibility = !chronicleView && frameOrigin != null ? Visibility.Visible : Visibility.Collapsed;
+            bool linked = !chronicleView && frameOrigin != null;
+            returnToNote.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
+            returnToNote.Content = "←  К заметке  ·  Esc";
+            close.Content = linked ? "Закрыть" : "Закрыть · Esc";
+            if (!chronicleView && ready) graph.Focus();
         }
         private void OpenFrame(int target, FrameworkElement origin)
         {
             if (!ready || target < 0 || target >= times.Length) return;
-            frameOrigin = origin; Seek(target); ShowView(false); returnToNote.Focus();
+            frameOrigin = origin; Seek(target); ShowView(false);
         }
         private void ReturnToNote()
         {
@@ -666,7 +673,7 @@ namespace TouchTypingStudio
             }
             explanation.Text = finished ? "IN  " + targets[1] + "   →   OUT  " + targets[2] + "\n" +
                 (String.IsNullOrWhiteSpace(recap) ? "496 кадров  ·  16,55 с" : recap) :
-                "Space — воспроизвести / стоп\n← → — кадр  ·  Shift + ← → — 30 кадров\nHome / End — начало / конец  ·  Esc — выход";
+                "Space — воспроизвести / стоп\n← → — кадр  ·  Shift + ← → — 30 кадров\nHome / End — начало / конец";
             status.Text = finished ? "Пересмотрите запись, повторите разбор или вернитесь к тренировкам." :
                 "Начало записи чёрное: первый сигнал появится раньше изображения. Щёлкните по шкале для перехода.";
             play.Content = playing ? "■  Стоп" : "▶  Воспроизвести";
@@ -687,7 +694,7 @@ namespace TouchTypingStudio
         }
         private void MarkFrame()
         {
-            if (!ready || stage >= 3) return;
+            if (!ready || !exercise.IsExpanded || stage >= 3) return;
             StopPlayback();
             if (frame != targets[stage])
             {
@@ -707,6 +714,8 @@ namespace TouchTypingStudio
         }
         private void OnKey(object sender, KeyEventArgs e)
         {
+            if (e.IsRepeat && (e.Key == Key.Enter || e.Key == Key.Space || e.Key == Key.Escape))
+            { e.Handled = true; return; }
             if (e.Key == Key.Escape)
             {
                 if (!showingChronicle && frameOrigin != null) ReturnToNote(); else Close();
@@ -724,14 +733,17 @@ namespace TouchTypingStudio
                 return;
             }
             if (!ready) return;
-            if (Keyboard.FocusedElement is Button && Keyboard.FocusedElement != mark && (e.Key == Key.Space || e.Key == Key.Enter || e.Key == Key.Return)) return;
+            if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase &&
+                Keyboard.FocusedElement != mark && (e.Key == Key.Space || e.Key == Key.Enter)) return;
             if (e.Key == Key.Space) { TogglePlayback(); e.Handled = true; return; }
             if (e.Key == Key.Enter || e.Key == Key.Return)
             {
-                if (Keyboard.FocusedElement == close || Keyboard.FocusedElement == again || (stage >= 3 && Keyboard.FocusedElement is Button)) return;
-                if (stage < 3) MarkFrame();
+                if (!exercise.IsExpanded) exercise.IsExpanded = true;
+                else if (stage < 3) MarkFrame();
                 e.Handled = true; return;
             }
+            if (e.Key == Key.Home || e.Key == Key.End || e.Key == Key.Left || e.Key == Key.Right)
+                graph.Focus();
             if (e.Key == Key.Home) { Seek(0); e.Handled = true; return; }
             if (e.Key == Key.End) { Seek(times.Length - 1); e.Handled = true; return; }
             if (e.Key != Key.Left && e.Key != Key.Right) return;
@@ -857,6 +869,11 @@ namespace TouchTypingStudio
         internal void SetPosition(int current, int[] targets, int stage)
         { this.current = current; this.targets = targets; this.stage = stage; InvalidateVisual(); }
         protected override AutomationPeer OnCreateAutomationPeer() { return new AircheckGraphPeer(this); }
+        protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
+        {
+            base.OnIsKeyboardFocusedChanged(e);
+            InvalidateVisual();
+        }
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
@@ -884,6 +901,8 @@ namespace TouchTypingStudio
             }
             double cursor = w * times[current] / times[times.Length - 1];
             dc.DrawLine(new Pen(Brushes.White, 1.5), new Point(cursor, 0), new Point(cursor, h));
+            if (IsKeyboardFocused && w > 2 && h > 2)
+                dc.DrawRectangle(null, new Pen(Brushes.Wheat, 2), new Rect(1, 1, w - 2, h - 2));
         }
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
@@ -893,7 +912,7 @@ namespace TouchTypingStudio
             int ms = (int)Math.Round(fraction * times[times.Length - 1]);
             int found = Array.BinarySearch(times, ms), index = found >= 0 ? found : Math.Min(times.Length - 1, ~found);
             if (index > 0 && Math.Abs(times[index - 1] - ms) < Math.Abs(times[index] - ms)) index--;
-            Seek(index); e.Handled = true;
+            Focus(); Seek(index); e.Handled = true;
         }
     }
 }
