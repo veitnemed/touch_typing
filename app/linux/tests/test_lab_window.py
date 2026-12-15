@@ -132,6 +132,40 @@ class LabWindowTest(Studio):
             except Exception:traceback.print_exc()
         self.quit()
         return GLib.SOURCE_REMOVE
+    def type_task_text(self, chord, value):
+        layout = 'ru' if self.lab.state["scene"]["layout"] == 'RU' else 'en'
+        mapping = {" ": "Space", "\n": "Enter"}
+        for row in self.library["keyboard"]:
+            for cap in row:
+                for suffix, prefix in (("", ""), ("Shift", "Shift+")):
+                    character = cap[layout + suffix]
+                    if len(character) == 1:
+                        mapping[character] = prefix + cap["key"]
+        for char in value:
+            if not self.lab.active or self.lab.state.get("limitDecisionPending"):
+                return
+            yield from chord(mapping[char])
+
+    def prepare_tab_search(self, chord, action):
+        """Tab Search needs a query or a code before its final Enter."""
+        from test_chrome_tab_search import documents
+        from test_project_file_practice import active
+        lab = self.lab
+        current, _, _, code = documents(lab.state)
+        if action == "browser-tabs-choose":
+            if active(lab.state)["input"]:
+                yield from chord("Ctrl+A")
+            yield from self.type_task_text(chord, current["url"].split("/")[-2])
+            for _ in active(lab.state)["tabs"]:
+                if lab.state.get("limitDecisionPending"):
+                    return
+                panel = active(lab.state)["tabSearch"]
+                if panel["rows"][panel["selected"]]["url"] == current["url"]:
+                    return
+                yield from chord("Down")
+            raise AssertionError("Current document missing from the matching tabs")
+        yield from self.type_task_text(chord, "control-code" if action == "browser-review-read" else code)
+
     def exercise(self):
         bus=Gio.bus_get_sync(Gio.BusType.SESSION)
         api='org.gnome.Mutter.RemoteDesktop'
@@ -332,7 +366,12 @@ class LabWindowTest(Studio):
                         continue
                     task=lab.state['task']
                     old=lab.state['solved']
-                    if task['keys']:
+                    if task['id'] in ("browser-tabs-choose", "browser-review-read", "browser-review-submit"):
+                        yield from self.prepare_tab_search(chord, task['id'])
+                        if lab.state.get("limitDecisionPending"):
+                            break
+                        yield from chord(task["keys"])
+                    elif task['keys']:
                         for _ in range(28):
                             yield from chord(task['keys'])
                             if not lab.active or lab.state.get('limitDecisionPending') or lab.state['solved'] != old:
@@ -340,21 +379,8 @@ class LabWindowTest(Studio):
                     else:
                         if task['id'].startswith('open-') and not lab.state['scene']['overview']:
                             yield from chord('Super')
-                        layout=self.lab.state['scene']['layout']
-                        mapping={' ':('Space',False),'\n':('Enter',False)}
-                        for items in self.library['keyboard']:
-                            for cap in items:
-                                base=cap['ru' if layout=='RU' else 'en']
-                                shifted=cap['ruShift' if layout=='RU' else 'enShift']
-                                if len(base)==1:mapping[base]=(cap['key'],False)
-                                if len(shifted)==1:mapping[shifted]=(cap['key'],True)
-                        for char in task['text']:
-                            key,shift=mapping[char]
-                            if shift:
-                                yield from chord('Shift+'+key)
-                            else:
-                                yield from chord(key)
-                        if task['id']!='type-code':
+                        yield from self.type_task_text(chord, task['text'])
+                        if lab.active and not lab.state.get("limitDecisionPending") and task['id']!='type-code':
                             yield from chord('Enter')
                     if not lab.active or lab.state.get('limitDecisionPending'):break
                     assert self.lab.state['solved']==old+1, (index,task,self.lab.state['status'],self.lab.state['scene'])
