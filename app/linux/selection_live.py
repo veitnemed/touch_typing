@@ -915,11 +915,11 @@ class ArtifactArt(ReferenceCanvas):
 
 
 def reveal_catalog_card(card, *_):
-    if not card.has_focus():
+    if not card.get_mapped() or not card.get_root() or not card.has_focus():
         return
     def reveal():
         scroller = card.get_ancestor(Gtk.ScrolledWindow)
-        if not scroller or not card.has_focus():
+        if not scroller or not card.get_mapped() or not card.get_root() or not card.has_focus():
             return GLib.SOURCE_REMOVE
         found, bounds = card.compute_bounds(scroller)
         if found:

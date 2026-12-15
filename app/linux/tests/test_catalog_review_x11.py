@@ -1,5 +1,7 @@
 """Two ordinary GTK launches, one disposable profile, real keyboard events."""
+import ctypes as C
 import os
+import traceback
 import subprocess
 import sys
 
@@ -68,11 +70,13 @@ class ReviewRoute(EditorWindow):
         yield from self.tab_to_card(self.live_duration_controls["ten"])
         assert card.get_visible() and self.live_practice_seconds == 600
         yield from self.proof("reopened", scale)
+        print("Opening review from the keyboard", flush=True)
         yield from self.tab_to_card(card)
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         view = self.selection
         assert view.state["lessonId"] == "field-code-07" and not view.state.get("hint")
         assert not view.demo_active
+        assert self.window.get_focus() is view.canvas.desktop, self.window.get_focus()
         for _ in range(4):
             yield from self.chord("F8")
             if view.state["solved"] == 1:
@@ -100,6 +104,24 @@ if __name__ == "__main__":
             subprocess.run([sys.executable, "-B", __file__], env=dict(os.environ, REVIEW_VISIT=visit), check=True)
     else:
         subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+        # Surface the Python call site of GTK criticals on the split CI runner.
+        # GLib's structured log callback is not introspectable by PyGObject.
+        glib = C.CDLL("libglib-2.0.so.0")
+        writer = C.CFUNCTYPE(C.c_int, C.c_uint, C.c_void_p, C.c_size_t, C.c_void_p)
+        glib.g_log_writer_default.argtypes = writer._argtypes_
+        glib.g_log_set_writer_func.argtypes = [writer, C.c_void_p, C.c_void_p]
+        glib.g_log_set_writer_func.restype = None
+        criticals = []
+
+        @writer
+        def write_log(level, fields, size, data):
+            if level & 8:  # G_LOG_LEVEL_CRITICAL
+                criticals.append(level)
+                traceback.print_stack(limit=14)
+            return glib.g_log_writer_default(level, fields, size, data)
+
+        glib.g_log_set_writer_func(write_log, None, None)
         app = ReviewRoute()
         status = app.run([])
+        assert not criticals, "GTK emitted a critical on the ordinary catalog route"
         raise SystemExit(1 if app.smoke_failure else status)
