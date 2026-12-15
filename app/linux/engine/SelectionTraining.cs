@@ -20,7 +20,6 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private readonly Dictionary<string, Score> scores = new();
     private readonly List<ProjectResult> projects = new();
     private readonly Dictionary<string, int> practiceTips = new();
-    private readonly HashSet<string> held = new();
     private readonly object nextLesson = lesson.Next();
     private readonly EditorProject[] projectsDeck = deck;
     private int index;
@@ -53,7 +52,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         if (Finished || paused) return;
         paused = true;
         Freeze(now);
-        held.Clear();
+        ReleaseAll();
     }
 
     internal override void Resume(long now)
@@ -64,7 +63,6 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     }
 
     private bool ShowHint => manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
-    private bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
 
     internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
@@ -76,15 +74,13 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         }
         if (!pressed)
         {
-            if (held.Remove(key) && key is "LCtrl" or "RCtrl" && !Ctrl)
+            if (ReleaseKey(key) && key is "LCtrl" or "RCtrl" && !Ctrl)
                 Track(Project.Active, Project.ReleaseControl(), now);
             return;
         }
-        if (repeat && !held.Contains(key)) return;
-        bool fresh = held.Add(key);
-        if (KeyChord.IsModifier(key) || held.Contains("LSuper") || held.Contains("RSuper")) return;
-        var stroke = new EditorKey(key, Ctrl, held.Contains("LShift") || held.Contains("RShift"),
-            held.Contains("LAlt") || held.Contains("RAlt"), character);
+        if (!PressKey(key, repeat, out bool fresh)) return;
+        if (KeyChord.IsModifier(key) || Super) return;
+        var stroke = Stroke(key, character);
         // A held arrow can extend a selection. Never replay a command, submit
         // a result twice, or let a held key leak across a focus boundary.
         bool repeatEdit = Project is CellProject { Editing: true } && !stroke.Ctrl &&
@@ -110,7 +106,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var action = Project is CellProject cell ? cell.Press(stroke, now) : Project.Press(stroke);
         if (diagnostic != null)
         {
-            if (diagnostic.ProblemsFocused != problemsFocused) held.RemoveWhere(EditorKey.IsMotion);
+            if (diagnostic.ProblemsFocused != problemsFocused) StopRepeats();
             if (diagnostic.Activity != activity)
             {
                 startedProject = true;
@@ -147,7 +143,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
             {
                 // Commit the old artifact first. A key held through the last
                 // paste or run must never act on the next document.
-                held.Clear();
+                ReleaseAll();
                 startedProject = false;
                 index++;
             }
@@ -159,7 +155,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         // A held arrow belongs to its original editor. Repeats must not
         // collapse a selection or move the caret in the newly active file.
         if (previousFile != Project.Active && Project is not DiagnosticProject { ProblemsFocused: true })
-            held.RemoveWhere(EditorKey.IsMotion);
+            StopRepeats();
         if (action.Shortcut == null) return;
         if (action.Failed)
         {

@@ -24,6 +24,25 @@ internal sealed class LiveAccess(bool archive, StudioProfile profile)
 internal abstract class EditorSession
 {
     internal readonly string session = Guid.NewGuid().ToString("N");
+
+    // Repeats need a physical key-down in the same focus context. Modifier
+    // state persists while switching tabs (e.g. holding Ctrl for PageDown).
+    private readonly HashSet<string> held = [];
+    protected bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
+    protected bool Shift => held.Contains("LShift") || held.Contains("RShift");
+    protected bool Alt => held.Contains("LAlt") || held.Contains("RAlt");
+    protected bool Super => held.Contains("LSuper") || held.Contains("RSuper");
+    protected int HeldCount => held.Count;
+    protected bool PressKey(string key, bool repeat, out bool fresh)
+    {
+        fresh = !repeat && held.Add(key);
+        return fresh || held.Contains(key);
+    }
+    protected bool ReleaseKey(string key) => held.Remove(key);
+    protected void ReleaseAll() => held.Clear();
+    protected void StopRepeats() => held.RemoveWhere(key => !KeyChord.IsModifier(key));
+    protected EditorKey Stroke(string key, string character) => new(key, Ctrl, Shift, Alt, character);
+
     internal abstract bool Finished { get; }
     internal LivePractice Practice { get; set; }
     internal abstract LiveSample Sample { get; }

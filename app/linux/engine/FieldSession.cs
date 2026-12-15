@@ -18,7 +18,6 @@ internal sealed record FieldFrame(string Task, string Feedback, string Hint, boo
 internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSession
 {
     internal bool? ChapterReplay => entry.Story?.Replay;
-    private readonly HashSet<string> held = [];
     private readonly EditorLesson score = entry.ScoreKey(windows);
     private bool paused, started, newRecord, pauseAfterInteraction;
     private long elapsed, since;
@@ -40,13 +39,9 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
     protected virtual bool DesktopKey(EditorKey key) => false;
     protected virtual bool ToggleLauncher() => false;
     private bool launcherPending;
-    protected bool Shift => held.Contains("LShift") || held.Contains("RShift");
-    private bool Super => held.Contains("LSuper") || held.Contains("RSuper");
     protected virtual bool Released() => false;
     protected virtual bool RepeatText(EditorKey key) => false;
     protected virtual void CancelSwitch() { }
-    protected bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
-    protected bool Alt => held.Contains("LAlt") || held.Contains("RAlt");
     internal override bool Paused => paused;
     internal override int PreviewIndex => Solved;
     protected abstract string Outcome { get; }
@@ -60,7 +55,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
 
         if (!pressed)
         {
-            if (!held.Remove(key)) return;
+            if (!ReleaseKey(key)) return;
             if (key is "LSuper" or "RSuper" && launcherPending && !Super)
             {
                 launcherPending = false;
@@ -69,12 +64,11 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
             if (Released()) RecordAction(now);
             return;
         }
-        if (repeat && !held.Contains(key)) return;
-        bool fresh = held.Add(key);
-        if (fresh && key is "LSuper" or "RSuper") launcherPending = held.Count == 1;
+        if (!PressKey(key, repeat, out bool fresh)) return;
+        if (fresh && key is "LSuper" or "RSuper") launcherPending = HeldCount == 1;
         else if (fresh) launcherPending = false;
         if (KeyChord.IsModifier(key) || key is "NumLock" or "CapsLock" or "ScrollLock") return;
-        var k = new EditorKey(key, Ctrl, Shift, Alt, character);
+        var k = Stroke(key, character);
         if (!fresh && (!RepeatText(k) && !k.Motion && key is not ("Delete" or "Backspace") || k.Ctrl || k.Alt)) return;
         InputTime = now;
         CompleteInteraction(Super ? fresh && DesktopKey(k) : Input(k), now);
@@ -107,7 +101,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         if (Finished)
         {
             elapsed += Math.Max(0, now - since);
-            held.Clear();
+            ReleaseAll();
         }
     }
 
@@ -117,7 +111,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         elapsed = Time(now);
         paused = true;
         launcherPending = false;
-        held.Clear();
+        ReleaseAll();
         CancelSwitch();
     }
 

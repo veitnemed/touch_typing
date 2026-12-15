@@ -117,6 +117,7 @@ internal sealed partial class FieldBoard : FieldSession
 
     private void SwitchContent(FieldPage next, bool focusHost)
     {
+        if (next != Page) StopRepeats();
         changeTyping = false;
         if (IssueOpen) Page.Document.Mark(-1, -1);
         SaveBrowserAddress();

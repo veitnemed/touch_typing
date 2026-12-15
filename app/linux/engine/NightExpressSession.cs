@@ -20,7 +20,6 @@ internal sealed partial class NightExpressSession : EditorSession
     private readonly ExpressNotebook book;
     private readonly AssemblyDocument[] files;
     private readonly ExpressFind[] searches;
-    private readonly HashSet<string> held = [];
     private readonly List<int> recent = [0, 1, 2, 3];
     private int Active => recent[0];
     private AssemblyDocument Document => files[Active];
@@ -54,7 +53,7 @@ internal sealed partial class NightExpressSession : EditorSession
     {
         elapsed = Time(now);
         runningSince = null;
-        held.Clear();
+        ReleaseAll();
         preview = -1;
     }
 
@@ -72,22 +71,19 @@ internal sealed partial class NightExpressSession : EditorSession
         if (Solved > 0) runningSince = now;
     }
 
-    private bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
 
     internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
         if (paused || Finished || string.IsNullOrEmpty(key)) return;
         if (!pressed)
         {
-            if (held.Remove(key) && preview >= 0 && !Ctrl) Activate(recent[preview]);
+            if (ReleaseKey(key) && preview >= 0 && !Ctrl) Activate(recent[preview]);
             return;
         }
-        if (repeat && !held.Contains(key)) return;
-        bool fresh = held.Add(key);
-        if (KeyChord.IsModifier(key) || held.Contains("LSuper") || held.Contains("RSuper") ||
+        if (!PressKey(key, repeat, out bool fresh)) return;
+        if (KeyChord.IsModifier(key) || Super ||
             key is "NumLock" or "CapsLock" or "ScrollLock") return;
-        var k = new EditorKey(key, Ctrl, held.Contains("LShift") || held.Contains("RShift"),
-            held.Contains("LAlt") || held.Contains("RAlt"), character);
+        var k = Stroke(key, character);
         bool typed = Active == 0 && book.Editor.Editing && !k.Ctrl && !k.Alt &&
             (k.Printable.HasValue || !string.IsNullOrEmpty(k.Character) || k.Bare && k.Enter);
         if (!fresh && (!typed && !k.Motion && key is not ("Backspace" or "Delete") || k.Alt)) return;
@@ -124,7 +120,7 @@ internal sealed partial class NightExpressSession : EditorSession
         preview = -1;
         if (next == Active) return;
         if (next == book.Source || next == 0 && clipboard.Text.Length > 0) Practice?.Used(LiveSkillMap.Tabs);
-        held.RemoveWhere(EditorKey.IsMotion);
+        StopRepeats();
         if (Active == 0) book.Editor.Blur();
         recent.Remove(next);
         recent.Insert(0, next);
@@ -173,7 +169,7 @@ internal sealed partial class NightExpressSession : EditorSession
         if (paused || Finished || preview >= 0 || Active != 0) return false;
         interactionTime = now;
         feedback = "";
-        return book.Editor.Pointer(action, cell, offset, anchor, id, held.Contains("LShift") || held.Contains("RShift"));
+        return book.Editor.Pointer(action, cell, offset, anchor, id, Shift);
     }
 
     private void NotebookGrade(bool accepted, ExpressCopy source)

@@ -3,7 +3,8 @@ import os
 import subprocess
 import sys
 
-from test_preview2_native import QA
+from test_preview2_native import QA, codes
+from test_field_editor_navigation_evidence import current_window
 from test_selection_live_x11 import EditorWindow
 from gi.repository import Gtk
 
@@ -29,6 +30,32 @@ class ReviewRoute(EditorWindow):
         expected = ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + [
             "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
         assert enabled == expected, enabled
+
+    def hold_across_tabs(self, view):
+        # Use the tab handler while holding a real X11 key. An extra physical
+        # digit can stop XKB repeat before the editor sees the switch.
+        count = self.received.get((codes["Right"], True), 0)
+        first = current_window(view.state)["url"]
+        yield from self.physical("Right", True)
+        try:
+            yield from self.until(lambda: self.received[(codes["Right"], True)] >= count + 2)
+            assert current_window(view.state)["bodyCursor"] >= 2
+            view.select_tab(1)
+            yield from self.until(lambda: current_window(view.state)["url"] != first)
+            before = current_window(view.state)
+            count = self.received[(codes["Right"], True)]
+            yield from self.until(lambda: self.received[(codes["Right"], True)] >= count + 2)
+        finally:
+            yield from self.physical("Right", False)
+        after = current_window(view.state)
+        for key in ("url", "bodyCursor", "bodyAnchor", "body"):
+            assert before.get(key) == after.get(key), key
+        yield from self.chord("Right")
+        assert current_window(view.state)["bodyCursor"] == before["bodyCursor"] + 1
+        yield from self.chord("LAlt+1")
+        assert current_window(view.state)["url"] == first
+        assert not view.state["solved"] and not view.state["errors"]
+        print("PASS held arrow repeated in the first document only, fresh press accepted", flush=True)
 
     def exercise(self):
         first = os.environ["REVIEW_VISIT"] == "first"
@@ -89,6 +116,7 @@ class ReviewRoute(EditorWindow):
         assert view.state["lessonId"] == "field-code-07" and not view.state.get("hint")
         assert not view.demo_active
         assert self.window.get_focus() is view.canvas.desktop, self.window.get_focus()
+        yield from self.hold_across_tabs(view)
         for _ in range(4):
             yield from self.chord("F8")
             if view.state["solved"] == 1:
