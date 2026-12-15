@@ -412,10 +412,18 @@ class LabWindowTest(Studio):
                     assert self.lab.result and self.lab.state['seconds']==180
                     results=self.call('lab-result')
                     assert results['completed'] and results['record']>=results['solved']
-                    panel=self.lab.modal_layer.get_first_child()
-                    found,bounds=panel.compute_bounds(self.window)
-                    assert found and bounds.get_width()<=710, bounds
-                    assert abs(bounds.get_x()+bounds.get_width()/2-self.window.get_width()/2)<18, bounds
+                    panel = self.lab.modal_layer.get_first_child()
+                    deadline = time.monotonic() + 5
+                    # The engine can acknowledge the saved result before
+                    # GTK has allocated the new result panel.
+                    while not panel.get_mapped() or panel.get_width() <= 0 or panel.get_height() <= 0:
+                        assert time.monotonic() < deadline, "saved result panel did not appear"
+                        yield
+                    found, bounds = panel.compute_bounds(self.window)
+                    geometry = (bounds.get_x(), bounds.get_width(), self.window.get_width())
+                    print("TIMED panel x, width and client width", geometry, flush=True)
+                    assert found and 0 < bounds.get_width() <= 710, geometry
+                    assert abs(bounds.get_x() + bounds.get_width() / 2 - self.window.get_width() / 2) < 18, geometry
                     capture_png(Path(os.environ.get('TOUCH_TYPING_QA_OUTPUT',str(Path(__file__).parent)))/'lab-result.png')
                     print('PASS full180s record',results['solved'],results['errors'],results['record'],flush=True)
                     print(json.dumps(dict(seconds=self.lab.state['seconds'], episodes=transitions,

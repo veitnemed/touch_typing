@@ -137,9 +137,12 @@ def run(archive, proof):
                             log = (report.parent / row["log"]).read_text(errors="replace")
                             print("FAILED", row["name"], log[:900], flush=True)
                             for line in log.splitlines():
-                                if "Error" in line or 'File "' in line or "assert " in line:
+                                if "Error" in line or 'File "' in line or "assert " in line or "TIMED" in line:
                                     print("DETAIL", line[:520], flush=True)
                     if summary["status"] != "passed":
+                        failed_frame = report.parent / "failure-window.png"
+                        if failed_frame.is_file():
+                            shutil.copyfile(failed_frame, proof / failed_frame.name)
                         compositor = report.parent / "compositor.log"
                         if compositor.exists():
                             print("GNOME", compositor.read_text(errors="replace")[-1200:], flush=True)
