@@ -139,6 +139,10 @@ def run(archive, proof):
                             for line in log.splitlines():
                                 if "Error" in line or 'File "' in line or "assert " in line:
                                     print("DETAIL", line[:520], flush=True)
+                    if summary["status"] != "passed":
+                        compositor = report.parent / "compositor.log"
+                        if compositor.exists():
+                            print("GNOME", compositor.read_text(errors="replace")[-1200:], flush=True)
                     status_rect(window, "Отчёт ")
                     assert summary["status"] == "passed"
                     assert returned, "running status should survive leaving settings"

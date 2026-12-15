@@ -192,11 +192,13 @@ class LabWindowTest(Studio):
                         assert time.monotonic() < deadline, ("undelivered editor key", key, down)
                         yield
                 if captured:
-                    for _ in range(100):
-                        if self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"]:
-                            break
+                    deadline = time.monotonic() + 4
+                    while (self.received.get(observed, 0) == count and self.lab.active
+                           and not self.lab.state["paused"]):
+                        assert time.monotonic() < deadline, ("undelivered key", key, down, label,
+                            self.lab.state["mission"], self.lab.state["solved"], self.lab.state["task"]["id"],
+                            self.window.is_active(), self.lab.waiting_capture)
                         yield
-                    assert self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"], ("undelivered key", key, down)
             yield from self.wait_for_practice_input()
         def hold(key, presses=3):
             observed = (keycodes[key] + 8, True)
@@ -346,7 +348,9 @@ class LabWindowTest(Studio):
                         assert self.lab.state['scene']['windows'][0]['panel']
                         yield from chord('Ctrl+J')
                 transitions = 0
-                for _ in range(100000 if '--timed' in sys.argv else 24):
+                timed = '--timed' in sys.argv
+                next_action = time.monotonic()
+                for _ in range(100000 if timed else 24):
                     lab=self.lab
                     if not lab.active or lab.state.get('limitDecisionPending'):
                         break
@@ -364,6 +368,14 @@ class LabWindowTest(Studio):
                         assert self.lab is lab and lab.state['solved'] == solved
                         transitions += 1
                         continue
+                    if timed:
+                        # Keep a steady pace for the wall-clock exercise. All
+                        # press and release acknowledgements are still required.
+                        while time.monotonic() < next_action and not lab.state.get('limitDecisionPending'):
+                            yield
+                        if lab.state.get('limitDecisionPending'):
+                            break
+                        next_action = time.monotonic() + 1.5
                     task=lab.state['task']
                     old=lab.state['solved']
                     if task['id'] in ("browser-tabs-choose", "browser-review-read", "browser-review-submit"):
@@ -387,6 +399,7 @@ class LabWindowTest(Studio):
                 yield
                 if '--timed' in sys.argv:
                     assert transitions > 0, "no episode boundary in the three-minute session"
+                    assert self.lab.state["solved"] >= 80, self.lab.state["solved"]
                     print("PASS timed episode transitions", transitions, flush=True)
                     assert self.lab.state.get('limitDecisionPending') and self.lab.state['seconds']==180
                     assert self.lab.state.get('limitReached') == 'timer'
