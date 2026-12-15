@@ -100,7 +100,7 @@ internal sealed partial class PracticeService
         string command = Text(message, "command");
         // A retry gets its own profile-write decision. Earlier read or save
         // errors cannot invalidate a result that was already saved.
-        if (command is "typing-stop" or "typing-suspend" or "typing-discard") store.ClearError();
+        if (command is "typing-stop" or "typing-suspend" or "typing-discard" or "typing-forget") store.ClearError();
         FlushTypingKeyAccuracyAtBoundary(command);
         if (command == "typing-discard")
         {
@@ -109,8 +109,11 @@ internal sealed partial class PracticeService
             review = null;
             return "ok";
         }
-        if (freshAttempts && command == "typing-continue")
-            throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
+        if (command == "typing-forget")
+        {
+            ForgetSavedClassic(message);
+            return "ok";
+        }
         if (freshAttempts && command == "typing-start" && MixedTypingRun.IsRetiredCommandMode(Text(message, "mode")))
             throw new InvalidOperationException(MixedTypingRun.CommandModeNotice);
         string alt = Text(message, "rightAltMode");
@@ -459,7 +462,8 @@ internal sealed partial class PracticeService
                 // a pause in this process. Re-read the atomic persisted checkpoint.
                 profile = store.Read();
                 if (store.Error != null) throw new InvalidOperationException(store.Error);
-                RequireRequestedTypingDraft(message, profile.ClassicTypingDraft);
+                if (freshAttempts) RequireSavedClassic(message, profile.ClassicTypingDraft);
+                else RequireRequestedTypingDraft(message, profile.ClassicTypingDraft);
                 if (MixedTypingRun.NeedsSystemCapture(profile.ClassicTypingDraft) && !Flag(message, "systemCapture"))
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
                 if (ContinueMixedTyping(message)) return TypingState(message);
@@ -488,7 +492,8 @@ internal sealed partial class PracticeService
                 return "ok";
             case "typing-pause": SuspendTyping(close: false); break;
             case "typing-suspend":
-                SuspendTyping();
+                if (freshAttempts && Flag(message, "saveForLater")) SaveClassicForLater(message);
+                else SuspendTyping();
                 if (StorageError is { } suspendError) throw new InvalidOperationException(suspendError);
                 if (!freshAttempts) break;
                 var abandoned = TypingState(message);

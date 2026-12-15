@@ -92,7 +92,7 @@ class TypingSession:
         self.phase = None
         receive(state)
 
-    def finish(self, operation, layout, wants_result, receive):
+    def finish(self, operation, layout, wants_result, receive, **options):
         # Pending input still reaches the engine before the exit operation;
         # only its old view callbacks are discarded.
         self.reset()
@@ -104,7 +104,7 @@ class TypingSession:
             else:
                 receive(None)
 
-        self.request(operation, stopped, snapshot=False, layout=layout)
+        self.request(operation, stopped, snapshot=False, layout=layout, **options)
 
     def input(self, event, receive, edit=None):
         if edit is None:

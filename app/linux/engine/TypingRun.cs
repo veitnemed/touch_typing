@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
@@ -106,6 +108,9 @@ internal sealed partial class TypingRun
 
     internal static object Catalog(StudioProfile profile, bool allowContinuation) => new
     {
+        // A desktop card still starts a fresh attempt. Only the separate
+        // Continue action may target a specific saved classic exercise.
+        savedClassic = allowContinuation ? null : DraftHeader(profile.ClassicTypingDraft),
         reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
         draft = allowContinuation ? DraftHeader(profile.ClassicTypingDraft) ?? MixedTypingRun.DraftSummary(profile.ClassicTypingDraft) : null,
         modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
@@ -728,6 +733,9 @@ internal sealed partial class TypingRun
         Resume();
     }
 
+    internal static string DraftRevision(string json) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+
     internal static object DraftHeader(string json)
     {
         if (string.IsNullOrEmpty(json) || json.Length > MaxLessonDraftLength) return null;
@@ -749,7 +757,7 @@ internal sealed partial class TypingRun
                 total < cycles * bounds.Min || total > cycles * bounds.Max ||
                 (!wholeLesson && json.Length > MaxClassicDraftLength) ||
                 done < 0 || done >= total || timeLimit is < 0 or > 3600 || level is < 0 or > 2) return null;
-            return new { id, mode, title, done, total, cycle, cycles, timeLimit, level };
+            return new { id, mode, title, done, total, cycle, cycles, timeLimit, level, revision = DraftRevision(json) };
         }
         catch (JsonException) { return null; }
     }
@@ -812,6 +820,7 @@ internal sealed partial class TypingRun
             progressDone = classic?.Count ?? continuous?.AcceptedUnits ?? 0L, progressTotal = PlannedUnits,
             progressFraction = classic == null ? 0 : (double)classic.Count / classic.Total,
             progressVisible = classic != null, infinite = classic == null,
+            canSaveForLater = HasFiniteDraft,
             cycle = classic?.Cycle ?? 0, cycles = CycleCount, cycleLengths = classic?.Lengths ?? [],
             // This compatibility alias must not expose fragment-local resets to older clients.
             fragmentProgress = classic == null ? 0 : (double)classic.Count / classic.Total,

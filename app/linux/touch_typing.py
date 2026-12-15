@@ -2050,12 +2050,12 @@ class Studio(Gtk.Application):
             return False
 
     def engine_options(self, operation, payload):
-        if operation in ("typing-start", "typing-review-start", "typing-key-review-start"):
+        if operation in ("typing-start", "typing-continue", "typing-review-start", "typing-key-review-start"):
             payload["pauseOnError"] = True
-        if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-review-start", "typing-key-review-start"):
+        if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-continue", "typing-review-start", "typing-key-review-start"):
             payload["physicalHands"] = True
         if operation in ("configure", "inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start",
-                         "typing-review-start", "typing-key-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
+                         "typing-continue", "typing-review-start", "typing-key-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
             payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
         return payload
 
@@ -2344,7 +2344,7 @@ class Studio(Gtk.Application):
         elif page == "shortcuts":
             self.start_button.grab_focus()
         elif page == "typing":
-            focused = self.typing_rows.get(self.typing_choice)
+            focused = self.typing_continue or self.typing_rows.get(self.typing_choice)
             if focused is not None and focused.get_mapped():
                 focused.grab_focus()
             else:
@@ -3254,16 +3254,30 @@ class Studio(Gtk.Application):
         dialog.add_css_class("studio-dialog")
         if self.window.has_css_class("reference-light"):
             dialog.add_css_class("light-dialog")
-        dialog.set_property("secondary-text", "Следующий запуск начнётся с первого задания.")
-        dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Закрыть", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        draft = None
+        if self.workout == "typing" and self.state.get("canSaveForLater"):
+            previous = self.library["typing"].get("savedClassic")
+            replace = previous if previous and previous["id"] != self.state["id"] else None
+            draft = dict(saveForLater=True, replaceRevision=replace["revision"] if replace else "")
+            detail = "При следующем запуске откройте «Печать» и выберите «Продолжить»."
+            if replace:
+                detail += f' Это заменит сохранённое занятие «{replace["title"]}» ({replace["done"]}/{replace["total"]}).'
+            dialog.set_property("secondary-text", detail)
+            dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Закрыть без сохранения", Gtk.ResponseType.REJECT)
+            dialog.add_button("Сохранить и закрыть", Gtk.ResponseType.ACCEPT).add_css_class("suggested-action")
+        else:
+            dialog.set_property("secondary-text", "Следующий запуск начнётся с первого задания.")
+            dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Закрыть", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         def answer(widget, response):
             widget.destroy()
             self.close_dialog = None
-            if response == Gtk.ResponseType.ACCEPT:
+            if response == Gtk.ResponseType.ACCEPT or draft and response == Gtk.ResponseType.REJECT:
                 if self.workout == "typing":
-                    self.stop(show_result=False, after=self.close_typing_window)
+                    self.stop_typing_session(False, False, False, draft if response == Gtk.ResponseType.ACCEPT else None,
+                                             after=self.close_typing_window)
                 else:
                     self.close_typing_window()
         dialog.connect("response", answer)
@@ -3515,7 +3529,7 @@ class Studio(Gtk.Application):
 
     def stop(self, completed=False, show_result=True, *, save_typing=False, after=None):
         if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
-            self.stop_typing_session(completed, show_result, save_typing, after)
+            self.stop_typing_session(completed, show_result, save_typing, after=after)
             return
         self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         previous = self.workout
@@ -3540,7 +3554,7 @@ class Studio(Gtk.Application):
             else:
                 self.change_group()
 
-    def stop_typing_session(self, completed, show_result, save, after):
+    def stop_typing_session(self, completed, show_result, save, draft=None, *, after):
         if self.typing_save_panel:
             return
         if after is not None:
@@ -3553,7 +3567,7 @@ class Studio(Gtk.Application):
         if self.workout == "typing":
             self.practice_content.set_sensitive(False)
             self.practice_pause_layer.set_sensitive(False)
-            self.typing_save_attempt = (completed, show_result, save)
+            self.typing_save_attempt = (completed, show_result, save, draft)
         settings = (self.typing_level.get_selected(), self.typing_time.get_selected(), self.typing_cycles.get_selected())
 
         def finished(result=None):
@@ -3567,7 +3581,8 @@ class Studio(Gtk.Application):
                 self.build_result("typing", result, settings, completed)
 
         operation = "typing-stop" if show_result or save else "typing-suspend"
-        self.typing_session.finish(operation, self.layout, lambda: show_result and not self.typing_close_after, finished)
+        self.typing_session.finish(operation, self.layout, lambda: show_result and not self.typing_close_after,
+                                   finished, **(draft or {}))
 
     def clear_typing_session(self):
         self.typing_session.reset()
@@ -4429,6 +4444,23 @@ class Studio(Gtk.Application):
             settings_row.append(expand(add(box(gap=3), text(name, "muted"), field)))
         expander_content(self.typing_settings, add(box(Gtk.Orientation.VERTICAL, 6, "typing-options"),
                                                    self.typing_exam_toggle, settings_row))
+        def name_dropdown(field, caption):
+            # GTK 4.14 places focus on the internal button when tabbing.
+            # Set the name when mapped as the expander can unroot the child.
+            def announce(*_):
+                toggle = field.get_first_child()
+                if isinstance(toggle, Gtk.Button):
+                    choice = field.get_selected_item()
+                    value = choice.get_string() if choice is not None else ""
+                    bind_name(toggle, f"{caption} · {value}")
+                    toggle.update_property([Gtk.AccessibleProperty.DESCRIPTION], [caption])
+
+            field.connect("map", announce)
+            field.connect("notify::selected", announce)
+
+        name_dropdown(self.typing_cycles, "Объём занятия")
+        name_dropdown(self.typing_level, "Сложность")
+        name_dropdown(self.typing_time, "Таймер")
         self.typing_summary = text("", "muted", wrap=True)
         def summarize(*_):
             index = self.typing_cycles.get_selected()
@@ -4438,15 +4470,6 @@ class Studio(Gtk.Application):
             self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
             level = self.typing_level.get_selected_item().get_string()
             self.typing_settings.set_label(f"Параметры занятия  ·  {level}  ·  {caption}")
-            # GTK 4.14 focuses the internal toggle, not the DropDown.
-            for field, name, value in ((self.typing_cycles, "Объём занятия", caption),
-                                       (self.typing_level, "Сложность", level),
-                                       (self.typing_time, "Таймер", timer)):
-                toggle = field.get_first_child()
-                if isinstance(toggle, Gtk.ToggleButton):
-                    toggle.reset_relation(Gtk.AccessibleRelation.LABELLED_BY)
-                    bind_name(toggle, f"{name} · {value}")
-                    toggle.update_property([Gtk.AccessibleProperty.DESCRIPTION], [name])
             self.typing_settings.set_tooltip_text("Настройки упражнения «" + title + "»")
             if mode in self.typing_exams:
                 exam = self.typing_exams[mode]
@@ -4476,6 +4499,9 @@ class Studio(Gtk.Application):
         heading = catalog_heading("Печать", tabs)
         self.typing_heading = heading.get_first_child()
         self.typing_prep.append(heading)
+        self.typing_continue = None
+        if catalog.get("savedClassic"):
+            self.add_saved_classic(catalog["savedClassic"])
         self.typing_prep.append(self.course_languages)
         self.typing_prep.append(self.practice_languages)
         self.typing_prep.append(self.typing_settings)
@@ -5360,6 +5386,70 @@ class Studio(Gtk.Application):
             self.typing_pause()
             self.message("Захват системных клавиш прерван. Продолжите занятие, чтобы запросить его снова.")
         return GLib.SOURCE_REMOVE
+
+    def add_saved_classic(self, item):
+        title = item["title"]
+        progress = f'цикл {item["cycle"]}/{item["cycles"]} · {item["done"]}/{item["total"]}'
+        summary = text(f"{title} · {progress}", "muted")
+        summary.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        summary.set_max_width_chars(55)
+        summary.set_tooltip_text(title)
+        resume = button("Продолжить", lambda: self.continue_classic(item), "reference-primary")
+        bind_name(resume, f"Продолжить · {title} · {progress}")
+        forget = button("Отказаться", lambda: self.forget_classic(item), "reference-quiet")
+        bind_name(forget, "Отказаться от сохранённого занятия")
+        strip = add(row(12), summary, resume, forget)
+        strip.set_halign(Gtk.Align.CENTER)
+        self.typing_prep.append(strip)
+        self.typing_continue = resume
+
+    def forget_classic(self, item):
+        if self.workout or self.typing_session.phase or self.close_dialog is not None:
+            return
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
+                                   message_type=Gtk.MessageType.QUESTION, text="Отказаться от занятия?")
+        dialog.add_css_class("studio-dialog")
+        if self.window.has_css_class("reference-light"):
+            dialog.add_css_class("light-dialog")
+        dialog.set_property("secondary-text", f'Пройдено {item["done"]} из {item["total"]}. '
+                            'Сохранённая позиция будет удалена. Результат в историю не попадёт.')
+        dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Отказаться", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def answer(widget, response):
+            widget.destroy()
+            self.close_dialog = None
+            if response == Gtk.ResponseType.ACCEPT and self.ensure_menu_engine():
+                if self.call("typing-forget", id=item["id"], revision=item["revision"]) == "ok":
+                    self.navigate("typing")
+                    return
+            self.typing_continue.grab_focus()
+
+        dialog.connect("response", answer)
+        self.close_dialog = dialog
+        dialog.present()
+
+    def continue_classic(self, item):
+        if self.workout or self.typing_session.phase or not self.ensure_menu_engine():
+            return
+        self.release_system_typing_capture()
+        self.bilingual_input_layout = self.native_layout()
+        self.layout = self.bilingual_input_layout or self.sources.guess(self.layout)
+        self.show_layout()
+
+        def opened(state):
+            mode = state["mode"]
+            if mode in self.typing_indexes:
+                self.typing_pick.set_selected(self.typing_indexes[mode])
+            self.typing_choice = mode
+            self.typing_origin = None
+            self.typing_start_options = dict(mode=mode, layout=self.layout, level=state["level"],
+                                             cycles=state["cycles"], seconds=state["timeLimit"],
+                                             infinite=False, trueType=state.get("trueType", False), examMode=False)
+            self.accept_typing_run(state)
+
+        self.open_typing_session("typing-continue", opened, id=item["id"], revision=item["revision"], layout=self.layout)
 
     def start_typing(self, *, exam_mode=None, replay=None, true_type=False, editor_origin=None):
         if self.typing_session.phase:

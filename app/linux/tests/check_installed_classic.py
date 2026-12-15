@@ -101,7 +101,7 @@ def close_studio(server, window):
     dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
     server.sync()
     print("DIALOG", [(n[:80], f) for n, f in accessible() if f or "запуск" in n or "Закрыть" in n], flush=True)
-    reach(server, "Закрыть")
+    reach(server, "Сохранить и закрыть")
     press(server, "Return")
     wait_for(lambda: not find_window(server), "app remained open")
 
@@ -126,20 +126,72 @@ def run(server, app, menu, desktop, env, proof):
             print("PROGRESS", len(entered), total, flush=True)
     print("PROGRESS boundary", len(entered), total, stream(), flush=True)
     assert 350 <= len(entered) <= 550 and stream()[3] == "2"
+    picture(window, proof / "04-boundary.png")
     for _ in range(7):
         entered += next_char(server, len(entered), total)
     wait_for(lambda: stream() and stream()[:2] == (len(entered), total), "lost progress")
+    before = stream()
     picture(window, proof / "05-before.png")
     close_studio(server, window)
     wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
     saved = ElementTree.parse(path)
     draft = saved.findtext("ClassicTypingDraft")
     print("SAVED", len(entered), total, "draft", bool(draft), "rows", len(saved.findall("Results/TypingResult")), flush=True)
+    assert draft and not saved.findall("Results/TypingResult")
+    checkpoint = json.loads(draft)
+    cycles = checkpoint["plan"]["cycles"]
+    assert checkpoint["cycles"] == checkpoint["cycle"] == len(cycles) == 2
+    first, second = map("".join, cycles)
+    original = first + second
+    assert len(original) == total == checkpoint["total"]
+    assert original.startswith(entered)
+    assert len(first) + 7 == len(entered) == checkpoint["done"]
+    attempts = checkpoint["plan"]["attempts"]
+    assert [part["target"] for part in attempts] == cycles[0] + cycles[1][:1]
+    assert attempts[-1]["position"] == 7
+    remaining = original[len(entered):]
+    assert remaining.startswith(attempts[-1]["target"][7:])
+    assert remaining[0] == before[2]
+    print("SAVED fragment", len(first), len(second), attempts[-1]["position"], len(remaining), flush=True)
     with launch(server, desktop, env, app) as reopened:
         catalog(server, reopened, proof, "06")
-        visible = [n[:120] for n, _ in accessible() if "Продолжить" in n or "цикл" in n]
+        visible = [n[:120] for n, focus in accessible() if focus]
         print("REOPEN", visible, flush=True)
-        assert draft and any("Продолжить" in n for n in visible), "no saved exercise to resume"
+        assert any("Продолжить" in n and f"{len(entered)}/{total}" in n for n in visible)
+        press(server, "Return")
+        after = wait_for(stream, "Could not continue")
+        picture(reopened, proof / "07-continued.png")
+        assert after == before, (after, before)
+        assert ElementTree.parse(path).findtext("ClassicTypingDraft") == draft
+        actual = ""
+        while len(entered) + len(actual) < total:
+            char = next_char(server, len(entered) + len(actual), total)
+            assert char == remaining[len(actual)], (len(actual), char)
+            actual += char
+        assert actual == remaining
+        wait_for(lambda: name_present("Результат"), "final result did not appear automatically")
+        picture(reopened, proof / "08-result.png")
+    expected_id = checkpoint["id"]
+
+    def completed():
+        result = ElementTree.parse(path)
+        assert not result.findtext("ClassicTypingDraft")
+        row, = result.findall("Results/TypingResult")
+        assert row.findtext("Activity") == "TypingPractice" and row.findtext("Completed") == "true"
+        assert row.findtext("PracticeAttemptId") == expected_id
+        assert int(row.findtext("Count")) == total and int(row.findtext("Errors")) == 0
+        return row.findtext("Date")
+
+    stamp = completed()
+    with launch(server, desktop, env, app) as reopened:
+        catalog(server, reopened, proof, "09")
+        assert not name_present("Продолжить ·")
+    assert completed() == stamp
+    report = dict(cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
+                  remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
+                  remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
+    (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+    print("PASS exact text, position, remaining input, original identity and one result", report, flush=True)
 
 
 def main(archive, proof):
