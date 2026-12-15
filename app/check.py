@@ -178,7 +178,7 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
-                           cwd=ROOT, timeout=480 if suite == "observe_route_x11" else 150, check=True)
+                           cwd=ROOT, timeout=480 if suite in ("test_course_route_x11", "observe_route_x11") else 150, check=True)
             print(f'GTK {gtk_part} passed {suite} in {time.monotonic() - started:.1f} s', flush=True)
 
 
