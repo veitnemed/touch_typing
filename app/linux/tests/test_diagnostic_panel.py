@@ -243,6 +243,19 @@ class DiagnosticPanelTests(EditorCase):
         self.assertEqual(0, self.start("ubuntu")["solved"])
         self.assertEqual(",", correction(self.send("F8")["task"]))
 
+    def test_earlier_drill_requires_a_complete_record_and_uses_the_best_valid_entry(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        entries = [(19, 0, 20), (20, -1, 2), (20, 0, -3), (20, 1, 50), (20, 0, 70), (20, 0, 61)]
+        rows = ''.join(f'<EditorLessonRecord><Lesson>diagnostics</Lesson><Best><Correct>{n}</Correct>'
+                       f'<Errors>{errors}</Errors><Seconds>{seconds}</Seconds></Best></EditorLessonRecord>'
+                       for n, errors, seconds in entries)
+        self.path.write_text(f'<StudioProfile><EditorLessonBests>{rows}</EditorLessonBests></StudioProfile>')
+        self.engine = self.open()
+        catalog = self.engine.call('lab-catalog', desktopProfile='ubuntu', menuOnly=True)['selection']['lessons']
+        card = next(row for row in catalog if row['id'] == 'diagnostics')
+        self.assertEqual((61, 100, 0), tuple(card['earlierDrill'][k] for k in ('seconds', 'accuracy', 'errors')))
+        self.assertIsNone(card['best'])
+
     def test_old_marker_benchmark_survives_without_being_compared_to_the_new_work(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text('<StudioProfile><EditorLessonBests><EditorLessonRecord>'
@@ -251,7 +264,10 @@ class DiagnosticPanelTests(EditorCase):
         self.engine = self.open()
         for desktop in ('ubuntu', 'windows'):
             catalog = self.engine.call('lab-catalog', desktopProfile=desktop)['selection']['lessons']
-            self.assertIsNone(next(card for card in catalog if card['id'] == 'diagnostics')['best'])
+            card = next(card for card in catalog if card['id'] == 'diagnostics')
+            self.assertIsNone(card['best'])
+            self.assertEqual(1, card['earlierDrill']['seconds'])
+            self.assertEqual(['diagnostics'], [row['id'] for row in catalog if row.get('earlierDrill')])
         state = self.start()
         for _ in range(20):
             self.advance(300)

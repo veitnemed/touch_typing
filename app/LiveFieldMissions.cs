@@ -60,6 +60,16 @@ namespace TouchTypingStudio
             return total + " " + noun;
         }
 
+        private static string EarlierDrillCaption(Data item)
+        {
+            var record = item.D("earlierDrill");
+            if (!record.Exists) return "";
+            double seconds = record.N("seconds");
+            string duration = seconds < 1 ? "< 1" : seconds.ToString("0");
+            return "Прежний урок F8  ·  " + OutcomeAccuracy(record.N("accuracy")) +
+                " · ошибок " + record.I("errors") + " · " + duration + " с";
+        }
+
         private static void SetLiveCardAccessibility(Button card, Data item, string label)
         {
             string skills = LiveCardShortcuts(item), steps = LiveCardSteps(item);
@@ -67,6 +77,8 @@ namespace TouchTypingStudio
             if (item.S("skill").Length > 0) details += " Навык: " + item.S("skill") + ".";
             if (steps.Length > 0) details += " " + steps + ".";
             if (item.D("best").Exists) details += " Пройдено.";
+            string earlier = EarlierDrillCaption(item);
+            if (earlier.Length > 0) details += " " + earlier + ".";
             if (skills.Length > 0)
             {
                 string id = item.S("id");
@@ -180,6 +192,13 @@ namespace TouchTypingStudio
                 string steps = LiveCardSteps(assignment);
                 if (assignment.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
                 if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
+                string earlier = EarlierDrillCaption(assignment);
+                if (earlier.Length > 0)
+                {
+                    var previous = ReferenceLabel(earlier, 12, ReferenceMuted, false);
+                    previous.TextWrapping = TextWrapping.Wrap;
+                    face.Children.Add(previous);
+                }
                 SetLiveCardAccessibility(card, assignment, cardLabel);
                 card.Content = face; AutomationProperties.SetAutomationId(card, id == "selection-tabs" ? "SelectionStart" : "SelectionStart-" + id); cards.Children.Add(card); if (first == null && card.IsEnabled) first = card;
             }

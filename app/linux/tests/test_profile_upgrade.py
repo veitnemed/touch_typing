@@ -38,10 +38,13 @@ class ProfileUpgrade(unittest.TestCase):
         cards[("code", "workshops")] = [item["id"] for item in catalog["selection"]["lessons"] if item["available"]]
         return cards
 
-    def catalog_record(self, engine, name="diagnostics"):
+    def workshop_card(self, engine, name):
         catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
         lessons = catalog["selection"]["lessons"]
-        return next(lesson["best"] for lesson in lessons if lesson["id"] == name)
+        return next(lesson for lesson in lessons if lesson["id"] == name)
+
+    def catalog_record(self, engine, name="diagnostics"):
+        return self.workshop_card(engine, name)["best"]
 
     @staticmethod
     def tap(engine, chord):
@@ -126,6 +129,8 @@ class ProfileUpgrade(unittest.TestCase):
                     self.assertEqual(cards, [card for card in active[group] if card in cards], group)
                 self.assertEqual(cells, self.catalog_record(current, "run-cells"))
                 self.assertIsNone(self.catalog_record(current))
+                self.assertEqual(marker, self.workshop_card(current, "diagnostics")["earlierDrill"])
+                self.assertIsNone(self.workshop_card(current, "run-cells").get("earlierDrill"))
                 problems = self.finish_workshop(current, "diagnostics")
             current.call("settings", hands=True)
             self.assertFalse(current.storage_error)
@@ -134,6 +139,7 @@ class ProfileUpgrade(unittest.TestCase):
             if workshops:
                 self.assertEqual(cells, self.catalog_record(reopened, "run-cells"))
                 self.assertEqual(problems, self.catalog_record(reopened))
+                self.assertEqual(marker, self.workshop_card(reopened, "diagnostics")["earlierDrill"])
                 # The two diagnostics editions have distinct goals and independent records.
                 profile = ElementTree.parse(root / "TouchTypingStudio" / "progress.xml")
                 records = {r.findtext("Lesson"): r.find("Best") for r in

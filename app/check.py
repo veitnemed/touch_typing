@@ -148,10 +148,14 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
         if failed:
             raise RuntimeError("Не прошли проверки Windows: " + ", ".join(failed))
         return
+    check_gtk(bundle, output, gtk_partition(gtk_part), gtk_part)
+
+
+def check_gtk(bundle, output, suites, gtk_part):
     env = test_environment(bundle) | {"GDK_BACKEND": "x11", "GSK_RENDERER": "cairo", "GTK_A11Y": "none",
                                       "GSETTINGS_BACKEND": "memory", "NABIRASHKA_UPDATE_OFFLINE": "1"}
     xvfb = dependency("xvfb-run")
-    for suite in gtk_partition(gtk_part):
+    for suite in suites:
         print(f'GTK {gtk_part} starting {suite}', flush=True)
         started = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="nabirashka-native-") as profile:
@@ -212,8 +216,11 @@ def check_release(archive, baselines, baseline_dir):
 def main():
     parser = argparse.ArgumentParser(description="Проверки собранной Набирашки")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("engine", "ui"):
+    for name in ("engine", "ui", "history"):
         commands.add_parser(name).add_argument("bundle", type=Path)
+    history = commands.choices["history"]
+    history.add_argument("--baseline-dir", type=Path, required=True)
+    history.add_argument("--output", type=Path, required=True)
     commands.choices["ui"].add_argument("--output", type=Path, default=Path("typing-check-results"))
     commands.choices["ui"].add_argument("--gtk-part", default="1/1", metavar="INDEX/COUNT")
     commands.choices["ui"].add_argument("--windows-group", choices=("all", "editor", "desktop"), default="all")
@@ -224,6 +231,9 @@ def main():
     args = parser.parse_args()
     if args.command == "engine":
         check_engine(args.bundle.resolve())
+    elif args.command == "history":
+        os.environ["TOUCH_TYPING_BASELINE_DIR"] = str(args.baseline_dir.resolve())
+        check_gtk(args.bundle.resolve(), args.output.resolve(), ("test_previous_record_x11",), "history")
     elif args.command == "ui":
         check_ui(args.bundle.resolve(), args.output.resolve(), args.windows_group, args.gtk_part)
     else:
