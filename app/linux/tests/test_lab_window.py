@@ -481,16 +481,27 @@ class LabWindowTest(Studio):
                 assert self.layout == 'RU'
                 self.set_group('terminal-paste')
                 self.toggle_shortcut()
-                for k in ('RCtrl','RShift','V'):
-                    event(k,True)
-                    yield
-                assert self.state['solved']==1 and self.state['score']['verifiedResults']==1
-                event('V',False);yield
-                event('V',True);yield
-                assert self.state['solved']==2
-                for k in ('V','RShift','RCtrl'):
-                    event(k,False);yield
-                assert self.state['solved']==2
+                def shortcut_event(key, down):
+                    # Mutter delivers the edge and the engine answers it on
+                    # separate turns. One idle tick can precede either of them.
+                    observed = (keycodes[key] + 8, down)
+                    count = self.received.get(observed, 0)
+                    event(key, down)
+                    deadline = time.monotonic() + 4
+                    while self.received.get(observed, 0) == count:
+                        assert time.monotonic() < deadline, ("undelivered shortcut key", key, down)
+                        yield
+                    yield from self.wait_for_practice_input()
+
+                for k in ('RCtrl', 'RShift', 'V'):
+                    yield from shortcut_event(k, True)
+                assert self.state['solved'] == 1 and self.state['score']['verifiedResults'] == 1
+                yield from shortcut_event('V', False)
+                yield from shortcut_event('V', True)
+                assert self.state['solved'] == 2
+                for k in ('V', 'RShift', 'RCtrl'):
+                    yield from shortcut_event(k, False)
+                assert self.state['solved'] == 2
                 self.stop()
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
