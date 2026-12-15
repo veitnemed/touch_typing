@@ -35,13 +35,15 @@ jobs:
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_sections_x11", "test_dashboard_x11",)
+          check.GTK_SUITES = ("test_night_express_x11",)
+          Path("app/linux/tests/test_night_express_x11.py").rename("app/linux/tests/qa_night_express_x11.py")
+          Path("app/linux/tests/observe_after_notebook_x11.py").rename("app/linux/tests/test_night_express_x11.py")
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sections-ubuntu
+          name: sections-after-notebook
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
