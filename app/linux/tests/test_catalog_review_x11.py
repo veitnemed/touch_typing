@@ -14,6 +14,13 @@ class ReviewRoute(EditorWindow):
         super().__init__()
         self.window_size = (1640, 900) if os.environ["REVIEW_VISIT"] == "first" else (960, 600)
 
+    def key_pressed(self, controller, keyval, keycode, modifiers):
+        if self.mode == "selection-catalog":
+            control = self.window.get_focus()
+            tag = next((k for k, v in getattr(self, "live_duration_controls", {}).items() if v is control), "")
+            print("Key in catalog", keycode, type(control).__name__, tag, flush=True)
+        return super().key_pressed(controller, keyval, keycode, modifiers)
+
     def finish(self, view):
         for _ in range(3):
             if view.state.get("paused"):
@@ -65,9 +72,12 @@ class ReviewRoute(EditorWindow):
         card = self.selection_review_card
         yield from self.until(lambda: card is not None and card.get_mapped())
         assert "Переход между ошибками" in card.get_child().get_label()
+        print("Choose one", flush=True)
         yield from self.choose_one_assignment()
+        print("Choose ten", flush=True)
         assert not card.get_visible()
         yield from self.tab_to_card(self.live_duration_controls["ten"])
+        print("Selected ten", flush=True)
         assert card.get_visible() and self.live_practice_seconds == 600
         yield from self.proof("reopened", scale)
         print("Opening review from the keyboard", flush=True)
@@ -112,12 +122,18 @@ if __name__ == "__main__":
         glib.g_log_set_writer_func.argtypes = [writer, C.c_void_p, C.c_void_p]
         glib.g_log_set_writer_func.restype = None
         criticals = []
+        trace = C.CDLL(None)
+        trace.backtrace.argtypes = [C.POINTER(C.c_void_p), C.c_int]
+        trace.backtrace_symbols_fd.argtypes = [C.POINTER(C.c_void_p), C.c_int, C.c_int]
+        trace.backtrace_symbols_fd.restype = None
 
         @writer
         def write_log(level, fields, size, data):
             if level & 8:  # G_LOG_LEVEL_CRITICAL
                 criticals.append(level)
                 traceback.print_stack(limit=14)
+                frames = (C.c_void_p * 32)()
+                trace.backtrace_symbols_fd(frames, trace.backtrace(frames, len(frames)), 2)
             return glib.g_log_writer_default(level, fields, size, data)
 
         glib.g_log_set_writer_func(write_log, None, None)
