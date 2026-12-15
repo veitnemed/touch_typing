@@ -69,7 +69,7 @@ jobs:
           import subprocess
           import sys
           from tempfile import TemporaryDirectory
-          from time import sleep
+          from time import monotonic, sleep
           from xml.etree import ElementTree
 
           from Xlib import X, XK, display
@@ -105,12 +105,21 @@ jobs:
               return wait_for(at_position, f"did not reach {done} of {total}")
 
 
-          def wrong(server, before):
+          def wrong(server, window, out, before):
               char = "а" if before[2] != "а" else "о"
+              start = monotonic()
               key(server, char)
-              sleep(.55)
+              wait_for(lambda: name_present("Пауза после ошибки"), "the error countdown did not appear")
+              sleep(.25)
               assert stream() == before, "wrong key advanced the cursor"
-              print("MISS", before, char, flush=True)
+              key(server, before[2])
+              sleep(.2)
+              assert stream() == before, "an early key during the countdown advanced the cursor"
+              wait_for(lambda: name_present("Введите выделенный символ"), "correction prompt missing")
+              elapsed = monotonic() - start
+              assert elapsed >= 2.8 and stream() == before
+              picture(window, out / f"correction-{before[3]}.png")
+              print("MISS", before, char, round(elapsed, 2), flush=True)
 
 
           def run(server, archive, out, home):
@@ -135,7 +144,7 @@ jobs:
                   if state[3] == "2":
                       break
                   if len(entered) == 3:
-                      wrong(server, state)
+                      wrong(server, window, out, state)
                   key(server, state[2])
                   entered += state[2]
               cut = len(entered)
@@ -144,7 +153,7 @@ jobs:
               for i in range(7):
                   state = position(len(entered), total)
                   if i == 3:
-                      wrong(server, state)
+                      wrong(server, window, out, state)
                   key(server, state[2])
                   entered += state[2]
               before = position(cut + 7, total)
