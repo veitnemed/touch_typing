@@ -347,6 +347,24 @@ internal static class AppUpdateTests
             "update and headless probes preserve the training profile");
     }
 
+    // Used only by the isolated X11 installation test. The release bytes and
+    // their checks go through the normal updater. The network is a fixture.
+    private static async Task StageLinux(string archive, string previous, string number, string root)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(root) || Path.Exists(root) ||
+            AppUpdate.VersionNumber(previous) >= AppUpdate.VersionNumber(number))
+            throw new ArgumentException("Expected a fresh Linux test directory and a newer release.");
+        var remote = new Remote(false, number) { Payload = File.ReadAllBytes(archive) };
+        Check(Path.GetFileName(archive) == remote.Name, "upgrade fixture uses the selected package");
+        using var client = new HttpClient(remote);
+        var updater = new UpdateInstallation(root, false, new GithubRelease(client));
+        JsonElement last = default;
+        await AppUpdate.Execute(["download", previous, number], updater,
+            value => last = JsonSerializer.SerializeToElement(value), Token);
+        Check(last.GetProperty("state").GetString() == "ready", "native test upgrade reached ready");
+        Console.WriteLine(last.GetProperty("entry").GetString());
+    }
+
     private static async Task Main(string[] args)
     {
         var sandbox = Directory.CreateTempSubdirectory("nabirashka-update-test-");
@@ -354,6 +372,8 @@ internal static class AppUpdateTests
         {
             if (args is ["--verify-package", var archive, var version, .. var baselines])
                 await VerifyPackage(archive, version, sandbox.FullName, baselines);
+            else if (args is ["--stage-linux-upgrade", var package, var previous, var number, var root])
+                await StageLinux(package, previous, number, root);
             else if (args.Length == 0)
             {
                 var history = UpdateHistory(new Version(2, 8, 14));

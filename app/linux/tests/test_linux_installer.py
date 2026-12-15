@@ -77,6 +77,44 @@ class InstalledContents(unittest.TestCase):
                                         cwd=self.home, text=True, timeout=30)
         self.assertEqual(probe.strip(), (self.bundle / "VERSION").read_text().strip())
 
+    def test_mismatched_engine_leaves_the_working_installation_alone(self):
+        first = self.install(self.bundle)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        shortcuts = [link.read_bytes() for link in self.links]
+        releases = self.home / "data/touch-typing/releases"
+        original = set(releases.iterdir())
+        partial = shutil.copytree(self.bundle, self.home / "mixed versions")
+        (partial / "VERSION").write_text("0.0.1\n")
+        result = self.install(partial)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("версии", result.stderr.lower())
+        self.assertEqual(shortcuts, [link.read_bytes() for link in self.links])
+        self.assertEqual(original, set(releases.iterdir()))
+
+    def test_unwritable_second_shortcut_does_not_redirect_the_first(self):
+        # A directory with the same name is an unreplaceable target even as
+        # root. It is user data and must not be removed during rollback.
+        desktop, applications = self.links
+        desktop.mkdir(parents=True)
+        (desktop / "keep").write_text("мой файл")
+        applications.parent.mkdir(parents=True)
+        applications.write_text("прежняя версия")
+        result = self.install(self.bundle)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual("прежняя версия", applications.read_text())
+        self.assertEqual("мой файл", (desktop / "keep").read_text())
+        self.assertEqual([applications], list(applications.parent.iterdir()))
+        self.assertEqual([desktop], list(desktop.parent.iterdir()))
+        self.assertFalse(list((self.home / "data/touch-typing/releases").glob("*")))
+
+    def test_failed_runtime_copy_does_not_leave_a_partial_install(self):
+        partial = shutil.copytree(self.bundle, self.home / "missing module")
+        (partial / "platform_linux.py").unlink()
+        result = self.install(partial)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(link.exists() for link in self.links))
+        self.assertFalse(list((self.home / "data/touch-typing/releases").glob("*")))
+
     def test_partial_web_pack_does_not_replace_working_shortcuts(self):
         for link in self.links:
             link.parent.mkdir(parents=True)

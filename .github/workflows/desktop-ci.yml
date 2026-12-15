@@ -103,7 +103,7 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 python3-xlib gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base
       - name: Check packaged engine, release updates and interrupted installs
         shell: bash
         run: |
@@ -126,7 +126,7 @@ jobs:
           python3 .github/fetch_desktop_baselines.py linux "$TOUCH_TYPING_BASELINE_DIR" --before "$version_core"
           python3 app/check.py release "$archive" --baseline-dir "$TOUCH_TYPING_BASELINE_DIR"
           TOUCH_TYPING_REQUIRE_FULL_SUITE=1 /usr/bin/python3 -B app/check.py engine "$root"
-      - name: Install and launch the desktop shortcut in a clean profile
+      - name: Probe both installed components in a clean profile
         env:
           NABIRASHKA_UPDATE_OFFLINE: '1'
         run: |
@@ -146,6 +146,25 @@ jobs:
           actual = subprocess.check_output([*command, "--app-update-probe"], text=True).strip()
           assert actual == sys.argv[2], actual
           PY
+      - name: Open the installed desktop entry before and after an offline update
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat "$RUNNER_TEMP/desktop-archives/VERSION")"
+          if [[ "$version" == *-beta.* ]]; then exit 0; fi
+          proof="$RUNNER_TEMP/desktop-upgrade-proof"
+          mkdir -p "$proof"
+          cp "$RUNNER_TEMP/desktop-archives/SOURCE-SHA.txt" "$proof/"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_installed_launch.py \
+            "$RUNNER_TEMP/desktop-archives/touch-typing-v$version-linux-x64.tar.gz" \
+            "$RUNNER_TEMP/desktop-baselines" "$proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-upgrade-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desktop-upgrade-proof/
+          if-no-files-found: ignore
 
   linux-x11:
     strategy:

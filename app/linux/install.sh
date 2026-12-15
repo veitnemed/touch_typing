@@ -30,6 +30,9 @@ else
     done
     mkdir -p -- "$releases"
     destination=$(mktemp -d "$releases/linux.XXXXXXXX")
+    # This directory is private to this attempt. Previous releases and
+    # profile data never participate in cleanup.
+    trap 'rm -rf -- "$destination"' EXIT
     cp -a -- "$bundle/VERSION" "$destination/"
     if [[ -f "$bundle/BUILD_SHA" ]]; then cp -a -- "$bundle/BUILD_SHA" "$destination/"; fi
     while read -r mode file; do
@@ -40,8 +43,14 @@ else
     chmod u+x -- "$destination/touch_typing.py" "$destination/engine/TouchTyping.Engine"
     # Load frontend modules before replacing either shortcut. A reachable engine
     # alone does not prove that the freshly installed GTK program can import.
-    if ! (cd -- "$destination" && /usr/bin/python3 -B touch_typing.py --app-update-probe >/dev/null); then
+    if ! ui_version=$(cd -- "$destination" && /usr/bin/python3 -B touch_typing.py --app-update-probe); then
         echo 'Интерфейс не загрузился. Ярлыки предыдущей версии не изменены.' >&2
+        exit 2
+    fi
+    # The self-contained engine reports the three numeric components.
+    if ! engine_version=$("$destination/engine/TouchTyping.Engine" --app-update-probe) ||
+            [[ "$engine_version" != "${ui_version%%-*}" ]]; then
+        echo 'Версии интерфейса и учебного движка различаются. Распакуйте один архив целиком.' >&2
         exit 2
     fi
     if ! printf '%s\n' '{"command":"ping"}' | "$destination/engine/TouchTyping.Engine" | /usr/bin/python3 -c \
@@ -54,10 +63,11 @@ else
 fi
 
 /usr/bin/python3 - "$applications" "$desktop" "$launcher" "$icon" <<'PY'
+from contextlib import ExitStack
 from pathlib import Path
-import os
+import shutil
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 applications, desktop, launcher, icon = map(Path, sys.argv[1:])
 def exec_quote(path):
@@ -78,14 +88,33 @@ entry = (
     "Categories=Education;\n"
     "Keywords=typing;keyboard;shortcuts;горячие клавиши;печать;\n"
 )
-for directory in (applications, desktop):
-    target = directory / "com.veitnemed.TouchTyping.desktop"
-    with NamedTemporaryFile(dir=directory, mode="w", encoding="utf-8", delete=False) as handle:
-        handle.write(entry)
-        temporary = handle.name
-    os.chmod(temporary, 0o755)
-    os.replace(temporary, target)
+# Stage both entries on their own filesystems. If the second rename fails,
+# put the first shortcut back before the shell discards the new release.
+with ExitStack() as staging, ExitStack() as rollback:
+    prepared = []
+    for directory in dict.fromkeys((applications.resolve(), desktop.resolve())):
+        target = directory / "com.veitnemed.TouchTyping.desktop"
+        folder = Path(staging.enter_context(TemporaryDirectory(dir=directory, prefix=".nabirashka-", ignore_cleanup_errors=True)))
+        previous = None
+        if target.is_symlink() or target.is_file():
+            previous = folder / "previous"
+            shutil.copy2(target, previous, follow_symlinks=False)
+        elif target.exists():
+            raise SystemExit(f"Не удалось создать ярлык. Путь занят другой записью {target}")
+        shortcut = folder / "new"
+        shortcut.write_text(entry, encoding="utf-8")
+        shortcut.chmod(0o755)
+        prepared.append((target, shortcut, previous))
+
+    for target, shortcut, previous in prepared:
+        shortcut.replace(target)
+        if previous is None:
+            rollback.callback(target.unlink, missing_ok=True)
+        else:
+            rollback.callback(previous.replace, target)
+    rollback.pop_all()
 PY
+trap - EXIT
 if command -v gio >/dev/null; then
     gio set -t string "$desktop/com.veitnemed.TouchTyping.desktop" metadata::trusted true || true
 fi
