@@ -57,6 +57,44 @@ class ReviewRoute(EditorWindow):
         assert not view.state["solved"] and not view.state["errors"]
         print("PASS held arrow repeated in the first document only, fresh press accepted", flush=True)
 
+    def open_notebook(self, scale):
+        yield from self.tab_to_card(self.selection_training_cards["run-cells"])
+        yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+        view = self.selection
+        assert view.state["lessonId"] == "run-cells"
+        target = next(i for i, file in enumerate(view.state["files"]) if file["name"] in view.state["task"])
+        yield from self.chord("LAlt+" + str(target + 1))
+        assert view.state["active"] == target and view.state["solved"] == 1
+        yield from self.chord("Enter")
+        book = view.state["notebook"]
+        assert book["editing"] and book["selected"] == 0
+        second = book["cells"][1]
+        count = self.received.get((codes["Right"], True), 0)
+        yield from self.physical("Right", True)
+        try:
+            yield from self.until(lambda: self.received[(codes["Right"], True)] >= count + 2)
+            assert view.state["notebook"]["caret"] >= 2
+            # As in the tab test, use the actual GTK hit handler while X11
+            # keeps sending the physical repeat stream.
+            view.notebook_pointer("edit", 1, offset=3, cell_id=second["id"])
+            count = self.received[(codes["Right"], True)]
+            yield from self.until(lambda: self.received[(codes["Right"], True)] >= count + 2)
+        finally:
+            yield from self.physical("Right", False)
+        after = view.state["notebook"]
+        assert (after["selected"], after["caret"], after["anchor"]) == (1, 3, 3)
+        assert after["cells"] == book["cells"]
+        yield from self.chord("Right")
+        assert view.state["notebook"]["caret"] == 4
+        yield from self.proof("notebook-navigation", scale)
+        yield from self.chord("Esc")
+        yield from self.chord("Up")
+        yield from self.chord("LCtrl+Enter")
+        assert view.state["solved"] == 2 and not view.state["errors"]
+        assert view.state["notebook"]["cells"][0]["output"]
+        yield from self.proof("notebook-executed", scale)
+        print("PASS opened run-cells from card, stopped repeat in second cell and ran original data", flush=True)
+
     def exercise(self):
         first = os.environ["REVIEW_VISIT"] == "first"
         scale = 125 if first else 100
@@ -136,6 +174,7 @@ class ReviewRoute(EditorWindow):
         assert self.selection_review_card is None
         self.verify_cards()
         print("PASS restarted via dashboard and VS Code, selected review, fixed another file, returned to all 16 cards", flush=True)
+        yield from self.open_notebook(scale)
 
 
 if __name__ == "__main__":

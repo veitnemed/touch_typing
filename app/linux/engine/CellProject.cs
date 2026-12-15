@@ -89,7 +89,7 @@ internal sealed class CellProject : EditorNavigationProject
     }
 
     private readonly LiveNotebook[] books;
-    private LiveNotebook Book => books[Active];
+    internal LiveNotebook Book => books[Active];
     private string DataId(int tab) => $"sample-{series.Prefix}-{tab}";
     private int DataCell => Book.IndexOf(DataId(Active));
     private bool Original(int index) => index >= 0 && Book.Source(index).TrimEnd() == Current.Text.TrimEnd();

@@ -40,7 +40,13 @@ internal abstract class EditorSession
     }
     protected bool ReleaseKey(string key) => held.Remove(key);
     protected void ReleaseAll() => held.Clear();
-    protected void StopRepeats() => held.RemoveWhere(key => !KeyChord.IsModifier(key));
+    internal void StopRepeats() => held.RemoveWhere(key => !KeyChord.IsModifier(key));
+
+    // Command mode can scroll across cells on a held arrow. Text repeats
+    // belong to one editing cell, including when focus moved by mouse.
+    protected virtual LiveNotebook ActiveNotebook => null;
+    internal (LiveNotebook Book, string Cell) EditingCell => ActiveNotebook is { Editing: true } book
+        ? (book, book.SelectedId) : default;
     protected EditorKey Stroke(string key, string character) => new(key, Ctrl, Shift, Alt, character);
 
     internal abstract bool Finished { get; }
@@ -200,6 +206,7 @@ internal sealed partial class PracticeService
         long now = SelectionNow;
         bool observing = practice != null && !selection.Finished && !selection.Paused &&
             (command == "selection-key" || command == "selection-pointer" && Text(message, "session") == selection.session);
+        var editingCell = selection.EditingCell;
         if (observing) practice.BeginInput(selection);
         switch (command)
         {
@@ -243,6 +250,7 @@ internal sealed partial class PracticeService
                 break;
             default: throw new ArgumentException("Неизвестная команда тренировки.");
         }
+        if (editingCell != selection.EditingCell) selection.StopRepeats();
         if (observing) practice.ObserveInput(selection, now);
         if (practice?.Expired(now) == true)
         {

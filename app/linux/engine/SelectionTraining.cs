@@ -24,6 +24,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private readonly EditorProject[] projectsDeck = deck;
     private int index;
     private EditorProject Project => projectsDeck[index];
+    protected override LiveNotebook ActiveNotebook => (Project as CellProject)?.Book;
     private int Solved => index * EditorProject.Parts + Project.Solved;
     private long elapsed, lastAction, projectStart;
     private int projectErrors;
@@ -119,9 +120,9 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     internal bool NotebookPointer(string action, int cell, int offset, int anchor, string id, long now)
     {
         if (paused || Finished || Project is not CellProject project) return false;
-        int previous = project.Solved;
+        int previous = project.Solved, previousFile = project.Active;
         if (!project.Pointer(action, cell, offset, anchor, id, out var result)) return false;
-        AfterInput(project.Active, previous, result, now);
+        AfterInput(previousFile, previous, result, now);
         return true;
     }
 
