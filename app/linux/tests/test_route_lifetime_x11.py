@@ -117,6 +117,9 @@ class RouteLifetime(Dashboard):
         yield from self.section("typing")
         self.watch("typing", self.typing_catalog_stack)
         self.watch("typing-options", self.typing_settings)
+        # Practice controls are built alongside the catalog but initially hidden.
+        for name in ("typing_hero", "typing_text", "typing_paint_toggle", "typing_controls"):
+            self.watched[name].append(getattr(self, name).weak_ref())
         yield from self.dashboard()
 
         yield from self.section("shortcut-presets")
@@ -140,6 +143,8 @@ class RouteLifetime(Dashboard):
         yield from self.activate(self.selection_training_cards["comments"])
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         self.watch("editor", self.selection)
+        for name in ("workspace", "info_overlay", "editor_content", "artifact_art"):
+            self.watched[name].append(getattr(self.selection, name).weak_ref())
         self.detached.append(detached_widgets(self.selection))
         initial = self.selection.state["solved"]
         for chord in gestures(self.selection.state, "ubuntu"):
