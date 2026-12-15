@@ -1,7 +1,7 @@
 """Compare the entire saved plan with two known passages from the Ubuntu editor."""
 
 import sys
-from time import sleep
+from time import monotonic, sleep
 
 from Xlib import X, XK
 from Xlib.ext import xtest
@@ -46,17 +46,22 @@ def check_editor(window):
             inspect(node[i])
 
     previous = {}
+    changed = monotonic()
 
     def settled():
-        # The first AT-SPI reply may still mix two allocations while the
-        # window changes size. Require two identical sets of client rectangles.
+        # The shell checks compact height every 200 ms. Include at least two
+        # such cycles before comparing the final client rectangles.
+        nonlocal changed
         boxes.clear()
         accessible()
         inspect(pyatspi.Registry.getDesktop(0))
         same = boxes == previous and boxes.keys() == names
         previous.clear()
         previous.update(boxes)
-        return same
+        if not same:
+            changed = monotonic()
+            print("ALLOCATE", boxes, flush=True)
+        return same and monotonic() - changed >= .5
 
     try:
         wait_for(settled, "editor layout did not settle")
@@ -97,6 +102,7 @@ def known_cycles(server, window, proof):
     window.configure(width=960, height=600)
     server.sync()
     wait_for(lambda: window.get_geometry().width == 960, "compact editor missing")
+    snap("02-resize")
     check_editor(window)
     snap("02-compact")
     # A pending change must not silently launch an older copy of the set.
