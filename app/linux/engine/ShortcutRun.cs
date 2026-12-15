@@ -25,6 +25,7 @@ internal sealed class ShortcutRun
     private bool clockStarted;
     private double started, activeMilliseconds;
     private double? activeSince;
+    private double firstCompletion, lastCompletion;
     internal readonly List<ShortcutAttempt> Attempts = [];
     internal readonly Dictionary<string, Skill> SeenSkills = new(StringComparer.Ordinal);
     internal readonly string Session = Guid.NewGuid().ToString("N");
@@ -46,8 +47,12 @@ internal sealed class ShortcutRun
     };
     internal bool Paused { get; private set; }
     internal bool WaitingForInput => !clockStarted && !Finished;
-    internal int Seconds => (int)((activeMilliseconds +
-        (activeSince is double since ? Math.Max(0, clock() - since) : 0)) / 1000);
+    private double ActiveMilliseconds => activeMilliseconds + (activeSince is double since ? Math.Max(0, clock() - since) : 0);
+    internal int Seconds => (int)(ActiveMilliseconds / 1000);
+    // The first correct input starts the clock. Completed commands bound
+    // N - 1 intervals. Leave the pace empty before a full second of evidence.
+    private double? ActionsPerMinute => Solved < 2 || lastCompletion - firstCompletion < 1000
+        ? null : (Solved - 1) * 60000d / (lastCompletion - firstCompletion);
     internal object VerifiedScene { get; private set; }
     internal string Status { get; private set; } = "";
     internal string Feedback { get; private set; } = "ready";
@@ -348,6 +353,8 @@ internal sealed class ShortcutRun
         var completed = Skill;
         VerifiedScene = scene.HasResult && !IsLayout ? scene.Snapshot(entry) : null;
         var attempt = Record(true, verification, Math.Clamp(milliseconds, 1, 60000));
+        lastCompletion = ActiveMilliseconds;
+        if (Solved == 0) firstCompletion = lastCompletion;
         Solved++;
         Exam?.Advance();
         picker?.Update(completed, hadErrors, Attempts);
@@ -363,7 +370,7 @@ internal sealed class ShortcutRun
         var mistakes = ExamMode ? [] : ShortcutReviewPlan.Analyze(exact, SeenSkills);
         return new
         {
-            Session, Solved, Limit, Finished, Seconds, Preset, PresetTitle,
+            Session, Solved, Limit, Finished, Seconds, ActionsPerMinute, Preset, PresetTitle,
             shortcutReview = Review?.Progress(Solved), reviewAvailable = Review == null && ShortcutReviewPlan.CanPractice(mistakes),
             shortcutMistakes = mistakes.Take(8).Select(item => new
             {

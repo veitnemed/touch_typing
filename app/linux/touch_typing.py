@@ -2991,7 +2991,14 @@ class Studio(Gtk.Application):
 
     def render_shortcut_state(self, state):
         self.state = state
+        # The completed lesson is still visible behind its result.
+        self.exit_hint.set_label(f'{state["solved"]}/{state["limit"]}')
+        self.live_timer.set_label(self.clock_text(state["seconds"]))
+        fraction = state["solved"] / max(1, state["limit"])
+        self.live_progress.update(fraction, state["tier"])
         if state["finished"]:
+            self.feedback.set_visible(False)
+            self.shortcut_review_stage.set_visible(False)
             self.stop(completed=True)
             return
         exam = state.get("examMode", False)
@@ -3058,8 +3065,6 @@ class Studio(Gtk.Application):
         self.feedback.remove_css_class("good")
         if not self.paused and state["feedback"] in ("error", "good"):
             self.feedback.add_css_class("bad" if state["feedback"] == "error" else "good")
-        self.exit_hint.set_label(f'{state["solved"]}/{state["limit"]}')
-        self.live_timer.set_label(self.clock_text(state["seconds"]))
         key_hint, hands_hint, pause_hint = self.shortcut_control_keys()
         self.hint_titles(key_hint, hands_hint)
         self.pause_button.set_label("Продолжить" if self.paused else "Пауза")
@@ -3072,8 +3077,6 @@ class Studio(Gtk.Application):
             toggle.set_visible(not exam)
         self.exit_hint.set_visible(True)
         self.live_progress.set_visible(True)
-        fraction = state["solved"] / max(1, state["limit"])
-        self.live_progress.update(fraction, state["tier"])
         score = state["score"]
         self.practice_effect(self.shortcut_arcade, state["solved"], score["count"] - score["correct"], fraction,
                              state["tier"], active=not self.paused and not waiting, command=True)
@@ -6184,7 +6187,10 @@ class Studio(Gtk.Application):
             elif self.shortcut_preset and result.get("presetTitle"):
                 summary = result["presetTitle"] + "  ·  " + summary
             count = result["solved"]
-            speed = f'{count * 60 / max(1, seconds):.1f}'
+            rate = result.get("actionsPerMinute")
+            speed = f'{rate:.1f}'.replace(".", ",") if rate is not None else "—"
+            if rate is None:
+                speed_detail = "От 2 действий" if count < 2 else "Интервал < 1 с"
             speed_label = "Действий/мин"
             accuracy = f'{score["accuracy"]:g}%' if score["count"] else "—"
             points = [(index + 1, elapsed, elapsed is None) for index, elapsed in enumerate(result["series"])]
@@ -6249,7 +6255,8 @@ class Studio(Gtk.Application):
             else:
                 summary += f'  ·  Подсказки: {exam_state.get("examHintsUsed", 0)}/3'
         panel = stamina_modal(title, summary, [
-            ("◷", "Время", f'{seconds // 60:02}:{seconds % 60:02}', "tone-time"),
+            ("◷", "Время", "< 1 с" if kind == "shortcuts" and count and not seconds else
+             f'{seconds // 60:02}:{seconds % 60:02}', "tone-time"),
             ("⌨", count_label, count, "tone-count"),
             ("↗", speed_label, speed, "tone-speed", speed_detail),
             ("◎", "Точность", accuracy, "tone-accuracy", accuracy_detail),

@@ -587,7 +587,8 @@ namespace TouchTypingStudio
             var takeaway = practice.D("takeaway");
             if (takeaway.Exists && !String.IsNullOrWhiteSpace(takeaway.S("title")) && !String.IsNullOrWhiteSpace(takeaway.S("text")))
             {
-                var sameTitle = String.Equals(takeaway.S("title"), lesson, StringComparison.OrdinalIgnoreCase);
+                var sameTitle = takeaway.S("reason") == "clean" ||
+                    String.Equals(takeaway.S("title"), lesson, StringComparison.OrdinalIgnoreCase);
                 if (!sameTitle)
                 {
                     var skillTitle = ReferenceLabel(takeaway.S("title"), 17, ReferenceText, true);

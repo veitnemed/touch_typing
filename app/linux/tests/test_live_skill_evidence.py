@@ -281,6 +281,7 @@ class SkillEvidence(EditorCase):
                 # Fixes had a clean series of three, jumps only two.
                 self.assertEqual(("clean", "fix"), (report["takeaway"]["reason"], report["takeaway"]["ability"]))
                 self.assertIn("3", report["takeaway"]["text"])
+                self.assertIn("«" + report["takeaway"]["title"] + "»", report["takeaway"]["text"])
                 self.assertIsNone(report["suggestion"])
 
     def test_visible_example_is_not_a_request_for_help_or_a_mouse_action(self):

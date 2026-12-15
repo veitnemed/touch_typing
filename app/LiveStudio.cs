@@ -1292,6 +1292,11 @@ namespace TouchTypingStudio
             }
             if (page == HotkeysPage && !state.B("needsSystem") && systemTypingCapture != null)
                 StopSystemTypingCapture();
+            if (page == HotkeysPage)
+            {
+                typingCounter.Text = state.I("solved") + "/" + state.I("limit");
+                lessonProgress.Value = (double)state.I("solved") / Math.Max(1, state.I("limit"));
+            }
             if (state.B("finished"))
             {
                 if (page == TypingPage && (state.B("isExam") ? state.B("examPassed") :
@@ -1362,12 +1367,7 @@ namespace TouchTypingStudio
             if (sessionKeyboardAid != null)
                 sessionKeyboardAid.Visibility = !IsPracticeExam && (keys || keyAids && library.B("showHands"))
                     ? Visibility.Visible : Visibility.Collapsed;
-            if (page == HotkeysPage)
-            {
-                typingCounter.Text = state.I("solved") + "/" + state.I("limit");
-                lessonProgress.Value = (double)state.I("solved") / Math.Max(1, state.I("limit"));
-            }
-            else
+            if (page != HotkeysPage)
             {
                 lessonProgress.Visibility = finite || timeLimit > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (lessonProgress.Visibility == Visibility.Visible) lessonProgress.Value = fraction;

@@ -1,5 +1,6 @@
 """Exercise the GTK shortcut review from its usual result screen with real keys."""
 from test_shortcut_catalog_native import ShortcutCatalogWindow
+from test_live_outcomes_x11 import labels
 
 
 class ShortcutReviewWindow(ShortcutCatalogWindow):
@@ -16,6 +17,8 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         yield from self.chord("F10")
         assert self.result_kind == "shortcuts"
         result = self.call("shortcut-result")
+        assert result.get("actionsPerMinute") is None
+        assert "От 2 действий" in labels(self.result_overlay)
         mistake, = result["shortcutMistakes"]
         assert "правый Ctrl" in mistake["sideHint"] and mistake["errors"] == 2 and mistake["attempts"] == 3
         assert self.correction_button.get_label() == "Работа над ошибками · 40 заданий"
@@ -39,7 +42,11 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         assert self.result_kind == "shortcuts" and self.correction_button is None
         result = self.call("shortcut-result")
         assert result["solved"] == 40 and result["shortcutReview"]["stage"] == 3
+        assert self.exit_hint.get_label() == "40/40"
+        assert not self.shortcut_review_stage.get_visible() and not self.feedback.get_visible()
         assert result["shortcutMistakes"] == []
+        if result.get("actionsPerMinute") is not None:
+            assert f'{result["actionsPerMinute"]:.1f}'.replace(".", ",") in labels(self.result_overlay)
         yield from self.landmark("shortcut-review-complete")
         yield from self.activate_button(self.result_again)
         assert self.state["solved"] == 0 and self.state["shortcutReview"]["stage"] == 1

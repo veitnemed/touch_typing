@@ -136,6 +136,7 @@ class Outcomes(FieldWindow):
                     assert 'details' not in controls, 'A demonstration without an attempt has no result to explain'
                 if scenario == 'cleanmulti':
                     assert p.get('takeaway') and p['takeaway']['reason']=='clean', p
+                    assert "«" + p["takeaway"]["title"] + "»" in text, text
                 if scenario == 'demo':
                     assert p['suggestion'] and p['suggestion']['reason']=='demo', p
                     assert p['takeaway'] and p['takeaway']['text'] in text, (p,text)

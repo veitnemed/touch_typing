@@ -1,6 +1,7 @@
 """Exercise the shared result analysis and the three-stage hotkey review."""
 import os
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -65,6 +66,43 @@ class ShortcutReviewTest(unittest.TestCase):
         row, = result["shortcutMistakes"]
         self.assertIn("правый", row["sideHint"])
         self.assertEqual((row["attempts"], row["errors"]), (2, 1))
+
+    def test_tempo_measures_only_active_intervals_between_completed_commands(self):
+        call = self.engine.call
+        call("shortcut-start", ids=["edit-copy"], limit=4, physicalHands=True)
+        self.assertIsNone(call("shortcut-result").get("actionsPerMinute"))
+        self.assertEqual(self.chord(["LCtrl", "C"])["solved"], 0)
+        first_start = time.monotonic()
+        self.assertEqual(self.chord(["RCtrl", "C"])["solved"], 1)
+        first_end = time.monotonic()
+        self.assertIsNone(call("shortcut-result").get("actionsPerMinute"))
+        pause_start = time.monotonic()
+        call("shortcut-pause")
+        pause_end = time.monotonic()
+        time.sleep(.3)
+        resume_start = time.monotonic()
+        call("shortcut-resume")
+        resume_end = time.monotonic()
+        time.sleep(1.05)
+        # A wrong letter consumes active time but earns no interval.
+        self.assertEqual(self.chord(["RCtrl", "J"])["solved"], 1)
+
+        def verify_intervals(n):
+            before = time.monotonic()
+            self.assertEqual(self.chord(["RCtrl", "C"])["solved"], n + 1)
+            after = time.monotonic()
+            rate = call("shortcut-result")["actionsPerMinute"]
+            duration = 60 * n / rate
+            self.assertGreaterEqual(duration, before - resume_end + pause_start - first_end - .01)
+            self.assertLessEqual(duration, after - resume_start + pause_end - first_start + .01)
+            return rate
+
+        verify_intervals(1)
+        rate = verify_intervals(2)
+        time.sleep(.05)
+        self.assertEqual(call("shortcut-result")["actionsPerMinute"], rate)
+        call("shortcut-start", ids=["edit-copy"], limit=4, physicalHands=True)
+        self.assertIsNone(call("shortcut-result").get("actionsPerMinute"))
 
     def test_analysis_uses_combinations_and_review_retargets_each_stage(self):
         state = self.engine.call("shortcut-start", preset="editing", fixedLength=True, seed=8, physicalHands=True)

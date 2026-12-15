@@ -177,7 +177,7 @@ def result_stat(name, value, tone, icon="", detail=""):
     if detail:
         subvalue = text(detail, "reference-stat-label")
         subvalue.set_xalign(.5)
-        if tone == "speed":
+        if tone == "speed" and name == "Слов/мин":
             subvalue.set_tooltip_text("Одно условное слово — пять знаков.")
         tile.append(subvalue)
     return tile

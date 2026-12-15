@@ -18,7 +18,7 @@ namespace TouchTypingStudio
             var score = result.D(live ? "score" : "state");
             int seconds = live ? result.I("seconds") : score.I("seconds");
             int count = live ? result.I("solved") : score.I("count");
-            double speed = live ? count * 60.0 / Math.Max(1, seconds) : score.N("cpm");
+            double speed = live ? result.N("actionsPerMinute") : score.N("cpm");
             var series = result.Items("series").ToArray();
             double?[] tempo;
             double[] errors;
@@ -122,15 +122,19 @@ namespace TouchTypingStudio
                 card.Children.Add(penalty);
             }
             var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -9, 14) };
-            metrics.Children.Add(ReferenceResultMetric("time", "Время", (seconds / 60).ToString("00") + ":" +
-                (seconds % 60).ToString("00"), ""));
+            string time = shortcuts && count > 0 && seconds == 0 ? "< 1 с" :
+                (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            metrics.Children.Add(ReferenceResultMetric("time", "Время", time, ""));
             metrics.Children.Add(ReferenceResultMetric("count", countTitle, count.ToString(), ""));
             if (!shortcuts && score.D("textWpm").Exists)
                 metrics.Children.Add(ReferenceResultMetric("speed", "Слов/мин", Format(score.N("textWpm")),
                     Format(score.N("textCpm")) + " зн/мин", "Одно условное слово — пять знаков."));
+            else if (shortcuts && !examState.D("actionsPerMinute").Exists)
+                metrics.Children.Add(ReferenceResultMetric("speed", "Действий/мин", "—",
+                    count < 2 ? "От 2 действий" : "Интервал < 1 с"));
             else
                 metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), "действий/мин"));
-            metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? Format(score.N("accuracy")) + "%" : score.S("accuracyLabel"), ""));
+            metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? (score.I("count") > 0 ? Format(score.N("accuracy")) + "%" : "—") : score.S("accuracyLabel"), ""));
             card.Children.Add(metrics);
             if (shortcuts)
             {
