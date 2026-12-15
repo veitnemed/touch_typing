@@ -3299,9 +3299,15 @@ class Studio(Gtk.Application):
             draft = dict(saveForLater=True, replaceRevision=replace["revision"] if replace else other or "")
             detail = "При следующем запуске откройте «Печать» и выберите «Продолжить»."
             if replace:
-                detail += f' Это заменит сохранённое занятие «{replace["title"]}» ({replace["done"]}/{replace["total"]}).'
+                detail = (f'«Сохранить и закрыть» заменит занятие «{replace["title"]}» '
+                          f'({replace["done"]}/{replace["total"]}).\n'
+                          '«Закрыть без сохранения» оставит прежнюю позицию.')
+            elif previous:
+                detail = ('Без сохранения останется прежняя позиция '
+                          f'({previous["done"]}/{previous["total"]}).\n' + detail)
             elif other:
-                detail += " Это заменит прежнее сохранение, которое не удалось открыть в разделе «Печать»."
+                detail = ("«Сохранить и закрыть» заменит прежнее занятие, которое не удалось открыть.\n"
+                          "«Закрыть без сохранения» оставит его в профиле.")
             dialog.set_property("secondary-text", detail)
             dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
             dialog.add_button("Закрыть без сохранения", Gtk.ResponseType.REJECT)

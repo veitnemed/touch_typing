@@ -43,10 +43,15 @@ namespace TouchTypingStudio
                     bool replace = item.Exists && item.S("id") != state.S("id");
                     string detail = "При следующем запуске откройте «Печать» и выберите «Продолжить».";
                     if (replace)
-                        detail += " Это заменит сохранённое занятие «" + item.S("title") +
-                            "» (" + item.I("done") + "/" + item.I("total") + ").";
+                        detail = "«Сохранить и закрыть» заменит занятие «" + item.S("title") +
+                            "» (" + item.I("done") + "/" + item.I("total") + ").\n" +
+                            "«Закрыть без сохранения» оставит прежнюю позицию.";
+                    else if (item.Exists)
+                        detail = "Без сохранения останется прежняя позиция (" + item.I("done") + "/" +
+                            item.I("total") + ").\n" + detail;
                     else if (other.Length > 0)
-                        detail += " Это заменит прежнее сохранение, которое не удалось открыть в разделе «Печать».";
+                        detail = "«Сохранить и закрыть» заменит прежнее занятие, которое не удалось открыть.\n" +
+                            "«Закрыть без сохранения» оставит его в профиле.";
                     bool keep = true;
                     if (!ShowStudioDialog("Закрыть тренажёр?", detail, "Сохранить и закрыть", true,
                             "TypingExit", delegate { keep = false; }) || !active) return;
