@@ -1471,8 +1471,12 @@ class SelectionLive(Gtk.Box):
             editor_overlay.add_overlay(self.terminal)
         else:
             self.editor_stack.append(self.terminal)
-        self.status = text("Python    UTF-8", "selection-status")
-        self.editor_stack.append(self.status)
+        self.status = text("Python    UTF-8")
+        self.editor_notice = text("", "selection-editor-notice")
+        self.editor_notice.set_single_line_mode(True)
+        self.editor_notice.set_width_chars(1)
+        self.editor_notice.set_ellipsize(Pango.EllipsizeMode.END)
+        self.editor_stack.append(add(row(12, "selection-status"), expand(self.editor_notice), self.status))
         self.workspace_overlay = Gtk.Overlay(child=self.workspace)
         self.append(expand(self.workspace_overlay, True))
         self.append(self.info_overlay)
@@ -1953,23 +1957,12 @@ class SelectionLive(Gtk.Box):
             self.meta.set_visible(bool(meta) and not paused and not finished)
             self.indicators.set_label("F1  ·  подсказка")
             self.indicators.set_visible(not complete and not paused and not finished)
-            feedback = state.get("feedback", "") or ""
-            project = state.get("completedProject") or {}
-            if not feedback and isinstance(project, dict) and project and not paused and not finished:
-                feedback = "✓  " + "  ·  ".join(str(part) for part in (project.get("title"), project.get("output")) if part)
-            if not feedback:
-                feedback = self.last_practice_notice or ""
             self.terminal_output.set_label(str(state.get("output", "") or ""))
-            self.feedback.set_label(feedback)
-            self.feedback.set_visible(bool(feedback) and bool(state.get("wrong")) and not paused and not finished)
-            if state.get("wrong"):
-                self.feedback.add_css_class("wrong")
-            else:
-                self.feedback.remove_css_class("wrong")
-            if complete or (project and not state.get("feedback") and not state.get("wrong")) or ("Готово!" in feedback and not state.get("wrong")):
-                self.feedback.add_css_class("success")
-            else:
-                self.feedback.remove_css_class("success")
+            correction = state.get("feedback", "") if state.get("wrong") else ""
+            self.feedback.set_label(correction or "")
+            self.feedback.add_css_class("wrong")
+            show_correction = bool(correction) and not paused and not finished
+            self.feedback.set_visible(show_correction)
             hint = display_shortcut(state.get("hint", ""))
             self.hint.set_label(hint)
             self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
@@ -1982,10 +1975,13 @@ class SelectionLive(Gtk.Box):
                 self.remove_css_class("editor-completed")
             self.task.set_visible(not paused and not finished)
             self.progress_row.set_visible(not paused and not finished)
-            self.meta_row.set_visible(bool(feedback) and not paused and not finished)
-            if paused or finished:
-                self.feedback.set_visible(False)
+            self.meta_row.set_visible(show_correction)
             self.header.set_visible(not paused and not finished)
+        # Update before the content/selection cache. Ctrl+C can have feedback
+        # without moving the caret, changing the document or scoring a step.
+        notice = "" if getattr(self, "_rendering_demo", False) else state.get("editorNotice", "")
+        self.editor_notice.set_label(notice)
+        self.editor_notice.set_tooltip_text(notice or None)
         self.panel_scroll.set_visible(bool(paused or finished))
         panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), str(state.get("saveError") or ""), repr(state.get("practice")) if finished else bool(state.get("practice")), state.get("session") if finished else None)
         if panel_signature != self.panel_signature:
@@ -2179,7 +2175,7 @@ class SelectionLive(Gtk.Box):
         target = "Готово" if complete else "Редактор"
         name = file.get("name", "")
         language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "JSON" if name.endswith(".json") else "Python"
-        self.status.set_label(f"  {target}  ·  {language}    UTF-8                         Ln {line}, Col {col}  ")
+        self.status.set_label(f"{target}  ·  {language}    UTF-8    Ln {line}, Col {col}")
         GLib.idle_add(self.scroll_to_caret)
         if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus():
             self.editor.grab_focus()

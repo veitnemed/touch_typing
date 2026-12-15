@@ -412,7 +412,8 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .selection-path { color: #8b949e; background: #0d1117; }
 .selection-code, .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #f0f6fc; }
 .selection-lines { color: #6e7681; background: #0d1117; }
-.selection-status { background: #161b22; color: #8b949e; border-top: 1px solid #30363d; }
+.selection-status { background: #161b22; color: #a4aeb9; border-top: 1px solid #30363d; }
+.selection-status .selection-editor-notice { color: #e2eaf3; font-size: 12px; }
 .selection-terminal { background: #0d1117; border-top: 1px solid #30363d; padding: 7px 12px; }
 .selection-terminal-title { color: #8b949e; }
 .selection-terminal-output { color: #e6edf3; }

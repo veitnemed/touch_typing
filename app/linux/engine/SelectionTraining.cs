@@ -243,10 +243,23 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
 
     // The result is a receipt, not a blocking intermission. Keep it separate
     // from the active document so a paint or F7 can never restore stale input.
+    private ProjectResult PreviousResult => index > 0 && Project.Solved == 0 && !startedProject ? projects[^1] : null;
+
+    private string EditorNotice(bool preview)
+    {
+        // Errors have their own correction. The editor status line carries
+        // unscored explanations and the last result until work resumes.
+        if (preview || paused || Finished || Practice?.Done == true || Project.Wrong) return "";
+        if (!string.IsNullOrWhiteSpace(Project.Feedback))
+            return Project.Feedback == Project.Task ? "" : Project.Feedback;
+        if (Project is CellProject || PreviousResult is not { } done) return "";
+        string output = done.Output.ReplaceLineEndings(" ").Trim();
+        return output.Length == 0 ? done.Title : done.Title + "  ·  " + output;
+    }
+
     private object Receipt()
     {
-        if (index == 0 || Project.Solved != 0 || startedProject) return null;
-        var last = projects[^1];
+        if (PreviousResult is not { } last) return null;
         var prior = projectsDeck[index - 1];
         return new
         {
@@ -268,7 +281,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         part = Math.Min(Project.Solved + 1, EditorProject.Parts), parts = EditorProject.Parts,
         Project.Clipboard, Project.ClipboardReady, Project.Feedback, stageComplete = Project.Complete,
         output = Project.Complete ? Project.Output : "", streak, bestStreak, nextLesson,
-        completedProjects = projects.Count, completedProject = Receipt(),
+        completedProjects = projects.Count, completedProject = Receipt(), editorNotice = EditorNotice(preview),
         Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
         problems = (Project as DiagnosticProject)?.Problems,
         notebook = (Project as CellProject)?.Notebook,

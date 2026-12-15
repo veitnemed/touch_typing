@@ -295,7 +295,7 @@ namespace TouchTypingStudio
             else UpdateSelectionPracticeStatus();
         }
 
-        private static readonly string[] SelectionStateFields = { "active", "task", "hint", "wrong", "solved", "total", "errors", "paused", "finished", "scriptTitle", "scriptNumber", "scriptCount", "part", "parts", "streak", "bestStreak", "clipboard", "clipboardReady", "feedback", "stageComplete", "output", "objective", "milestone", "lessonId", "lessonTitle", "progressLabel" };
+        private static readonly string[] SelectionStateFields = { "active", "task", "hint", "wrong", "solved", "total", "errors", "paused", "finished", "scriptTitle", "scriptNumber", "scriptCount", "part", "parts", "streak", "bestStreak", "clipboard", "clipboardReady", "feedback", "editorNotice", "stageComplete", "output", "objective", "milestone", "lessonId", "lessonTitle", "progressLabel" };
         private static readonly string[] SelectionFileFields = { "name", "text", "anchor", "caret", "focusStart", "focusEnd" };
 
         private static bool SelectionFieldsEqual(Data left, Data right, string[] fields)
@@ -571,7 +571,6 @@ namespace TouchTypingStudio
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
-            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var problems = selectionState.D("problems");
             bool problemsOpen = problems.Exists && problems.B("open");
             bool editorFocused = !problemsOpen || problems.S("focus") != "problems";
@@ -700,28 +699,23 @@ namespace TouchTypingStudio
                 string language = selectionLessonId == "run-cells" ? "Jupyter" : active.S("name").EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python";
                 positionText = language + "  ·  UTF-8" + (!notebook.Exists ? "     Ln " + row + ", Col " + (caret - previousBreak) : "");
             }
-            var position = ReferenceLabel(positionText, 11, Ui.Brush("#8B949E"), false); position.Margin = new Thickness(12, 3, 8, 3);
+            var position = ReferenceLabel(positionText, 11, Ui.Brush("#A4AEB9"), false);
+            position.Margin = new Thickness(12, 4, 12, 4);
+            DockPanel.SetDock(position, Dock.Right);
             AutomationProperties.SetAutomationId(position, "SelectionEditorStatus"); status.Children.Add(position);
+            string feedbackText = selectionDemoActive ? "" : selectionState.S("editorNotice");
+            var notice = ReferenceLabel(feedbackText, 12, Ui.Brush("#E2EAF3"), false);
+            notice.TextWrapping = TextWrapping.NoWrap; notice.TextTrimming = TextTrimming.CharacterEllipsis;
+            notice.Margin = new Thickness(12, 3, 0, 3);
+            if (feedbackText.Length > 0)
+            {
+                notice.ToolTip = feedbackText;
+                AutomationProperties.SetAutomationId(notice, "SelectionFeedback");
+                AutomationProperties.SetName(notice, feedbackText);
+            }
+            status.Children.Add(notice);
             Grid.SetRow(status, problemsOpen ? 3 : 2); Grid.SetColumnSpan(status, 2); editor.Children.Add(status);
             Grid.SetRow(editor, 2); main.Children.Add(editor);
-            string feedbackText = selectionState.S("feedback");
-            var completedProject = selectionState.D("completedProject");
-            if (String.IsNullOrWhiteSpace(feedbackText) && completedProject.Exists)
-            {
-                string projectTitle = completedProject.S("title"), output = completedProject.S("output");
-                feedbackText = "✓  " + projectTitle + (output.Length > 0 ? "  ·  " + output.Replace("\r", " ").Replace("\n", " ") : "");
-            }
-            bool showFeedback = !selectionState.B("wrong") && !String.IsNullOrWhiteSpace(feedbackText) &&
-                !String.Equals(feedbackText, selectionState.S("task"), StringComparison.Ordinal) && selectionLessonId != "run-cells";
-            if (showFeedback)
-            {
-                var feedback = ReferenceLabel(feedbackText, 13, Ui.Brush("#C9D1D9"), false);
-                feedback.TextWrapping = TextWrapping.NoWrap; feedback.TextTrimming = TextTrimming.CharacterEllipsis;
-                feedback.ToolTip = feedbackText; feedback.Margin = new Thickness(12, 4, 12, 4);
-                AutomationProperties.SetAutomationId(feedback, "SelectionFeedback"); AutomationProperties.SetName(feedback, feedbackText);
-                var bottom = new Border { Background = Ui.Brush("#161B22"), Child = feedback };
-                Grid.SetRow(bottom, 3); main.Children.Add(bottom);
-            }
             var switcher = selectionState.D("switcher");
             if (switcher.Exists)
             {

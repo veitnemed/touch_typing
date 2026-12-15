@@ -231,12 +231,16 @@ class EditorWindow(DesktopWindow):
             assert view.hint.get_visible() and "Ctrl + L" in view.hint.get_label()
             yield from self.chord("F1")
             assert not view.hint.get_visible()
+            editor_height = view.editor_row.get_height()
             yield from self.chord("LCtrl+C")
             assert view.state["feedback"] == "Сначала выделите подсвеченный текст"
             assert not view.state["wrong"] and not view.state["errors"] and view.state["waitingForInput"]
             yield from self.proof("copy-notice", scale)
-            print("COPY NOTICE", scale, "raw", view.state["feedback"], "penalty-row", view.feedback.get_mapped(),
-                  "editor", (view.state.get("editorNotice") or ""), flush=True)
+            assert not view.feedback.get_mapped() and view.editor_notice.get_mapped()
+            assert view.editor_notice.get_label() == view.state["feedback"] == view.editor_notice.get_tooltip_text()
+            assert view.editor_row.get_height() == editor_height and not view.editor_notice.get_layout().is_ellipsized()
+            self.inside(view.editor_notice)
+            print("PASS editor notice without a penalty or resizing the document", scale, flush=True)
             for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
                 board.set("QA clipboard " + layout)
             yield from self.keypad_tab(view, "PageUp", scale)
@@ -258,6 +262,7 @@ class EditorWindow(DesktopWindow):
             yield from self.chord("RShift+Right")
             yield from self.chord("LCtrl+C")
             assert not view.state["clipboardReady"]
+            assert view.editor_notice.get_label() == view.state["feedback"] and not view.feedback.get_mapped()
             yield from self.physical("RCtrl", True)
             yield from self.physical("Tab", True)
             yield from self.physical("Tab", False)
@@ -269,6 +274,7 @@ class EditorWindow(DesktopWindow):
             else:
                 yield from self.physical("RCtrl", False)
             assert view.state["active"] == 1
+            assert not view.editor_notice.get_label() and not view.editor_notice.get_tooltip_text()
             original = view.state["files"][1]["text"]
             yield from self.chord("RCtrl+V")
             assert view.state["errors"] == 1 and not view.hint.get_visible()

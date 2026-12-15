@@ -337,6 +337,38 @@ class SelectionTests(EditorCase):
         reference = {row["label"]: row["tasks"] for row in baseline["byShortcut"]}
         self.assertEqual(reference.get("Ctrl + Home", 0) + 1, rows["Ctrl + Home"]["tasks"])
 
+    def test_neutral_status_error_and_previous_file_have_distinct_lifetimes(self):
+        fresh = self.start()
+        self.assertEqual("", fresh["editorNotice"])
+        copied = self.tap("LCtrl", "C")
+        self.assertEqual("Сначала выделите подсвеченный текст", copied["editorNotice"])
+        self.assertEqual((0, 0, True, False), (copied["solved"], copied["errors"],
+                                             copied["waitingForInput"], copied["wrong"]))
+        self.assertEqual(fresh["files"], copied["files"])
+        self.assertEqual("", self.engine.call("selection-pause")["editorNotice"])
+        self.assertEqual(copied["editorNotice"], self.engine.call("selection-resume")["editorNotice"])
+        selected = self.tap("LShift", "Right")
+        self.assertEqual("", selected["editorNotice"])
+        incomplete = self.tap("LCtrl", "C")
+        self.assertTrue(incomplete["editorNotice"])
+        self.assertFalse(incomplete["wrong"])
+        self.assertEqual("", self.tap("LCtrl", "Tab")["editorNotice"])
+        wrong = self.tap("LCtrl", "V")
+        self.assertTrue(wrong["wrong"] and wrong["feedback"])
+        self.assertEqual((1, ""), (wrong["errors"], wrong["editorNotice"]))
+
+        state = self.start()
+        for _ in range(4):
+            state = self.solve_piece(state)
+        receipt = state["completedProject"]
+        self.assertIn(receipt["title"], state["editorNotice"])
+        self.assertNotIn("\n", state["editorNotice"])
+        self.assertTrue(state["waitingForInput"])
+        explained = self.tap("LCtrl", "V")
+        self.assertEqual("Исходник защищён. Вставляйте в main.py", explained["editorNotice"])
+        self.assertEqual(0, explained["errors"])
+        self.assertEqual("", self.tap("LCtrl", "L")["editorNotice"])
+
     def test_protected_slot_feedback_streak_and_accuracy(self):
         state = self.start()
         initial = state["files"][1]["text"]
