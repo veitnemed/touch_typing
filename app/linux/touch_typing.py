@@ -2141,7 +2141,7 @@ class Studio(Gtk.Application):
                                    message_type=Gtk.MessageType.WARNING,
                                    text="Результат не сохранён")
         dialog.add_css_class("studio-dialog")
-        dialog.add_css_class("live-save-dialog")
+        dialog.add_css_class("save-dialog")
         if self.window.has_css_class("reference-light"):
             dialog.add_css_class("light-dialog")
         dialog.set_property("secondary-text", "При выходе результат этого занятия не будет записан.")
@@ -3287,6 +3287,8 @@ class Studio(Gtk.Application):
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
                                    message_type=Gtk.MessageType.QUESTION, text="Закрыть тренажёр?")
         dialog.add_css_class("studio-dialog")
+        dialog.add_css_class("save-dialog")
+        dialog.get_message_area().add_css_class("message-area")
         if self.window.has_css_class("reference-light"):
             dialog.add_css_class("light-dialog")
         draft = None
@@ -5455,6 +5457,8 @@ class Studio(Gtk.Application):
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
                                    message_type=Gtk.MessageType.QUESTION, text="Отказаться от занятия?")
         dialog.add_css_class("studio-dialog")
+        dialog.add_css_class("save-dialog")
+        dialog.get_message_area().add_css_class("message-area")
         if self.window.has_css_class("reference-light"):
             dialog.add_css_class("light-dialog")
         dialog.set_property("secondary-text", f'Пройдено {item["done"]} из {item["total"]}. '
