@@ -74,6 +74,27 @@ jobs:
               wait_for(lambda: any(active and n == name for n, active in accessible()), "No focus on " + name)
 
 
+          bounds_issues = []
+
+
+          def measure(window, proof, marker):
+              try:
+                  check_editor(window)
+              except AssertionError as exc:
+                  bounds_issues.append((marker, str(exc)))
+                  print("BOUNDS", marker, str(exc), flush=True)
+                  from Xlib import X
+                  def colors(x, y, width, height):
+                      data = window.get_image(x, y, width, height, X.ZPixmap, 0xffffffff).data
+                      return set(zip(data[0::4], data[1::4], data[2::4]))
+                  background = colors(12, 196, 3, 3)
+                  for edge in ((10, 240, 5, 346), (944, 240, 5, 346), (15, 587, 930, 5)):
+                      values = colors(*edge)
+                      print("EDGE", marker, edge, len(values), values == background, flush=True)
+              finally:
+                  picture(window, proof / f"{marker}.png")
+
+
           def run(archive, proof):
               original = "desk line " * 39 + "last line"
               changed = original + "x"
@@ -108,8 +129,7 @@ jobs:
                       window.configure(width=960, height=600)
                       server.sync()
                       wait_for(lambda: window.get_geometry().width == 960, "compact editor missing")
-                      check_editor(window)
-                      picture(window, proof / "01-saved.png")
+                      measure(window, proof, "01-saved")
                       assert not confirm_text(original, changed)
                       for _ in range(2):
                           press(server, "Shift_L", "Tab")
@@ -124,14 +144,13 @@ jobs:
                           focus(label)
                           press(server, "Return")
                           focus("Сохранить набор")
-                          check_editor(window)
-                          picture(window, proof / f"02-unsaved-{count}.png")
+                          measure(window, proof, f"02-unsaved-{count}")
                           assert name_present("Набор изменён")
                           assert not confirm_text(original, changed)
                           print("PASS old copy blocked", label, flush=True)
                       press(server, "Control_L", "s")
                       focus("Начать печать")
-                      check_editor(window)
+                      measure(window, proof, "03-form")
                       assert not name_present("Набор изменён")
                       assert not confirm_text(changed, original)
                       picture(window, proof / "03-committed.png")
@@ -156,6 +175,7 @@ jobs:
 
           assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
           run(Path(sys.argv[1]), Path(sys.argv[2]))
+          assert not bounds_issues, bounds_issues
           PY
             exit 0
           fi
