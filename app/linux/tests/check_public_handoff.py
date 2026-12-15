@@ -73,13 +73,15 @@ def legacy_card(server, caption):
     # The old, composite button can have an empty name. Inspect the visible
     # labels under the focused control before pressing Enter on the card.
     from check_settings_diagnostics import focused, labels
-    for i in range(16):
+    previous = False
+    for i in range(24):
         accessible()
         item = focused(pyatspi.Registry.getDesktop(0))
         names = labels(item) if item is not None else []
-        print("LEGACY", i, names[:4], flush=True)
-        if caption in names:
+        print("LEGACY", i, item.getRoleName() if item else "", names[:4], flush=True)
+        if caption in names and (previous or caption == "Обновление"):
             return
+        previous = caption in names
         press(server, "Tab")
     raise AssertionError("Legacy card not reachable: " + caption)
 
@@ -157,11 +159,12 @@ def run(server, env, app, menu, desktop, proof, target, published):
         wait_for(lambda: name_present("Доступна версия " + target) or name_present("Обновление"),
                  "old update indicator did not appear")
         picture(window, proof / "01-indicator.png")
-    if old < (3, 2, 2):
+    if old < (2, 8, 0):
         press(server, "Alt_L", "2")
-        picture(window, proof / "01-key.png")
-        print("AFTER", [n[:68] for n, _ in accessible()][:16], flush=True)
     else:
+        if old < (3, 2, 2):
+            legacy_card(server, "Печать")
+            picture(window, proof / "01-card.png")
         press(server, "Return")
     try:
         if old < (3, 2, 2):
@@ -208,6 +211,7 @@ def run(server, env, app, menu, desktop, proof, target, published):
         legacy_card(server, "Обновление")
     elif old < (3, 2, 2):
         legacy_card(server, "Обновления")
+        picture(window, proof / "03-updates.png")
     else:
         for _ in range(4 if live else 6):
             press(server, "Tab")
