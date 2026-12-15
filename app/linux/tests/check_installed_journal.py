@@ -15,6 +15,7 @@ from check_public_handoff import accessible, name_present
 def snapshot(window, proof, name):
     picture(window, proof / f"{name}.png")
     print("PAGE", name, "FOCUS", [s[:280] for s, selected in accessible() if selected], flush=True)
+    print("DESCR", name, [s[:240] for s, selected in accessible(descriptions=True) if selected], flush=True)
 
 
 def reach(server, title):
@@ -57,8 +58,8 @@ def explore(server, window, proof):
     seen = []
     moved = 0
     for step in (1, 2):
-        task = wait_for(lambda: next((m for name, _ in accessible()
-            if (m := re.search(r"из ([a-z0-9._-]+) в ([a-z0-9._-]+) 2 строки с «([a-z0-9_]+) · утверждено»", name))
+        task = wait_for(lambda: next((m for name, focused in accessible(descriptions=True)
+            if focused and (m := re.search(r"из ([a-z0-9._-]+) в ([a-z0-9._-]+) 2 строки с «([a-z0-9_]+) · утверждено»", name))
             and m[1] not in seen), None), "the next journal is missing")
         source, dest, ticket = task.groups()
         print("TASK", source, dest, ticket, flush=True)
@@ -114,6 +115,10 @@ def explore(server, window, proof):
     assert moved == 1, "one journal must put its archived entry first"
     press(server, "Control_L", "s")
     snapshot(window, proof, "30-saved")
+    assert any(focused and dest in label and "Готово · Выписка" in label
+               and "Пустая строка" not in label for label, focused in accessible())
+    assert any(focused and "Точность 100%" in label and "Esc — к тренировкам" in label
+               for label, focused in accessible(descriptions=True))
     press(server, "Escape")
     snapshot(window, proof, "31-catalog")
 

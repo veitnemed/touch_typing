@@ -214,6 +214,11 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                     options = active.get("entries", ())
                     index = active.get("optionIndex", 0)
                     detail = f"Строк: {len(options)}." + (f" Выбрано: {options[index]['title']}." if 0 <= index < len(options) else "")
+            if document:
+                if scene.get("_nativeEditorResult"):
+                    detail = scene["_nativeEditorResult"]
+                    choices = ""
+                self.update_property([Gtk.AccessibleProperty.DESCRIPTION], [scene.get("_nativeEditorDescription", "")])
             self.update_property([Gtk.AccessibleProperty.LABEL], [
                 ("Учебный рабочий стол Windows 10. " if scene.get("desktopStyle") == "win10" else "Учебная сцена. ")
                 + {"start": "Пуск. ", "task-view": "Представление задач. ", "snap": "Выберите второе окно. "}

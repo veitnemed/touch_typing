@@ -319,7 +319,7 @@ class CodeEditorSurface:
         self.fill(CODE_INSET, x + 1, top + 3, field - 2, 21, 2)
         self.field(query, window, x + 6, top + 4, field - 12, 13, CODE_FG, mono=False)
         if result:
-            self.label(result, x + field + 8, top + 5, 11, "#ffb6af" if missing else CODE_FG, width=report - 8)
+            self.label(result, x + field + 8, top + 5, 11, "#ff7b72" if missing else CODE_FG, width=report - 8)
         elif not query and not legend:
             self.label("Найти", x + field + 8, top + 5, 11, CODE_FG, width=report - 8)
         return width + 6
