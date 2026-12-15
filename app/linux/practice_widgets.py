@@ -237,16 +237,14 @@ class ControlPopover(Gtk.Popover):
     def key_pressed(self, _controller, keyval, keycode, modifiers):
         if keycode in self.host.control_keycodes:
             return True
+        if self.sections and Gdk.KEY_0 <= keyval <= Gdk.KEY_9:
+            if section_destination(chr(keyval), modifiers):
+                self.popdown()
+                return self.host.open_section_key(chr(keyval), modifiers)
         self.host.control_keycodes.add(keycode)
         if keyval == Gdk.KEY_Escape:
             self.popdown()
             return True
-        if self.sections and Gdk.KEY_0 <= keyval <= Gdk.KEY_9:
-            target = section_destination(chr(keyval), modifiers)
-            if target:
-                self.popdown()
-                self.host.navigate(target)
-                return True
         if keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             return False
         if self.controls and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |

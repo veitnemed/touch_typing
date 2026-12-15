@@ -74,6 +74,9 @@ class Dashboard(DesktopWindow):
             badge = card.get_child().get_first_child().get_first_child()
             assert badge.get_label() == key, (target, key, badge.get_label())
             yield from self.keyboard(key, target)
+            page = self.page
+            yield from self.keyboard(key, target)
+            assert self.page is page, (key, "repeated section command rebuilt its page")
             yield from self.keyboard("Alt+0", "dashboard")
             yield from self.ready()
             yield from self.card_focus(target)
@@ -147,6 +150,8 @@ class Dashboard(DesktopWindow):
         assert preserved and opened and self.layout == layout
         assert self.layout_chips[layout].has_css_class("active")
         assert self.window.get_focus() is not None and self.window.get_focus().get_mapped()
+        yield from self.keyboard("Alt+1", "home")
+        yield from self.keyboard("Alt+2", "typing")
         yield from self.keyboard("Alt+0", "dashboard")
         yield from self.ready()
         yield from self.card_focus("typing")

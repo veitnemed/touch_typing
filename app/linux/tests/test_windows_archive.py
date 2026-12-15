@@ -26,6 +26,8 @@ class WindowsArchiveTests(unittest.TestCase):
         self.files.update({
             self.entry: pe + (self.version + "+" + self.sha + "\0").encode("utf-16le"),
             "BUILD_SHA": self.sha.encode(),
+            "README.md": b"Open Start-Live.cmd",
+            "START-RU.txt": f"Start-Live.cmd or {self.entry}".encode("utf-8-sig"),
             "engine/TouchTyping.Engine.exe": pe,
             "engine/TouchTyping.Engine.dll": pe,
             "engine/TouchTyping.Engine.deps.json": json.dumps({
@@ -49,6 +51,9 @@ class WindowsArchiveTests(unittest.TestCase):
 
     def test_unusable_or_unintended_bundle(self):
         for name, value in (("BUILD_SHA", b"b" * 40), ("Start-Live.cmd", b"old"),
+                            ("README.md", b"Start-Live.cmd ../README.md"),
+                            ("START-RU.txt", b"Start-Live.cmd Nabirashka-2.9.39.exe"),
+                            ("README.md", b""), ("START-RU.txt", b"missing launcher"),
                             (self.entry, b"wrong arch"), ("engine/TouchTyping.Engine.dll", b""),
                             ("BUILD_sha", b"collision"), ("progress.xml", b"private"),
                             ("other.exe", b"old"), ("engine/.env", b"local")):
