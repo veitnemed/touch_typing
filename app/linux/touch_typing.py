@@ -596,6 +596,7 @@ class Studio(Gtk.Application):
         self.state = None
         self.mode = "shortcuts"
         self.utility_return = "dashboard"
+        self.dashboard_choice = "typing"
         self.shortcut_preset = ""
         self.preset_capture = None
         self.group = "Терминал" if smoke else "Все группы"
@@ -1680,16 +1681,18 @@ class Studio(Gtk.Application):
         main.add_css_class("dashboard-grid")
         main.set_valign(Gtk.Align.START)
         description_heights = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
-        for number, (kind, title, detail, target) in enumerate((
+        shortcuts = {page: "Alt+" + key for key, page in self.NAV_SHORTCUTS.items()}
+        for kind, title, detail, target in (
             ("typing", "Печать", "Слова, тексты и код на двух раскладках", "typing"),
             ("shortcuts", "Горячие клавиши", "Команды для редактора, браузера и системы", "shortcut-presets"),
-            ("live", "Live", "Соберите проект в учебном VS\u00a0Code", "home"),
-        ), 1):
+            ("live", "Live", "Файлы, браузер, редактор и терминал", "home"),
+        ):
             card = button("", lambda dest=target: self.navigate(dest), "dashboard-main-card", "dashboard-" + kind)
             card.set_size_request(220, 0)
             face = box(Gtk.Orientation.VERTICAL, 0)
             artrow = row(0)
-            badge = text(f"0{number}", "dashboard-card-kicker")
+            badge = text(shortcuts[target], "dashboard-card-kicker")
+            badge.set_halign(Gtk.Align.START)
             badge.set_valign(Gtk.Align.START)
             add(artrow, expand(badge), self.dashboard_art(kind))
             card_title = text(title, "dashboard-card-title", wrap=True)
@@ -1698,11 +1701,13 @@ class Studio(Gtk.Application):
             card_detail.set_max_width_chars(25)
             description_heights.add_widget(card_detail)
             card_detail.set_valign(Gtk.Align.START)
+            card_detail.set_yalign(0)
             add(face, artrow, card_title, card_detail, text("Открыть  →", "dashboard-card-action"))
             card.set_child(face)
-            bind_name(card, title + ". " + detail)
+            bind_name(card, f"{title}. {detail}. {shortcuts[target]}")
             self.dashboard_cards[target] = card
             main.append(card)
+            card.get_parent().set_focusable(False)
         content.append(main)
         content.append(text("ЕЩЁ В NABIRASHKA", "dashboard-section"))
         utility = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1,
@@ -1727,10 +1732,13 @@ class Studio(Gtk.Application):
                 self.dashboard_update_status = subtitle
             self.dashboard_cards[target] = card
             utility.append(card)
+            card.get_parent().set_focusable(False)
         content.append(utility)
         self.refresh_dashboard_update()
         scene.append(content)
         self.body.append(expand(scroll(scene), True))
+        current = self.dashboard_cards.get(self.dashboard_choice, self.dashboard_cards["typing"])
+        current.grab_focus()
 
     def build_home(self):
         scene = Gtk.Overlay()
@@ -2132,6 +2140,16 @@ class Studio(Gtk.Application):
         self.set_lesson_header(page == "selection-live")
         self.recording = False
         self.result_kind = None
+        if self.mode == "dashboard":
+            # Remember the destination only. A rebuilt page owns fresh controls.
+            if page in self.dashboard_cards:
+                self.dashboard_choice = page
+            elif page == "dashboard":
+                focus = self.window.get_focus()
+                self.dashboard_choice = next((key for key, card in self.dashboard_cards.items()
+                                              if card is focus), self.dashboard_choice)
+            self.dashboard_cards = {}
+            self.dashboard_update_status = None
         self.mode = page
         self._layout_signature = None
         self.typing_exam_light = False

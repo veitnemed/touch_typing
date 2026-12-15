@@ -208,6 +208,8 @@ namespace TouchTypingStudio
         }
 
         private TextBlock dashboardUpdateStatus;
+        private string dashboardChoice = TypingPage;
+        private string utilityReturn = DashboardPage;
 
         private void RefreshDashboardUpdate()
         {
@@ -278,6 +280,7 @@ namespace TouchTypingStudio
             title.Margin = new Thickness(0, 0, 0, 26); pageContent.Children.Add(title);
             var cards = new WrapPanel(); pageContent.Children.Add(cards);
             var mainCards = new List<Button>();
+            Button preferredCard = null;
             Action<string, string, string, string, string, Brush, Brush, Brush> addMain = delegate(string kind, string caption, string detail, string hint, string destination, Brush fill, Brush edge, Brush accent)
             {
                 var card = ArcadeCard(delegate { NavigateReference(destination); });
@@ -286,17 +289,22 @@ namespace TouchTypingStudio
                 ModeCard(card, fill, edge);
                 var body = Stack();
                 var top = new Grid(); top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var kicker = ReferenceLabel(hint, 11, accent, true); kicker.VerticalAlignment = VerticalAlignment.Top;
+                var kicker = new Border { BorderThickness = new Thickness(1), BorderBrush = edge,
+                    Child = ReferenceLabel(hint, 12, accent, true), Padding = new Thickness(7, 3, 7, 3),
+                    CornerRadius = new CornerRadius(5), VerticalAlignment = VerticalAlignment.Top,
+                    HorizontalAlignment = HorizontalAlignment.Left };
                 top.Children.Add(kicker); var art = DashboardArt(kind, accent); Grid.SetColumn(art, 1); top.Children.Add(art); body.Children.Add(top);
                 var heading = ReferenceLabel(caption, 21, ReferenceText, true); heading.Margin = new Thickness(0, 8, 0, 0); body.Children.Add(heading);
                 var description = ReferenceLabel(detail, 13, ReferenceMuted, false); description.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(description);
                 var action = ReferenceLabel("Открыть  →", 13, accent, true); action.Margin = new Thickness(0, 19, 0, 0); body.Children.Add(action);
                 card.Content = body; AutomationProperties.SetName(card, caption + ". " + detail);
+                AutomationProperties.SetAcceleratorKey(card, hint);
                 AutomationProperties.SetAutomationId(card, "Dashboard-" + kind); mainCards.Add(card); cards.Children.Add(card);
+                if (destination == dashboardChoice) preferredCard = card;
             };
-            addMain("typing", "Печать", "Слова, тексты и код на двух раскладках", "01", TypingPage, WarmPanel, WarmEdge, WarmAccent);
-            addMain("shortcuts", "Горячие клавиши", "Команды для редактора, браузера и системы", "02", HotkeysPage, LilacPanel, LilacEdge, LilacAccent);
-            addMain("live", "Live", "Соберите проект в учебном VS Code", "03", LivePage, ArcadePassFill, ArcadePassEdge, ArcadeMint);
+            addMain("typing", "Печать", "Слова, тексты и код на двух раскладках", "Alt+2", TypingPage, WarmPanel, WarmEdge, WarmAccent);
+            addMain("shortcuts", "Горячие клавиши", "Команды для редактора, браузера и системы", "Alt+6", HotkeysPage, LilacPanel, LilacEdge, LilacAccent);
+            addMain("live", "Live", "Файлы, браузер, редактор и терминал", "Alt+1", LivePage, ArcadePassFill, ArcadePassEdge, ArcadeMint);
             var section = ReferenceLabel("ЕЩЁ В NABIRASHKA", 11, ReferenceAccent, true);
             section.Margin = new Thickness(0, 20, 0, 11); pageContent.Children.Add(section);
             var utilities = new WrapPanel(); pageContent.Children.Add(utilities);
@@ -315,6 +323,7 @@ namespace TouchTypingStudio
                 face.Children.Add(labels); var arrow = ReferenceLabel("↗", 13, ReferenceAccent, true); Grid.SetColumn(arrow, 2); face.Children.Add(arrow);
                 card.Content = face; AutomationProperties.SetName(card, caption); AutomationProperties.SetAutomationId(card, "Dashboard-" + destination);
                 utilities.Children.Add(card); utilityCards.Add(card);
+                if (destination == dashboardChoice) preferredCard = card;
             };
             addUtility("Прогресс", "Ваши результаты", "progress", ProgressPage);
             addUtility("Настройки", "Под себя", "gear", SettingsPage);
@@ -333,7 +342,15 @@ namespace TouchTypingStudio
                 int utilityColumns = width >= 760 ? 4 : width >= 390 ? 2 : 1;
                 foreach (var card in utilityCards) card.Width = Math.Max(100, width / utilityColumns - 10);
             };
-            scroll.SizeChanged += delegate { reflow(); }; scroll.Loaded += delegate { reflow(); };
+            scroll.SizeChanged += delegate { reflow(); };
+            scroll.Loaded += delegate
+            {
+                reflow();
+                if (page != DashboardPage || center.Content != scroll || referenceNavigation.IsOpen) return;
+                var chosen = preferredCard ?? mainCards[0];
+                chosen.Focus();
+                chosen.BringIntoView();
+            };
             AutomationProperties.SetAutomationId(scroll, "Dashboard"); AutomationProperties.SetName(scroll, "Главный экран");
             return scroll;
         }

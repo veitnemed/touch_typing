@@ -2489,7 +2489,13 @@ button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135
 button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #293333, #192422); border-color: #4e7169; }
 button.dashboard-main-card:hover { border-color: #d3b2ee; filter: brightness(1.13); }
 button.dashboard-main-card:focus-visible, button.dashboard-utility:focus-visible { outline: 2px solid #e1caff; outline-offset: -3px; }
-.dashboard-card-kicker { color: #d3b9df; font: bold 10px "DejaVu Sans Mono", monospace; letter-spacing: .3px; }
+.dashboard-card-kicker {
+  color: #eee3f7;
+  font: bold 12px "DejaVu Sans Mono", monospace;
+  padding: 3px 7px;
+  border: 1px solid alpha(#eee3f7, .34);
+  border-radius: 5px;
+}
 .dashboard-card-title { color: #fffaff; font-size: 21px; font-weight: 800; margin-top: 8px; }
 .dashboard-card-detail { color: #c9becd; font-size: 13px; font-weight: normal; margin-top: 6px; }
 .dashboard-card-action { color: #e1c2f3; font-size: 13px; font-weight: 700; margin-top: 19px; }

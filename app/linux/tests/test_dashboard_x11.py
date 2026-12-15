@@ -54,6 +54,29 @@ class Dashboard(DesktopWindow):
         assert self.workout == "typing"
         yield from self.go_home()
 
+    def card_focus(self, expected):
+        yield from self.until(lambda: self.dashboard_cards[expected].has_focus())
+        self.inside(self.dashboard_cards[expected])
+
+    def all_keyboard_cards(self):
+        yield from self.card_focus("typing")
+        for key, destinations in (("Tab", self.sections[1:]), ("LShift+Tab", self.sections[-2::-1])):
+            for target in destinations:
+                yield from QA.chord(self, key)
+                yield from self.card_focus(target)
+        print("PASS all seven dashboard choices forward and backward in twelve Tab events", flush=True)
+
+    def dashboard_shortcuts(self):
+        for key, target in (("Alt+2", "typing"), ("Alt+6", "shortcut-presets"), ("Alt+1", "home")):
+            card = self.dashboard_cards[target]
+            badge = card.get_child().get_first_child().get_first_child()
+            assert badge.get_label() == key, (target, key, badge.get_label())
+            yield from self.keyboard(key, target)
+            yield from self.keyboard("Alt+0", "dashboard")
+            yield from self.ready()
+            yield from self.card_focus(target)
+        print("PASS dashboard shortcuts and Alt+0 restore each source card", flush=True)
+
     def keyboard_return(self, label):
         # Start where the program left the focus. Record empty stops too, so
         # the same run can measure the effect of changes to the GTK wrappers.
@@ -65,7 +88,9 @@ class Dashboard(DesktopWindow):
             if key == "settings":
                 break
             yield from QA.chord(self, "Tab")
-        assert stops[-1] == "settings", stops
+        assert stops[-1] == "settings" and "FlowBoxChild" not in stops, stops
+        if label == 100:
+            assert stops == list(self.sections[:5]), stops
         for _ in range(5):
             yield
         self.capture_widget_png(out / f"settings-focus-{label}.png")
@@ -73,6 +98,7 @@ class Dashboard(DesktopWindow):
         yield from self.until(lambda: self.page.get_mapped() and self.page.get_width() > 0)
         yield from self.keyboard("Esc", "dashboard")
         yield from self.ready()
+        yield from self.card_focus("settings")
         self.capture_widget_png(out / f"settings-return-{label}.png")
         print("Dashboard keyboard", label, "stops", stops, "returned to settings",
               self.dashboard_cards["settings"].has_focus(), "scale", self.ui_scale.factor, flush=True)
@@ -91,7 +117,10 @@ class Dashboard(DesktopWindow):
                 assert len({round(b.get_height()) for b in group}) == 1
                 for a, b in zip(group, group[1:]):
                     assert a.get_x() + a.get_width() <= b.get_x()
+            if scale == 100:
+                yield from self.all_keyboard_cards()
             yield from self.keyboard_return(scale)
+            yield from self.dashboard_shortcuts()
             for destination in self.sections:
                 yield from self.click_card(self.dashboard_cards[destination])
                 yield from self.until(lambda: self.mode == destination)
@@ -123,6 +152,7 @@ class Dashboard(DesktopWindow):
                     yield from self.ready()
                 else:
                     yield from self.go_home()
+                yield from self.card_focus(destination)
             yield from self.keyboard("Alt+1", "home")
             yield from self.keyboard("Alt+0", "dashboard")
             yield from self.ready()

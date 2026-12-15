@@ -456,6 +456,12 @@ namespace TouchTypingStudio
             MinWidth = 748;
             MinHeight = 540;
             typingAttemptLanguage = null;
+            if (page == DashboardPage && (next == LivePage || next == HotkeysPage || next == TypingPage ||
+                next == SettingsPage || next == UpdatesPage || next == EditorPage || next == ProgressPage))
+                dashboardChoice = next;
+            if ((next == SettingsPage || next == UpdatesPage) && (page == DashboardPage || page == LivePage ||
+                page == TypingPage || page == HotkeysPage || page == ProgressPage))
+                utilityReturn = page;
             page = next == HomePage ? LivePage : next;
             practiceCatalog = page;
             practiceOriginScroll = 0;
@@ -1824,6 +1830,16 @@ namespace TouchTypingStudio
             }
             if (!active)
             {
+                if ((page == SettingsPage || page == UpdatesPage || page == ComponentsPage) &&
+                    input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    var openPicker = Keyboard.FocusedElement as ComboBox;
+                    if (referenceNavigation.IsOpen || (openPicker != null && openPicker.IsDropDownOpen) ||
+                        Keyboard.FocusedElement is ComboBoxItem || Keyboard.FocusedElement is TextBoxBase) return;
+                    e.Handled = true;
+                    if (!e.IsRepeat) NavigateReference(page == ComponentsPage ? SettingsPage : utilityReturn);
+                    return;
+                }
                 if ((page == SelectionPage || page == SerialPage || page == SerialFolderPage) && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
                     if (!e.IsRepeat) { if (page == SerialFolderPage) BackFromSerialFolder(); else if (page == SerialPage) BackFromSerial(); else ReturnToLiveCatalog(); }
