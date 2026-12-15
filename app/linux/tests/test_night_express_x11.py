@@ -8,6 +8,21 @@ from test_night_express import RU_KEYS
 
 
 class DispatchWindow(EditorWindow):
+    def key_pressed(self, controller, keyval, code, modifiers):
+        before = self.mode
+        held = sorted(self.control_keycodes)
+        handled = super().key_pressed(controller, keyval, code, modifiers)
+        if code in (10, 11, 64) and before != "selection-live":
+            print("DOWN", code, str(modifiers), before, "->", self.mode, "held", held, "handled", handled, flush=True)
+        return handled
+
+    def key_released(self, controller, keyval, code, modifiers):
+        before = self.mode
+        handled = super().key_released(controller, keyval, code, modifiers)
+        if code in (10, 11, 64) and before != "selection-live":
+            print("UP", code, str(modifiers), self.mode, "held", sorted(self.control_keycodes), flush=True)
+        return handled
+
     reference = True
     production = os.getenv("EXPRESS_PRODUCTION") == "1"
 
@@ -161,7 +176,7 @@ class DispatchWindow(EditorWindow):
         yield from self.keys("LCtrl+L", "LShift+Down", "LShift+Down")
         yield from self.proof("04-warehouse", scale)
         yield from self.deliver(2)
-        assert view.state["solved"] == 3
+        assert view.state["solved"] == 3, (view.state["clipboard"], view.state["notebook"]["cells"][2])
         yield from self.proof("04-cargo", scale)
         yield from self.search(3, "Чикаго", 2)
         yield from self.chord("LCtrl+L")
