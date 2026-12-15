@@ -72,10 +72,10 @@ def editor_position(window):
     return f"Стр {line}, стлб {col}   UTF-8   {language}"
 
 
-class EditorStatus(Gtk.Overlay):
+class EditorStatus(Gtk.Box):
     """One workbench status bar. The instruction never becomes part of a file."""
     def __init__(self, task, notes, position, clock, pause, *, branch=False, issues=False, notice=None):
-        super().__init__()
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.set_hexpand(True)
         self.add_css_class("workbench-status")
         bind_name(self, "Строка состояния редактора")
@@ -110,9 +110,10 @@ class EditorStatus(Gtk.Overlay):
         pause.add_css_class("workbench-pause")
         pause.set_valign(Gtk.Align.CENTER)
         add(self.body, expand(messages), position, clock, pause)
-        self.set_child(self.body)
+        self.append(self.body)
 
     def demonstration(self, visible):
+        self.body.set_visible(not visible)
         self.body.set_opacity(0.0 if visible else 1.0)
         self.body.set_can_target(not visible)
 
@@ -589,7 +590,6 @@ class LiveDemonstration:
         self.objective_label.set_hexpand(True)
         self.objective_label.set_width_chars(1)
         self.objective_label.set_ellipsize(Pango.EllipsizeMode.END)
-        heading = row(0)
         self.keys = text("", "live-demo-keys", wrap=True)
         self.action = text("", "live-demo-action", wrap=True)
         self.action.set_max_width_chars(42)
@@ -606,12 +606,15 @@ class LiveDemonstration:
             self.frame_revealer.set_child(add(row(12), self.keys, self.action, self.skip_button))
         else:
             self.frame_revealer.set_child(add(box(Gtk.Orientation.VERTICAL, 4), self.keys, self.action))
-        add(self.panel, heading, self.frame_revealer)
+        self.panel.append(self.frame_revealer)
         self.panel.set_visible(False)
-        overlay.add_overlay(self.panel)
-        # The editor has no fixed demo dock. Measure wrapped F7 text in the
-        # status bar and return the space to the document on dismissal.
-        overlay.set_measure_overlay(self.panel, isinstance(overlay, EditorStatus))
+        if isinstance(overlay, EditorStatus):
+            # Give the visible row its full natural height, including margins.
+            # Gtk.Overlay allocated F7 against the height of the hidden task.
+            overlay.append(self.panel)
+        else:
+            overlay.add_overlay(self.panel)
+            overlay.set_measure_overlay(self.panel, False)
         click = Gtk.GestureClick()
         click.set_button(0)
         click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)

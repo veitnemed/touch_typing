@@ -76,11 +76,15 @@ class DemoHud(FieldWindow):
             hud,
             panel,
         )
+        self.inside(demo.skip_button)
+        self.inside(demo.action)
         assert self.stable(view) == before
         yield from self.shot(name + "-demo-0")
         yield from self.until(lambda: demo.index >= 1)
         assert demo.keys.get_label() and demo.action.get_label()
         yield from self.shot(name + "-demo-key")
+        self.inside(demo.skip_button)
+        self.inside(demo.action)
         yield from self.until(lambda: demo.index >= 2 or not demo.active)
         if demo.active:
             yield from self.shot(name + "-demo-change")
