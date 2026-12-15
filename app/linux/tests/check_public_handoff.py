@@ -144,6 +144,38 @@ def verify_update(current, target, published, source):
     return root / "touch_typing.py"
 
 
+def apply_update(server, window, pid, old, current, target, published, proof):
+    wait_for(lambda: name_present("Доступна версия " + target) and name_present("Обновить"), "release not found in the updates card")
+    focus(server, "Обновить")
+    picture(window, proof / "04-available.png")
+    press(server, "Return")
+    end = monotonic() + 150
+    while not current.is_file() and monotonic() < end:
+        if name_present("Обновление не завершено"):
+            raise AssertionError("update reported an error")
+        sleep(.35)
+    assert current.is_file()
+    wait_for(lambda: name_present("Версия " + target + " готова"), "new copy was not offered")
+    updated = verify_update(current, target, published, (proof / "SOURCE-SHA.txt").read_text().strip())
+    tabs = focus(server, "Перезапустить")
+    print("Restart button reached after", tabs, "Tab presses", flush=True)
+    if old >= (3, 3, 11):
+        assert tabs == 0, "focus was lost during the download"
+    picture(window, proof / "05-ready.png")
+    press(server, "Return")
+    window, child = wait_for(lambda: window_for(server, updated), "the update did not restart")
+    assert child != pid
+    picture(window, proof / "06-restart.png")
+    return updated, window, child
+
+
+def close_home(server, window, child):
+    window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
+                      data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
+    server.flush()
+    wait_for(lambda: not find_window(server) and not Path(f"/proc/{child}/exe").exists(), "restart did not exit")
+
+
 def saved(env):
     path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
     item, = ElementTree.parse(path).findall("Results/TypingResult")
@@ -230,27 +262,7 @@ def run(server, env, app, menu, desktop, proof, target, published):
             press(server, "Tab")
     press(server, "Return")
     try:
-        wait_for(lambda: name_present("Доступна версия " + target) and name_present("Обновить"), "release not found in the updates card")
-        focus(server, "Обновить")
-        picture(window, proof / "04-available.png")
-        press(server, "Return")
-        end = monotonic() + 150
-        while not current.is_file() and monotonic() < end:
-            if name_present("Обновление не завершено"):
-                raise AssertionError("update reported an error")
-            sleep(.35)
-        assert current.is_file()
-        wait_for(lambda: name_present("Версия " + target + " готова"), "new copy was not offered")
-        updated = verify_update(current, target, published, (proof / "SOURCE-SHA.txt").read_text().strip())
-        tabs = focus(server, "Перезапустить")
-        print("Restart button reached after", tabs, "Tab presses", flush=True)
-        if old >= (3, 3, 11):
-            assert tabs == 0, "focus was lost during the download"
-        picture(window, proof / "05-ready.png")
-        press(server, "Return")
-        window, child = wait_for(lambda: window_for(server, updated), "the update did not restart")
-        assert child != pid
-        picture(window, proof / "06-restart.png")
+        updated, window, child = apply_update(server, window, pid, old, current, target, published, proof)
         assert saved(env) == original
         print("PASS restarted the new app and preserved the typing record", flush=True)
         for _ in range(3):
@@ -289,10 +301,7 @@ def run(server, env, app, menu, desktop, proof, target, published):
             print("Labels", [name[:80] for name, _ in accessible() if any(k in name.lower() for k in
                   ("верс", "обнов", "прове", "загру", "запуст", "доступ", "готов", "подключ", "ошиб"))][:18])
         raise
-    window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
-                      data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
-    server.flush()
-    wait_for(lambda: not find_window(server) and not Path(f"/proc/{child}/exe").exists(), "restart did not exit")
+    close_home(server, window, child)
     assert desktop.read_bytes() == menu.read_bytes() == initial
     with launch(server, desktop, env, updated) as reopened:
         picture(reopened, proof / "08-reopen.png")

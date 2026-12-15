@@ -288,7 +288,7 @@ def reject(server, window, cancel, proof):
     server.sync()
 
 
-def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
+def run(server, app, menu, desktop, env, proof, *, start=two_cycles, upgrade=None):
     path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
     assert not path.exists()
     subprocess.run(["gio", "launch", menu], env=env, cwd=env["HOME"], check=True, timeout=10)
@@ -344,6 +344,11 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
     assert remaining.startswith(attempts[-1]["target"][7:])
     assert remaining[0] == before[2]
     print("SAVED fragment", len(first), len(second), attempts[-1]["position"], len(remaining), flush=True)
+    if upgrade:
+        app = upgrade()
+        transferred = ElementTree.parse(path)
+        assert transferred.findtext("ClassicTypingDraft") == draft
+        assert not transferred.findall("Results/TypingResult")
     with launch(server, desktop, env, app) as reopened:
         catalog(server, reopened, proof, "06")
         visible = [n[:120] for n, focus in accessible() if focus]
@@ -380,7 +385,7 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
         catalog(server, reopened, proof, "09")
         assert not name_present("Продолжить ·")
     assert completed() == stamp
-    if not source:
+    if not source and not upgrade:
         new_attempt(server, app, desktop, env, proof, "Закрыть без сохранения", "10")
         assert completed() == stamp
         new_total = new_attempt(server, app, desktop, env, proof, "Сохранить и закрыть", "11")
@@ -403,7 +408,9 @@ def run(server, app, menu, desktop, env, proof, *, start=two_cycles):
                   cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
-    if not source:
+    if upgrade:
+        report.update(transferred=True)
+    elif not source:
         report.update(replacementRetried=True, discardConfirmed=True)
     (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS exact text, position, remaining input, original identity and one result", report, flush=True)
