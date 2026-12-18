@@ -676,6 +676,8 @@ class Studio(Gtk.Application):
         self.updater = app_update.UpdateClient(app_update.package_version(), GLib.idle_add, self.refresh_update) if updates else None
         self.update_card = None
         self.restart_entry = None
+        self.course_view = None
+        self.course_styles_installed = False
 
     def do_activate(self):
         if self.window:
@@ -821,6 +823,7 @@ class Studio(Gtk.Application):
         self.utility_actions = {
             "settings": menu_item("Настройки", "gear", "settings"),
             "editor": menu_item("Редактор упражнений", "edit", "editor"),
+            "dataclasses-course": menu_item("Обучение Python", "book", "dataclasses-course"),
         }
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
@@ -2277,7 +2280,7 @@ class Studio(Gtk.Application):
             self.message()
         # These pages read independent state. Rebuilding the complete library
         # on a logo click also used to block the return trip on a busy engine.
-        if page not in ("dashboard", "selection-catalog", "selection-live", "updates"):
+        if page not in ("dashboard", "selection-catalog", "selection-live", "updates", "dataclasses-course"):
             self.refresh()
         elif self.engine.storage_error:
             self.message(self.engine.storage_error)
@@ -2291,6 +2294,7 @@ class Studio(Gtk.Application):
         # Unmap first so the view can release its surface, timers and capture.
         # A failed save or a temporary overlay must leave its handlers intact.
         clear(self.body)
+        self.course_view = None
         if selection is not None:
             selection.release_view()
         if getattr(self, "typing_progress_view", None) is not None:
@@ -2298,6 +2302,14 @@ class Studio(Gtk.Application):
             self.typing_progress_view = None
         if page != "typing":
             self.apply_reference_theme()
+        if page == "dataclasses-course":
+            from course_view import DataclassesCourse, install_course_styles
+            if not self.course_styles_installed:
+                install_course_styles()
+                self.course_styles_installed = True
+            self.course_view = DataclassesCourse(lambda: self.navigate(self.utility_return))
+            self.body.append(expand(self.course_view, True))
+            return
         if page == "selection-live":
             self.selection = ExpressView(self, selection_id) if selection_id == "night-express" or selection_id.startswith("field-") else SelectionLive(self, selection_id)
             if not self.selection.state:
@@ -6623,6 +6635,12 @@ if __name__ == "__main__":
     parser.add_argument("--smoke-live", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     if options.app_update_probe:
+        if (ROOT / "VERSION").is_file():
+            from course_data import load_course
+            from course_runner import runtime_ready
+            load_course()
+            if not runtime_ready():
+                sys.exit("Изолированный Python для обучения не вошёл в пакет.")
         print(app_update.package_version())
         sys.exit(0)
     ordinary = app_update.ordinary_launch(sys.argv[1:], os.environ)

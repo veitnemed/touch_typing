@@ -1,0 +1,92 @@
+/* A restrained variant of the Nabirashka desktop palette, scoped to this page. */
+.dc-course {
+    color: #e8e7f2;
+    background: #101017;
+    font-family: Roboto, sans-serif;
+    font-size: 15px;
+}
+.dc-course .dc-header, .dc-course .dc-footer { background: #171622; }
+.dc-course .dc-header { border-bottom: 1px solid #302c44; }
+.dc-course .dc-footer { border-top: 1px solid #302c44; }
+.dc-course .dc-header-inner { padding: 10px 0 8px; }
+.dc-course .dc-content { padding: 19px 0 24px; }
+.dc-course .dc-footer-inner { padding: 10px 0; }
+.dc-course .dc-eyebrow { color: #c5a9ee; font-weight: bold; font-size: 12px; }
+.dc-course .dc-count { color: #d7c5f6; font-family: "DejaVu Sans Mono", monospace; font-size: 12px; }
+.dc-course .dc-title { color: #f0edf8; font-size: 28px; font-weight: bold; }
+.dc-course .dc-subtitle { color: #cec1e3; font-size: 18px; }
+.dc-course .dc-body { color: #e4e1f1; font-size: 16px; }
+.dc-course .dc-muted { color: #aaa5bd; font-size: 13px; }
+.dc-course .dc-section-title { color: #f0edf8; font-size: 17px; font-weight: bold; }
+.dc-course .dc-example-caption { color: #bfb3d5; font-size: 13px; font-weight: 500; }
+.dc-course .dc-note {
+    background: #1c192b; color: #d5caed; border-left: 2px solid #9375c0;
+    border-radius: 4px; padding: 10px 13px;
+}
+.dc-course .dc-warning {
+    color: #f1d197; background: #2a231c; border-left: 2px solid #cfa86d;
+    border-radius: 4px; padding: 9px 12px;
+}
+.dc-course .dc-button, .dc-course .dc-choice, .dc-course .dc-dropdown {
+    background-image: none; box-shadow: none; text-shadow: none;
+    color: #e8e4f2; border-radius: 6px; border: 1px solid #403a55;
+    background-color: #211e30;
+}
+.dc-course .dc-button {
+    padding: 6px 12px; min-height: 23px; font-weight: 500;
+}
+.dc-course .dc-button:hover, .dc-course .dc-choice:hover { background-color: #2b2541; }
+.dc-course .dc-button:disabled { background-color: #242135; color: #a39bb4; opacity: .8; }
+.dc-course .dc-button:focus-visible, .dc-course .dc-choice:focus-visible, .dc-course .dc-dropdown:focus-visible {
+    outline: 2px solid #d6bcff; outline-offset: -2px;
+}
+.dc-course .dc-primary { background-color: #b79ae7; color: #171126; border-color: #c5a9ee; }
+.dc-course .dc-primary:hover { background-color: #c9abf4; }
+.dc-course .dc-quiet { background-color: #1c192a; }
+.dc-course .dc-chip {
+    min-width: 39px; min-height: 17px; padding: 5px 7px;
+    font-family: "DejaVu Sans Mono", monospace; font-size: 12px;
+}
+.dc-course .dc-chip.dc-passed { color: #9cdbad; }
+.dc-course .dc-chip.dc-current { background-color: #2e2547; border-color: #c2a2eb; font-weight: bold; }
+.dc-course .dc-track { margin-top: 2px; padding: 1px 1px 3px; }
+.dc-course .dc-module { padding: 12px 14px; background-color: #191824; }
+.dc-course .dc-module-no { color: #c4a4ed; font-family: "DejaVu Sans Mono", monospace; }
+.dc-course .dc-module-title { color: #eee9f7; font-weight: bold; font-size: 16px; }
+.dc-course .dc-chevron { color: #c4a4ed; font-size: 20px; }
+.dc-course .dc-choice { min-height: 25px; padding: 9px 12px; background-color: #191824; }
+.dc-course .dc-choice check, .dc-course .dc-choice radio { margin-right: 10px; }
+.dc-course .dc-choice.dc-choice-selected { border-color: #b89ae4; background-color: #2d243e; }
+.dc-course .dc-choice.dc-choice-correct { border-color: #5da476; background-color: #1b3128; }
+.dc-course .dc-choice.dc-choice-wrong { border-color: #be737f; background-color: #341f2a; }
+.dc-course .dc-match { border: 1px solid #37314b; border-radius: 6px; background-color: #191824; padding: 9px 11px; }
+.dc-course .dc-match-term { font-weight: bold; }
+.dc-course .dc-code { font-family: "DejaVu Sans Mono", monospace; font-size: 14px; color: #e7e5ef; }
+.dc-course .dc-code, .dc-course .dc-code text { background-color: #11121b; color: #e7e5ef; }
+.dc-course .dc-code text selection { background-color: #4a3e6e; color: #f6f0ff; }
+.dc-course .dc-code-wrap, .dc-course .dc-editor {
+    border: 1px solid #38334b; border-radius: 5px; background-color: #11121b;
+}
+.dc-course .dc-editor:focus-within { border-color: #b799e7; }
+.dc-course .dc-gutter { background-color: #191925; border-right: 1px solid #302d40; }
+.dc-course .dc-feedback { border: 1px solid #3d3653; border-radius: 6px; background-color: #1c192a; padding: 12px 14px; }
+.dc-course .dc-result-ok { background-color: #182b23; border-color: #4e8d64; }
+.dc-course .dc-result-bad { background-color: #301f2a; border-color: #8c5468; }
+.dc-course .dc-result-title { font-weight: bold; font-size: 16px; }
+.dc-course .dc-result-detail { color: #e2dcea; }
+.dc-course .dc-case-ok { color: #ace0b7; font-size: 13px; }
+.dc-course .dc-case-fail { color: #f6aab3; font-size: 13px; }
+
+.dc-course .dc-signature {
+    font-family: "DejaVu Sans Mono", monospace; color: #c8bde4; font-size: 13px;
+}
+.dc-course .dc-gutter-text, .dc-course .dc-gutter-text text {
+    color: #aaa5bd; background-color: #191925;
+}
+.dc-course .dc-footer-status { font-size: 13px; font-weight: bold; }
+.dc-course .dc-text-ok { color: #a9deb8; }
+.dc-course .dc-text-bad { color: #f0a9b5; }
+.dc-course .dc-text-neutral { color: #c4b8db; }
+
+.dc-course .dc-editor .dc-code:focus-visible { outline: none; }
+.dc-course .dc-footer-status { margin-left: 5px; }
