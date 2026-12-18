@@ -842,7 +842,6 @@ class Studio(Gtk.Application):
         self.utility_actions = {
             "settings": menu_item("Настройки", "gear", "settings"),
             "editor": menu_item("Редактор упражнений", "edit", "editor"),
-            "dataclasses-course": menu_item("Обучение Python", "book", "dataclasses-course"),
         }
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
@@ -850,6 +849,9 @@ class Studio(Gtk.Application):
         bind_name(menu_update, "Обновления")
         items.append(menu_update)
         self.utility_actions["updates"] = menu_update
+        # The course is a learning destination, not another system utility.
+        items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        self.course_menu_item = menu_item("Обучение Python", "book", "dataclasses-course")
         self.menu_version = text(f"Версия {app_update.package_version()}", "studio-menu-version")
         revision = os.environ.get("NABIRASHKA_BUILD_SHA")
         if not revision:
@@ -862,7 +864,7 @@ class Studio(Gtk.Application):
         add(items, add(row(12), expand(self.menu_version), self.menu_home_key))
         self.refresh_menu_update()
         popup.set_child(items)
-        popup.controls = (*self.navigation.values(), *self.utility_actions.values())
+        popup.controls = (*self.navigation.values(), *self.utility_actions.values(), self.course_menu_item)
         popup.connect("closed", self.restore_workout_focus)
         quick_menu.set_popover(popup)
         bar.append(expand(box()))

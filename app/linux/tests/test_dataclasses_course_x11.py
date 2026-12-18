@@ -9,6 +9,7 @@ from gi.repository import GLib, Gtk
 from test_dataclasses_course import SOLUTIONS
 from course_data import CourseProgress
 from course_runner import runtime_ready
+from practice_widgets import ReferenceGlyph
 
 PRACTICE = "intro_capture_fix"
 INDEPENDENT = json.loads(Path(os.environ["COURSE_QA_INDEPENDENT"]).read_text(encoding="utf-8")) if os.environ.get("COURSE_QA_INDEPENDENT") else {}
@@ -81,8 +82,18 @@ class CourseWindowTest(QA):
         self.navigation_menu.popup()
         for _ in range(10):
             yield
-        menu_item = self.utility_actions["dataclasses-course"]
-        assert menu_item.get_mapped() and menu_item.grab_focus()
+        updates = self.utility_actions["updates"]
+        item = self.course_menu_item
+        assert updates.get_mapped() and updates.grab_focus()
+        yield from self.chord("Tab")
+        assert item.get_mapped() and item.has_focus()
+        icon = item.get_child().get_first_child()
+        assert isinstance(icon, ReferenceGlyph) and icon.name == "book"
+        assert icon.get_mapped() and not icon.get_can_target()
+        yield from self.chord("Shift+Tab")
+        assert updates.has_focus()
+        yield from self.chord("Tab")
+        assert item.has_focus()
         yield from self.chord("Enter")
         assert self.mode == "dataclasses-course"
 
