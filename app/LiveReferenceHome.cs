@@ -314,7 +314,7 @@ namespace TouchTypingStudio
             pageContent.MaxWidth = 1120;
             var title = ReferenceLabel("Что будем тренировать?", 34, ReferenceText, true);
             title.Margin = new Thickness(0, 0, 0, 26); pageContent.Children.Add(title);
-            var cards = new WrapPanel(); pageContent.Children.Add(cards);
+            var cards = new UniformGrid { Columns = 1 }; pageContent.Children.Add(cards);
             var mainCards = new List<Button>();
             Button preferredCard = null;
             Action<string, string, string, string, string, Brush, Brush, Brush> addMain = delegate(string kind, string caption, string detail, string hint, string destination, Brush fill, Brush edge, Brush accent)
@@ -343,8 +343,7 @@ namespace TouchTypingStudio
             addMain("live", "Live", "Файлы, браузер, редактор и терминал", "Alt+1", LivePage, ArcadePassFill, ArcadePassEdge, ArcadeMint);
             var section = ReferenceLabel("ЕЩЁ В NABIRASHKA", 11, ReferenceAccent, true);
             section.Margin = new Thickness(0, 20, 0, 11); pageContent.Children.Add(section);
-            var utilities = new WrapPanel(); pageContent.Children.Add(utilities);
-            var utilityCards = new List<Button>();
+            var utilities = new UniformGrid { Columns = 1 }; pageContent.Children.Add(utilities);
             Action<string, string, string, string> addUtility = delegate(string caption, string detail, string icon, string destination)
             {
                 var card = ArcadeCard(delegate { NavigateReference(destination); });
@@ -358,7 +357,7 @@ namespace TouchTypingStudio
                 if (destination == UpdatesPage) dashboardUpdateStatus = subtitle;
                 face.Children.Add(labels); var arrow = ReferenceLabel("↗", 13, ReferenceAccent, true); Grid.SetColumn(arrow, 2); face.Children.Add(arrow);
                 card.Content = face; AutomationProperties.SetName(card, caption); AutomationProperties.SetAutomationId(card, "Dashboard-" + destination);
-                utilities.Children.Add(card); utilityCards.Add(card);
+                utilities.Children.Add(card);
                 if (destination == dashboardChoice) preferredCard = card;
             };
             addUtility("Прогресс", "Ваши результаты", "progress", ProgressPage);
@@ -372,13 +371,18 @@ namespace TouchTypingStudio
             ApplyLiveScrollStyle(scroll);
             Action reflow = delegate
             {
-                double width = Math.Max(220, Math.Min(1120, scroll.ActualWidth - pageContent.Margin.Left - pageContent.Margin.Right));
-                int columns = width >= 735 ? 3 : width >= 490 ? 2 : 1;
-                foreach (var card in mainCards) card.Width = Math.Max(100, width / columns - 14);
-                int utilityColumns = width >= 760 ? 4 : width >= 390 ? 2 : 1;
-                foreach (var card in utilityCards) card.Width = Math.Max(100, width / utilityColumns - 10);
+                double viewport = scroll.ViewportWidth > 0 ? scroll.ViewportWidth : scroll.ActualWidth;
+                double width = Math.Min(pageContent.MaxWidth, viewport - pageContent.Margin.Left - pageContent.Margin.Right);
+                // Fix row membership before WPF rounds the cell edges to device pixels.
+                // Independently rounded card widths could otherwise wrap the last card.
+                cards.Columns = width >= 735 ? 3 : width >= 490 ? 2 : 1;
+                utilities.Columns = width >= 760 ? 4 : width >= 390 ? 2 : 1;
             };
             scroll.SizeChanged += delegate { reflow(); };
+            scroll.ScrollChanged += delegate(object sender, ScrollChangedEventArgs args)
+            {
+                if (args.ViewportWidthChange != 0) reflow();
+            };
             scroll.Loaded += delegate
             {
                 reflow();

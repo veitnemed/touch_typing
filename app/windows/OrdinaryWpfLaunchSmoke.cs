@@ -55,6 +55,19 @@ internal static partial class LiveUiSmoke
         if (Visible("Dashboard-live"))
         {
             Check(Visible("DashboardBrand"), "dashboard has a separate home button");
+            double scale = GetDpiForWindow(trainer) / 96.0;
+            if (Find("Dashboard").Current.BoundingRectangle.Width / scale >= 840)
+            {
+                Until(delegate
+                {
+                    var typing = Find("Dashboard-typing").Current.BoundingRectangle;
+                    var shortcuts = Find("Dashboard-shortcuts").Current.BoundingRectangle;
+                    var live = Find("Dashboard-live").Current.BoundingRectangle;
+                    return !typing.IsEmpty && !shortcuts.IsEmpty && !live.IsEmpty &&
+                        Math.Abs(typing.Top - shortcuts.Top) <= 1 && Math.Abs(typing.Top - live.Top) <= 1 &&
+                        typing.Right <= shortcuts.Left && shortcuts.Right <= live.Left;
+                }, "wide Windows dashboard keeps all three primary cards on one row");
+            }
             if (!storyAuditDashboardCaptured) { CaptureReferenceFrame("p33-dashboard"); storyAuditDashboardCaptured = true; }
             Find("Dashboard-live").SetFocus(); Key("Enter");
             Until(delegate { return Visible("HomeClass-code"); }, "keyboard opens Live from the dashboard");
