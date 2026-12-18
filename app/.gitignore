@@ -8,3 +8,4 @@
 /linux/**/__pycache__/
 /windows/bin/
 /windows/obj/
+/linux/course-runtime

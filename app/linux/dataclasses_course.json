@@ -1,0 +1,933 @@
+{
+  "version": 1,
+  "title": "От словаря к dataclass",
+  "subtitle": "Конфигурация эксперимента на Python",
+  "modules": [
+    {
+      "id": "contract",
+      "title": "Как описать конфигурацию",
+      "minutes": 42,
+      "steps": [
+        {
+          "id": "why",
+          "kind": "theory",
+          "title": "Настройки как договор",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "В эксперименте меняют частоту дискретизации, число отсчётов и seed. Когда эти настройки собраны в одном месте, проще повторить запуск и понять, что именно было изменено. Начнём со словаря: он удобен, когда данные приходят извне и набор ключей ещё не закреплён."
+            },
+            {
+              "type": "code",
+              "text": "cfg = {\"fs\": 4, \"n\": 3, \"seed\": 7}\nprint(cfg[\"fs\"])  # 4\ncfg[\"fss\"] = 8\nprint(cfg[\"fs\"])  # 4"
+            },
+            {
+              "type": "p",
+              "text": "Присваивание не обнаружило опечатку: у словаря появился новый ключ. Ошибка проявится не в строке с записью, а позже, когда измерение снова запустится с частотой 4."
+            },
+            {
+              "type": "h",
+              "text": "Точка вместо квадратных скобок"
+            },
+            {
+              "type": "code",
+              "text": "from types import SimpleNamespace\n\ncfg = SimpleNamespace(fs=4, n=3, seed=7)\nprint(cfg.fs)\ncfg.fss = 8\nprint(cfg.fs, cfg.fss)  # 4 8"
+            },
+            {
+              "type": "p",
+              "text": "SimpleNamespace даёт доступ по атрибуту, но не ограничивает список полей. Дополнение в редакторе может опираться на конкретные присваивания, однако класс с объявленными полями даёт инструментам гораздо яснее описанный интерфейс."
+            },
+            {
+              "type": "note",
+              "text": "Словарь не надо удалять везде. Он подходит для чтения старого JSON и обмена данными. Преобразуем его в модель на входе в расчёт."
+            }
+          ]
+        },
+        {
+          "id": "typo",
+          "kind": "single",
+          "title": "Опечатка в словаре",
+          "prompt": "Что произойдёт при запуске этого кода?",
+          "snippet": "cfg = {\"fs\": 4, \"n\": 3}\ncfg[\"fss\"] = 8\nprint(cfg[\"fs\"])",
+          "choices": [
+            "Python исправит ключ на fs",
+            "Напечатается 8",
+            "Напечатается 4",
+            "Возникнет KeyError"
+          ],
+          "correct": [
+            2
+          ],
+          "explanation": "Запись с ключом fss добавляет новую запись. Доступ по существующему ключу fs по-прежнему возвращает 4."
+        },
+        {
+          "id": "basic_errors",
+          "kind": "match",
+          "title": "Три места, три ошибки",
+          "prompt": "Сопоставьте выражение и класс исключения. Предположите, что объект объявлен как в примере.",
+          "snippet": "from types import SimpleNamespace\nfrom dataclasses import dataclass\n\nraw = {\"fs\": 4}\nns = SimpleNamespace(fs=4)\n\n@dataclass\nclass Sampling:\n    fs: float\n    n: int",
+          "pairs": [
+            [
+              "raw['fss']",
+              "KeyError"
+            ],
+            [
+              "ns.fss",
+              "AttributeError"
+            ],
+            [
+              "Sampling(fss=4, n=3)",
+              "TypeError"
+            ]
+          ],
+          "explanation": "У словаря ищется ключ, у объекта — атрибут. Сгенерированный конструктор, в отличие от SimpleNamespace, не принимает необъявленные аргументы."
+        },
+        {
+          "id": "first_class",
+          "kind": "theory",
+          "title": "Первый dataclass",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Чтобы ограничить набор параметров конструктора, объявим класс с полями. Декоратор @dataclass читает аннотации и по умолчанию создаёт __init__, __repr__ и __eq__. Сам класс остаётся обычным классом Python."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    fs: float\n    n: int\n    seed: int = 7\n\ncfg = Sampling(fs=4, n=3)\nprint(cfg)  # Sampling(fs=4, n=3, seed=7)"
+            },
+            {
+              "type": "p",
+              "text": "Поля без значений по умолчанию записывают перед полями с defaults. Именованные аргументы особенно полезны, когда несколько параметров имеют один тип: Sampling(4, 3) короче, но Sampling(fs=4, n=3) проще прочитать."
+            },
+            {
+              "type": "code",
+              "text": "print(Sampling(4, 3) == Sampling(fs=4, n=3, seed=7))  # True\nprint(type(Sampling(\"4\", 3).fs).__name__)  # str"
+            },
+            {
+              "type": "note",
+              "text": "Аннотация float не преобразует строку в число. Она нужна читателю и инструментам проверки типов; правила допустимых значений опишем отдельно."
+            }
+          ]
+        },
+        {
+          "id": "contract_properties",
+          "kind": "multiple",
+          "title": "Что даёт объявление полей",
+          "prompt": "Выберите все верные утверждения для обычного @dataclass.",
+          "snippet": "",
+          "choices": [
+            "Поле seed с default можно не указывать при вызове.",
+            "Аннотация fs: float автоматически преобразует строку \"4\" в 4.0.",
+            "Аргумент fss вызовет ошибку конструктора, если такого поля нет.",
+            "Объект не позволяет присваивать никакие новые атрибуты."
+          ],
+          "correct": [
+            0,
+            2
+          ],
+          "explanation": "Поля описывают аргументы __init__, но обычный класс может принимать новые атрибуты после создания и не проверяет типы автоматически."
+        },
+        {
+          "id": "repr_and_type",
+          "kind": "output",
+          "title": "Читаем repr и тип",
+          "prompt": "Введите вывод программы. Сохраните переносы строк.",
+          "snippet": "from dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    fs: float\n    n: int\n    seed: int = 7\n\nprint(Sampling(8, 5))\nprint(type(Sampling(\"8\", 5).fs).__name__)",
+          "expected": "Sampling(fs=8, n=5, seed=7)\nstr",
+          "explanation": "repr показывает поля в порядке объявления. Исходная строка остаётся строкой; repr первого объекта от этого не меняется."
+        },
+        {
+          "id": "read_frequency",
+          "kind": "code",
+          "title": "Один адаптер для двух форм",
+          "prompt": "Допишите функцию. Она принимает обычный словарь с ключом «fs» или объект с атрибутом fs. Верните частоту без изменения типа. Другие поля игнорируйте. Если частоты нет, исходная ошибка поиска должна остаться видна.",
+          "signature": "read_frequency(cfg) → значение fs",
+          "sample": "read_frequency({\"fs\": 4, \"n\": 3}) → 4\nread_frequency(SimpleNamespace(fs=8.5)) → 8.5",
+          "starter": "def read_frequency(cfg):\n    # Выберите способ доступа в зависимости от формы cfg.\n    pass\n",
+          "checks": [
+            {
+              "label": "Словарь с дополнительными полями",
+              "expression": "read_frequency({'fs': 4, 'n': 3})",
+              "expected": 4
+            },
+            {
+              "label": "Атрибут с дробной частотой",
+              "expression": "read_frequency(__import__('types').SimpleNamespace(fs=8.5))",
+              "expected": 8.5
+            },
+            {
+              "label": "Строка не преобразуется",
+              "expression": "read_frequency({'fs': '12'})",
+              "expected": "12"
+            },
+            {
+              "label": "Одинарный ключ в словаре",
+              "expression": "read_frequency({'fs': 19})",
+              "expected": 19
+            },
+            {
+              "label": "Отсутствующее поле не маскируется",
+              "expression": "lesson_expect_error('KeyError', lambda: read_frequency({})) and lesson_expect_error('AttributeError', lambda: read_frequency(__import__('types').SimpleNamespace()))",
+              "expected": true
+            }
+          ],
+          "hint": "isinstance(cfg, dict) различает две формы; для каждой используйте обычный доступ. Не подставляйте вымышленное значение, если поля нет.",
+          "explanation": "Адаптер нужен на границе миграции: внутри расчёта код может перестать зависеть от обеих форм после перехода."
+        },
+        {
+          "id": "sampling_decl",
+          "kind": "code",
+          "title": "Заменяем структуру, не значения",
+          "prompt": "Опишите dataclass Sampling. Поля fs: float и n: int обязательны; seed: int по умолчанию равен 7. На этом шаге не проверяйте типы и диапазоны. Сравнение двух экземпляров должно учитывать все три поля.",
+          "signature": "Sampling(fs, n, seed=7)",
+          "sample": "Sampling(fs=4, n=3).seed → 7\nSampling(4, 3) == Sampling(4, 3, 10) → False",
+          "starter": "from dataclasses import dataclass\n\n# Объявите Sampling ниже.\n",
+          "checks": [
+            {
+              "label": "Декоратор и объявленные поля",
+              "expression": "[__import__('dataclasses').is_dataclass(Sampling), [f.name for f in __import__('dataclasses').fields(Sampling)]]",
+              "expected": [
+                true,
+                [
+                  "fs",
+                  "n",
+                  "seed"
+                ]
+              ]
+            },
+            {
+              "label": "Сохраняются обязательные параметры и default",
+              "expression": "[Sampling(4, 3).fs, Sampling(4, 3).n, Sampling(4, 3).seed]",
+              "expected": [
+                4,
+                3,
+                7
+              ]
+            },
+            {
+              "label": "Явный seed влияет на сравнение",
+              "expression": "[Sampling(8, 5, 23).seed, Sampling(8, 5, 23) == Sampling(8, 5, 24), Sampling(8, 5) == Sampling(fs=8, n=5, seed=7)]",
+              "expected": [
+                23,
+                false,
+                true
+              ]
+            },
+            {
+              "label": "Типы не приводятся автоматически",
+              "expression": "Sampling('4', 3).fs",
+              "expected": "4"
+            }
+          ],
+          "hint": "Укажите значения по умолчанию только там, где их допускает условие. Вам не нужно писать собственные __init__ и __eq__.",
+          "explanation": "Теперь формат настроек можно увидеть, открыв объявление класса, и использовать его для подсказок в IDE."
+        }
+      ]
+    },
+    {
+      "id": "defaults",
+      "title": "Значения по умолчанию",
+      "minutes": 44,
+      "steps": [
+        {
+          "id": "field_lifecycle",
+          "kind": "theory",
+          "title": "Что создаётся для каждого запуска",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Seed удобно сделать обычным числом по умолчанию: числа не меняются на месте. Список меток — другой случай. У разных запусков списки не должны зависеть друг от друга."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass, field\n\n@dataclass\nclass RunNotes:\n    labels: list[str] = field(default_factory=list)\n\nfirst = RunNotes()\nsecond = RunNotes()\nfirst.labels.append(\"pilot\")\nprint(first.labels, second.labels)  # ['pilot'] []"
+            },
+            {
+              "type": "p",
+              "text": "default_factory принимает функцию без аргументов. Python вызовет её, когда значение поля не передали. Не ставьте скобки в field(default_factory=list): передаём способ создать список, а не уже созданный список."
+            },
+            {
+              "type": "h",
+              "text": "Два важных различия"
+            },
+            {
+              "type": "code",
+              "text": "manual = [\"baseline\"]\nnotes = RunNotes(manual)\nnotes.labels.append(\"run\")\nprint(manual)  # ['baseline', 'run']"
+            },
+            {
+              "type": "p",
+              "text": "Явно переданный список не копируется. Здесь у manual и notes.labels один объект. Если нужен снимок, скопируйте список на входе или храните кортеж. В современных версиях Python dataclass отклоняет многие изменяемые defaults; это подсказка, а не способ обеспечить глубокую неизменность."
+            }
+          ]
+        },
+        {
+          "id": "factory_call",
+          "kind": "single",
+          "title": "Фабрика без скобок",
+          "prompt": "Какое объявление создаёт новый список для каждого экземпляра, которому не передали labels?",
+          "snippet": "",
+          "choices": [
+            "labels: list[str] = []",
+            "labels: list[str] = field(default_factory=list())",
+            "labels: list[str] = field(default_factory=list)",
+            "labels: list[str] = field(default=[])"
+          ],
+          "correct": [
+            2
+          ],
+          "explanation": "Поле ждёт вызываемый объект. list() уже создал бы список; list можно вызвать отдельно для каждого экземпляра."
+        },
+        {
+          "id": "shared_input",
+          "kind": "output",
+          "title": "Переданное значение",
+          "prompt": "Введите вывод программы. Сохраните переносы строк.",
+          "snippet": "from dataclasses import dataclass, field\n\n@dataclass\nclass RunNotes:\n    labels: list[str] = field(default_factory=list)\n\nlabels = [\"base\"]\na = RunNotes(labels)\nb = RunNotes()\na.labels.append(\"repeat\")\nprint(len(labels), len(b.labels))",
+          "expected": "2 0",
+          "explanation": "Фабрика применяется к b, но не к a. a использует внешний список labels, поэтому его длина выросла."
+        },
+        {
+          "id": "field_map",
+          "kind": "match",
+          "title": "Сопоставляем defaults",
+          "prompt": "Выберите, какое объявление подходит для указанной задачи.",
+          "snippet": "",
+          "pairs": [
+            [
+              "Обязательная частота",
+              "fs: float"
+            ],
+            [
+              "Seed по умолчанию",
+              "seed: int = 7"
+            ],
+            [
+              "Новый список заметок",
+              "labels: list[str] = field(default_factory=list)"
+            ],
+            [
+              "Пустой неизменяемый набор меток",
+              "labels: tuple[str, ...] = ()"
+            ]
+          ],
+          "explanation": "Обязательному полю не нужно присваивание. Число и пустой кортеж можно использовать как значения по умолчанию; независимый список требует фабрики."
+        },
+        {
+          "id": "labels",
+          "kind": "code",
+          "title": "Метки запуска",
+          "prompt": "Реализуйте RunNotes как dataclass с labels: list[str]. По умолчанию список пуст и независим для каждого экземпляра. Метод add_label(label) добавляет непустую метку без преобразования; пустую строку игнорирует. Явно переданный список должен использоваться непосредственно.",
+          "signature": "RunNotes(labels=…).add_label(label) → None",
+          "sample": "notes = RunNotes()\nnotes.add_label(\"pilot\")\nnotes.add_label(\"\")\nnotes.labels → [\"pilot\"]",
+          "starter": "from dataclasses import dataclass, field\n\n# Объявите RunNotes с методом add_label.\n",
+          "checks": [
+            {
+              "label": "Новая запись не видна соседнему экземпляру",
+              "expression": "(lambda a, b: (a.add_label('pilot'), a.labels, b.labels)[1:])(RunNotes(), RunNotes())",
+              "expected": [
+                [
+                  "pilot"
+                ],
+                []
+              ]
+            },
+            {
+              "label": "Пустую строку игнорируем",
+              "expression": "(lambda a: (a.add_label(''), a.add_label('two words'), a.labels)[2])(RunNotes())",
+              "expected": [
+                "two words"
+              ]
+            },
+            {
+              "label": "Переданный список используется, а не копируется",
+              "expression": "(lambda given: (RunNotes(given).add_label('x'), given)[1])(['base'])",
+              "expected": [
+                "base",
+                "x"
+              ]
+            },
+            {
+              "label": "Класс и поле действительно объявлены",
+              "expression": "[__import__('dataclasses').is_dataclass(RunNotes), [f.name for f in __import__('dataclasses').fields(RunNotes)]]",
+              "expected": [
+                true,
+                [
+                  "labels"
+                ]
+              ]
+            }
+          ],
+          "hint": "Используйте field(default_factory=list), а проверку пустой строки выполните в методе до append.",
+          "explanation": "Отдельные экземпляры больше не делят состояние по умолчанию. Явно переданный список остаётся намеренно общим."
+        },
+        {
+          "id": "frozen_notes",
+          "kind": "theory",
+          "title": "Что делает frozen",
+          "blocks": [
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass, replace\n\n@dataclass(frozen=True)\nclass Trial:\n    seed: int\n    labels: list[str]\n\ntrial = Trial(7, [\"base\"])\nchanged = replace(trial, seed=11)\nchanged.labels.append(\"repeat\")\nprint(trial.labels)  # ['base', 'repeat']"
+            },
+            {
+              "type": "p",
+              "text": "frozen запрещает обычное присваивание полю, но не управляет тем, что лежит внутри. replace создаёт новый экземпляр и передаёт неизменённые значения в конструктор. Список остаётся общим. Чтобы настройки можно было безопасно передавать между запусками, держите в них числа, строки или кортежи неизменяемых элементов."
+            },
+            {
+              "type": "note",
+              "text": "slots=True предотвращает создание произвольных полей на таком классе, но добавлять его автоматически не стоит. Например, vars(obj) без __dict__ перестанет работать. Отдельно проверяйте это у кода, который строит отчёты."
+            }
+          ]
+        },
+        {
+          "id": "shallow",
+          "kind": "multiple",
+          "title": "Неизменяемость с оговоркой",
+          "prompt": "Для Trial из предыдущего шага выберите все верные утверждения.",
+          "snippet": "",
+          "choices": [
+            "trial.seed = 9 вызовет ошибку.",
+            "trial.labels.append('x') упадёт из-за frozen=True.",
+            "После обычного replace оба объекта могут ссылаться на один список.",
+            "slots=True само по себе делает содержимое списка неизменяемым."
+          ],
+          "correct": [
+            0,
+            2
+          ],
+          "explanation": "Заморозка относится к привязке атрибута, а не к содержимому объекта по ссылке. replace не делает глубокую копию полей."
+        },
+        {
+          "id": "immutable_tags",
+          "kind": "code",
+          "title": "Метки как снимок",
+          "prompt": "Напишите frozen dataclass Trial с полями seed: int (обязательное) и labels: tuple[str, …] (пустой кортеж по умолчанию). Напишите with_label(trial, label), чтобы вернуть новый Trial с добавленной в конец меткой. Сохраняйте порядок и повторы. Исходный объект не меняйте. label всегда строка.",
+          "signature": "with_label(trial, label) → Trial",
+          "sample": "base = Trial(7)\nwith_label(base, \"retry\").labels → (\"retry\",)\nbase.labels → ()",
+          "starter": "from dataclasses import dataclass, replace\n\n# Объявите Trial и with_label.\n",
+          "checks": [
+            {
+              "label": "Добавление не изменило исходный Trial",
+              "expression": "(lambda a: [a.labels, with_label(a, 'retry').labels, a.labels])(Trial(7))",
+              "expected": [
+                [],
+                [
+                  "retry"
+                ],
+                []
+              ]
+            },
+            {
+              "label": "Не теряются существующие метки и seed",
+              "expression": "(lambda b: [b.seed, b.labels, type(b.labels).__name__])(with_label(Trial(19, ('a', 'b')), 'a'))",
+              "expected": [
+                19,
+                [
+                  "a",
+                  "b",
+                  "a"
+                ],
+                "tuple"
+              ]
+            },
+            {
+              "label": "Заморозка включена",
+              "expression": "Trial.__dataclass_params__.frozen",
+              "expected": true
+            },
+            {
+              "label": "Функция возвращает другой объект",
+              "expression": "(lambda a: with_label(a, 'x') is not a)(Trial(5))",
+              "expected": true
+            }
+          ],
+          "hint": "Сложите два кортежа и передайте получившееся значение в replace. Одноэлементный кортеж: (label,).",
+          "explanation": "Если конфигурацию передали двум потребителям, добавление метки для одного не отражается во втором."
+        }
+      ]
+    },
+    {
+      "id": "validation",
+      "title": "Допустимые значения и пересчёт",
+      "minutes": 48,
+      "steps": [
+        {
+          "id": "validate",
+          "kind": "theory",
+          "title": "Правила во время создания",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Измерительная сетка строится из частоты fs и числа отсчётов n. Дробный шаг равен 1 / fs. Поскольку первая отметка времени — ноль, при n отсчётах последняя отметка равна (n − 1) / fs, а не n / fs."
+            },
+            {
+              "type": "code",
+              "text": "fs, n = 4, 3\nprint(tuple(i / fs for i in range(n)))  # (0.0, 0.25, 0.5)"
+            },
+            {
+              "type": "h",
+              "text": "Сначала проверка, затем производные"
+            },
+            {
+              "type": "p",
+              "text": "Сгенерированный __init__ вызывает __post_init__. Проверяйте входные поля там. Условие «fs > 0» без math.isfinite пропустит положительную бесконечность; NaN тоже нужно отвергать явно. bool — подкласс int, так что isinstance(True, int) возвращает True. Если True не число отсчётов, уточните правило."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass, replace\nfrom math import isfinite\n\n@dataclass(frozen=True)\nclass Sampling:\n    fs: float\n    n: int\n\n    def __post_init__(self):\n        if type(self.fs) not in (int, float) or not isfinite(self.fs) or self.fs <= 0:\n            raise ValueError(\"fs\")\n        if type(self.n) is not int or self.n < 2:\n            raise ValueError(\"n\")\n\n    @property\n    def dt(self):\n        return 1 / self.fs\n\nbase = Sampling(4, 3)\nprint(base.dt, replace(base, fs=8).dt)  # 0.25 0.125"
+            },
+            {
+              "type": "note",
+              "text": "Если производный результат дешёвый, свойство проще, чем закэшированное поле. Для большой сетки не пересчитывайте её на каждой итерации: создавайте сетку один раз, отдельно от временных параметров расчёта."
+            }
+          ]
+        },
+        {
+          "id": "replaced_step",
+          "kind": "output",
+          "title": "Сетка после замены",
+          "prompt": "Введите вывод программы. Сохраните переносы строк.",
+          "snippet": "from dataclasses import dataclass, replace\n\n@dataclass(frozen=True)\nclass Sampling:\n    fs: int\n    n: int\n\n    @property\n    def times(self):\n        return tuple(i / self.fs for i in range(self.n))\n\nbase = Sampling(4, 3)\nother = replace(base, fs=8)\nprint(base.times[-1], other.times[-1])",
+          "expected": "0.5 0.25",
+          "explanation": "replace не изменяет base. Частота удвоилась, при том же количестве отсчётов последний момент уменьшился вдвое."
+        },
+        {
+          "id": "boundary",
+          "kind": "single",
+          "title": "Чего не хватает проверке",
+          "prompt": "У нас есть int n, но True тоже прошёл проверку isinstance(n, int). Как исключить bool и сохранить обычные int при условии n ≥ 2?",
+          "snippet": "",
+          "choices": [
+            "Проверить type(n) is int и диапазон",
+            "Проверить isinstance(n, (int, bool))",
+            "Положиться на аннотацию n: int",
+            "Вызвать int(n)"
+          ],
+          "correct": [
+            0
+          ],
+          "explanation": "При type(n) is int проверяется точный класс. В приложении это осознанное правило контракта, а не универсальная замена isinstance."
+        },
+        {
+          "id": "sampling_validate",
+          "kind": "code",
+          "title": "Сетка с проверкой",
+          "prompt": "Реализуйте frozen dataclass Sampling(fs, n). fs должен быть int или float, конечный и больше нуля. n должен быть обычным int, не bool, не менее 2. Для неверного поля выбрасывайте ValueError. Добавьте свойства dt, duration и times. times — кортеж n отметок i / fs, первая 0, последняя duration. swap_rate(cfg, fs) возвращает новый Sampling с новой частотой, не трогая исходный.",
+          "signature": "Sampling(fs, n), swap_rate(cfg, fs) → Sampling",
+          "sample": "s = Sampling(4, 3)\ns.dt → 0.25\ns.duration → 0.5\ns.times → (0.0, 0.25, 0.5)\nswap_rate(s, 8).times → (0.0, 0.125, 0.25)",
+          "starter": "from dataclasses import dataclass, replace\nfrom math import isfinite\n\n# Опишите Sampling и swap_rate.\n",
+          "checks": [
+            {
+              "label": "Базовая сетка из трёх отсчётов",
+              "expression": "(lambda s: [s.dt, s.duration, s.times, type(s.times).__name__])(Sampling(4, 3))",
+              "expected": [
+                0.25,
+                0.5,
+                [
+                  0,
+                  0.25,
+                  0.5
+                ],
+                "tuple"
+              ]
+            },
+            {
+              "label": "Смена частоты пересчитывает производные",
+              "expression": "(lambda s: [swap_rate(s, 8).times, s.fs, s.times])(Sampling(4, 3))",
+              "expected": [
+                [
+                  0,
+                  0.125,
+                  0.25
+                ],
+                4,
+                [
+                  0,
+                  0.25,
+                  0.5
+                ]
+              ]
+            },
+            {
+              "label": "Дробная частота и минимально допустимое n",
+              "expression": "(lambda s: [s.dt, s.duration, s.times])(Sampling(2.5, 2))",
+              "expected": [
+                0.4,
+                0.4,
+                [
+                  0,
+                  0.4
+                ]
+              ]
+            },
+            {
+              "label": "Правила допустимых значений",
+              "expression": "lesson_expect_error('ValueError', lambda: Sampling(0, 3)) and lesson_expect_error('ValueError', lambda: Sampling(float('inf'), 3)) and lesson_expect_error('ValueError', lambda: Sampling(4, True)) and lesson_expect_error('ValueError', lambda: Sampling(4, 1)) and lesson_expect_error('ValueError', lambda: Sampling(float('nan'), 3))",
+              "expected": true
+            },
+            {
+              "label": "Настройки заморожены и проверяются после replace",
+              "expression": "Sampling.__dataclass_params__.frozen and lesson_expect_error('ValueError', lambda: swap_rate(Sampling(4, 3), -2))",
+              "expected": true
+            }
+          ],
+          "hint": "Запишите duration через n − 1. В __post_init__ тип удобно проверить раньше сравнения с нулём. swap_rate может передать fs в dataclasses.replace.",
+          "explanation": "Данные проходят проверку в том же месте при обычном создании и замене: перед каждым новым расчётом действует один контракт."
+        },
+        {
+          "id": "angle",
+          "kind": "theory",
+          "title": "Номинальный и фактический шаг углов",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Для учебной круговой сетки число точек m = int(τ / dphi), где τ = 2π. Эта договорённость повторяет структуру исследовательской задачи, но данные здесь вымышленные. На окружности m узлов, точку τ не добавляем: она совпадает с нулём."
+            },
+            {
+              "type": "code",
+              "text": "from math import tau\n\ndphi = 2.0\nm = int(tau / dphi)\nangles = tuple(i * tau / m for i in range(m))\nprint(m, round(angles[1], 3))  # 3 2.094"
+            },
+            {
+              "type": "p",
+              "text": "После округления количества углов реальный промежуток τ / m, а не исходный dphi. Проверяйте отдельно количество узлов и значения. Для нецелых чисел лучше сравнивать с допуском, а не требовать побитового совпадения."
+            }
+          ]
+        },
+        {
+          "id": "actual_angle",
+          "kind": "single",
+          "title": "Что меняется при округлении",
+          "prompt": "Какие три узла получится получить, если допустимый номинальный dphi равен 2?",
+          "snippet": "",
+          "choices": [
+            "0, 2, 4",
+            "0, τ/3, 2τ/3",
+            "τ/3, 2τ/3, τ",
+            "0, τ/2, τ"
+          ],
+          "correct": [
+            1
+          ],
+          "explanation": "int(τ / 2) даёт 3. Сетка содержит три точки с фактическим шагом τ / 3 и не дублирует начало в τ."
+        },
+        {
+          "id": "angle_grid",
+          "kind": "code",
+          "title": "Проверяем круговую сетку",
+          "prompt": "Создайте frozen dataclass AngleGrid с полем dphi. Принимаются только int/float, конечные и в диапазоне 0 < dphi ≤ τ; некорректное значение приводит к ValueError. В учебной задаче допустимо не более 4096 узлов; это тоже проверяется до расчёта. Свойство angles возвращает кортеж всех углов i * τ / m для m = int(τ / dphi). Если m = 1, кортеж содержит только 0.",
+          "signature": "AngleGrid(dphi).angles → tuple[float, …]",
+          "sample": "AngleGrid(2).angles → (0.0, τ/3, 2τ/3)\nAngleGrid(τ).angles → (0.0,)",
+          "starter": "from dataclasses import dataclass\nfrom math import isfinite, tau\n\n# Объявите AngleGrid.\n",
+          "checks": [
+            {
+              "label": "Реальный шаг отличается от номинального",
+              "expression": "[round(x, 6) for x in AngleGrid(2).angles]",
+              "expected": [
+                0,
+                2.094395,
+                4.18879
+              ]
+            },
+            {
+              "label": "Шесть узлов без дублирования нуля",
+              "expression": "(lambda a: [len(a), round(a[-1], 6), type(a).__name__])(AngleGrid(1).angles)",
+              "expected": [
+                6,
+                5.235988,
+                "tuple"
+              ]
+            },
+            {
+              "label": "Допустимая верхняя граница",
+              "expression": "AngleGrid(__import__('math').tau).angles",
+              "expected": [
+                0
+              ]
+            },
+            {
+              "label": "Недопустимый шаг и лимит на узлы",
+              "expression": "lesson_expect_error('ValueError', lambda: AngleGrid(0)) and lesson_expect_error('ValueError', lambda: AngleGrid(7)) and lesson_expect_error('ValueError', lambda: AngleGrid(0.0001)) and lesson_expect_error('ValueError', lambda: AngleGrid(float('nan')))",
+              "expected": true
+            },
+            {
+              "label": "Цикл завершает сетку до τ",
+              "expression": "(lambda a: a[0] == 0 and a[-1] < __import__('math').tau)(AngleGrid(0.5).angles)",
+              "expected": true
+            }
+          ],
+          "hint": "Вычислите m после проверок. Если любое положительное fs принималось в предыдущем шаге, здесь у dphi есть верхний предел и ограничение на объём сетки.",
+          "explanation": "Научную договорённость важно сохранить при смене структуры: здесь тип конфигурации изменился, формула сетки нет."
+        },
+        {
+          "id": "invariants",
+          "kind": "multiple",
+          "title": "Приёмка миграции сетки",
+          "prompt": "Что стоит включить в проверку перехода со словаря на класс?",
+          "snippet": "",
+          "choices": [
+            "Сравнить число узлов и их значения с допуском.",
+            "Проверить только наличие @dataclass в тексте файла.",
+            "Проверить, что replace не меняет исходный экземпляр.",
+            "Проверить обработку нуля, NaN и допустимой границы."
+          ],
+          "correct": [
+            0,
+            2,
+            3
+          ],
+          "explanation": "Декоратор меняет форму записи, а правильность миграции определяется поведением: числом точек, диапазоном и отсутствием неявной мутации."
+        }
+      ]
+    },
+    {
+      "id": "migration",
+      "title": "Миграция без изменения результата",
+      "minutes": 60,
+      "steps": [
+        {
+          "id": "dict_boundary",
+          "kind": "theory",
+          "title": "Старый формат на границе",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Представьте старый файл настроек: {\"fs\": 4, \"N\": 3, \"main_seed\": 7}. Поле N написано с заглавной буквы, а поле объекта называется n. Прямой вызов Settings(**raw) здесь не должен работать: имя аргумента определяется новым контрактом."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Settings:\n    fs: float\n    n: int\n    seed: int = 7\n\nraw = {\"fs\": 4, \"N\": 3, \"main_seed\": 13}\nsettings = Settings(fs=raw[\"fs\"], n=raw[\"N\"], seed=raw.get(\"main_seed\", 7))"
+            },
+            {
+              "type": "p",
+              "text": "Сделайте границу явной. Сначала найдите неизвестные ключи, затем проверьте обязательные. После этого создайте объект из нужных данных. Когда точный формат нужен для обратного экспорта, задайте имена явно. asdict преобразует вложенный dataclass в словарь, но не знает старое имя N и не является универсальным JSON-сериализатором."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import asdict\n\nprint(asdict(settings))  # {'fs': 4, 'n': 3, 'seed': 13}\nprint({\"fs\": settings.fs, \"N\": settings.n, \"main_seed\": settings.seed})"
+            },
+            {
+              "type": "note",
+              "text": "Строгий отказ при опечатке подходит для локального научного конфига. Для формата, который поддерживает расширения, допустима другая политика, но её нужно записать в контракт и проверить."
+            }
+          ]
+        },
+        {
+          "id": "renamed",
+          "kind": "single",
+          "title": "Первый запуск старого файла",
+          "prompt": "Что произойдёт при вызове Settings(**raw) для этого старого формата?",
+          "snippet": "raw = {\"fs\": 4, \"N\": 3, \"main_seed\": 7}",
+          "choices": [
+            "Аргумент N автоматически станет n.",
+            "Settings получит поля fs, n и seed.",
+            "Вызов завершится TypeError из-за неизвестного аргумента.",
+            "Вызывающий получит KeyError из конструктора."
+          ],
+          "correct": [
+            2
+          ],
+          "explanation": "Раскрытие ** передаёт ключи как имена аргументов. Декоратор не переводит N в n и main_seed в seed."
+        },
+        {
+          "id": "legacy_bridge",
+          "kind": "code",
+          "title": "Адаптер старых настроек",
+          "prompt": "Опишите frozen dataclass Settings(fs, n, seed=7). Напишите from_legacy(raw) для словаря с ключами fs, N и необязательным main_seed. Неизвестный ключ или отсутствие fs/N вызывает ValueError; не меняйте входной словарь. to_legacy(cfg) возвращает новый словарь ровно с fs, N, main_seed, даже если seed был не указан. Здесь проверять диапазоны чисел не требуется.",
+          "signature": "from_legacy(raw) → Settings, to_legacy(cfg) → dict",
+          "sample": "x = from_legacy({\"fs\": 8, \"N\": 5})\nx.seed → 7\nto_legacy(x) → {\"fs\": 8, \"N\": 5, \"main_seed\": 7}",
+          "starter": "from dataclasses import dataclass\n\n# Опишите Settings и обе функции.\n",
+          "checks": [
+            {
+              "label": "Передаёт явный seed и преобразует имена",
+              "expression": "(lambda s: [s.fs, s.n, s.seed])(from_legacy({'fs': 8, 'N': 5, 'main_seed': 42}))",
+              "expected": [
+                8,
+                5,
+                42
+              ]
+            },
+            {
+              "label": "Подстановка только отсутствующего seed",
+              "expression": "to_legacy(from_legacy({'fs': 4.5, 'N': 2}))",
+              "expected": {
+                "fs": 4.5,
+                "N": 2,
+                "main_seed": 7
+              }
+            },
+            {
+              "label": "Круговая конверсия и неизменность входа",
+              "expression": "(lambda raw: [to_legacy(from_legacy(raw)), raw])({'fs': 2, 'N': 2, 'main_seed': 0})",
+              "expected": [
+                {
+                  "fs": 2,
+                  "N": 2,
+                  "main_seed": 0
+                },
+                {
+                  "fs": 2,
+                  "N": 2,
+                  "main_seed": 0
+                }
+              ]
+            },
+            {
+              "label": "Опечатка и отсутствие поля не игнорируются",
+              "expression": "lesson_expect_error('ValueError', lambda: from_legacy({'fs': 4, 'N': 3, 'main_sead': 7})) and lesson_expect_error('ValueError', lambda: from_legacy({'fs': 4})) and lesson_expect_error('ValueError', lambda: from_legacy({'N': 3}))",
+              "expected": true
+            },
+            {
+              "label": "Контракт объявлен явно",
+              "expression": "[Settings.__dataclass_params__.frozen, Settings(8, 5).seed]",
+              "expected": [
+                true,
+                7
+              ]
+            }
+          ],
+          "hint": "Выразите множества разрешённых и обязательных ключей. Извлекайте значения без pop: адаптер не владеет исходным словарём.",
+          "explanation": "Старые данные читаются на границе, а остальной код работает с явно объявленными полями."
+        },
+        {
+          "id": "nested",
+          "kind": "theory",
+          "title": "Настройки отдельно, состояние отдельно",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "В реальном эксперименте один seed описывает начальное состояние, но генератор случайных чисел меняется при каждом вызове. Два запуска с одинаковыми настройками можно воспроизводить; это не значит, что нужно сбрасывать генератор при каждом изменении частоты."
+            },
+            {
+              "type": "code",
+              "text": "from random import Random\n\nrng = Random(7)\na, b = rng.random(), rng.random()\ncontrol = Random(7)\nprint(a == control.random())  # True\nprint(b == control.random())  # True"
+            },
+            {
+              "type": "h",
+              "text": "Два действия с разным смыслом"
+            },
+            {
+              "type": "p",
+              "text": "Изменить частоту: построить новую конфигурацию и сохранить текущий объект генератора. Начать заново: создать новый генератор из исходного seed. Если сделать Random(seed) внутри обычного обновления, в середине серии снова пойдут первые значения."
+            },
+            {
+              "type": "code",
+              "text": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass Sampling:\n    fs: float = 4\n    n: int = 3\n\n@dataclass(frozen=True)\nclass Settings:\n    seed: int = 7\n    sampling: Sampling = field(default_factory=Sampling)"
+            },
+            {
+              "type": "p",
+              "text": "Вложенный класс выделяет часть контракта; при сохранении формата для стороннего кода выводите нужные поля вручную. Не сериализуйте исполняемый генератор как обычную настройку. Для NumPy работают те же архитектурные принципы, но состояние и алгоритм отличаются от random.Random."
+            }
+          ]
+        },
+        {
+          "id": "operation_meaning",
+          "kind": "match",
+          "title": "Действия над состоянием",
+          "prompt": "Сопоставьте ситуацию и действие.",
+          "snippet": "",
+          "pairs": [
+            [
+              "Другая частота в той же серии",
+              "Новый объект настроек, тот же генератор"
+            ],
+            [
+              "Повтор серии с начала",
+              "Новый генератор из исходного seed"
+            ],
+            [
+              "Сохранение описания запуска",
+              "Экспорт полей настроек, не генератора"
+            ],
+            [
+              "Проверка эквивалентности",
+              "Одинаковые входы и последовательность вызовов"
+            ]
+          ],
+          "explanation": "Изменение параметров, старт новой случайной последовательности и экспорт — разные операции, поэтому их тестируют отдельно."
+        },
+        {
+          "id": "test_stream",
+          "kind": "single",
+          "title": "Как проверить, что поток не сбросился?",
+          "prompt": "Один draw уже сделан. После смены частоты сделан второй. Какой тест надёжно проверит сохранение последовательности?",
+          "snippet": "",
+          "choices": [
+            "Проверить, что числа первого и второго draw не равны.",
+            "Сравнить оба результата с двумя последовательными draw одного контрольного Random с тем же seed.",
+            "Сравнить второй результат с первым draw свежего Random.",
+            "Проверить, что seed не менялся."
+          ],
+          "correct": [
+            1
+          ],
+          "explanation": "Даже равные значения не доказывают сброс, а одинаковый seed не описывает текущее состояние. Контрольный генератор задаёт ожидаемый поток на тех же вызовах."
+        },
+        {
+          "id": "runtime_capstone",
+          "kind": "code",
+          "title": "Итог: бережная миграция серии",
+          "prompt": "На синтетических данных объедините настройки и состояние. Frozen dataclass Settings хранит fs, n, seed=7; fs — конечное положительное int/float (не bool), n — обычный int от 2. from_legacy(raw) принимает fs, N, необязательный main_seed, отвергает неизвестные/отсутствующие обязательные ключи через ValueError и не меняет raw. RunState(settings) создаёт свой Random(seed). sample() возвращает список n пар (i / fs, очередной rng.random()); число берётся для каждой пары. change_rate(fs) пересобирает settings через replace, сохраняя текущий генератор. reset() начинает поток заново с seed, не меняя частоту. Некорректное обновление вызывает ValueError и не меняет ни настройки, ни состояние.",
+          "signature": "from_legacy(raw) → Settings; RunState(settings) → объект; sample() → list[tuple[float, float]]",
+          "sample": "s = RunState(from_legacy({\"fs\": 4, \"N\": 3}))\n[x[0] for x in s.sample()] → [0.0, 0.25, 0.5]\ns.change_rate(8)\n[x[0] for x in s.sample()] → [0.0, 0.125, 0.25]",
+          "starter": "from dataclasses import dataclass, replace\nfrom math import isfinite\nfrom random import Random\n\n# Опишите Settings, from_legacy и RunState.\n",
+          "checks": [
+            {
+              "label": "Результат как у старого расчёта",
+              "expression": "(lambda s, r: s.sample() == [(i / 4, r.random()) for i in range(3)])(RunState(from_legacy({'fs': 4, 'N': 3})), __import__('random').Random(7))",
+              "expected": true
+            },
+            {
+              "label": "Новая сетка, продолжение той же последовательности",
+              "expression": "(lambda s, r: (s.sample() == [(i / 4, r.random()) for i in range(2)], s.change_rate(8), s.sample() == [(i / 8, r.random()) for i in range(2)])[::2])(RunState(Settings(4, 2, 12)), __import__('random').Random(12))",
+              "expected": [
+                true,
+                true
+              ]
+            },
+            {
+              "label": "Сброс с новой частотой воспроизводит порядок",
+              "expression": "(lambda s, r: (s.sample(), s.change_rate(2.5), s.reset(), s.sample() == [(i / 2.5, r.random()) for i in range(4)])[3])(RunState(Settings(8, 4, 3)), __import__('random').Random(3))",
+              "expected": true
+            },
+            {
+              "label": "Два независимых состояния не делят генератор",
+              "expression": "(lambda a, b, pairs: [a.sample(), a.sample(), b.sample(), b.sample()] == [pairs[:2], pairs[2:], pairs[:2], pairs[2:]])(RunState(Settings(8, 2, 31)), RunState(Settings(8, 2, 31)), (lambda r: [(i / 8, r.random()) for i in (0, 1, 0, 1)])(__import__('random').Random(31)))",
+              "expected": true
+            },
+            {
+              "label": "Неверное обновление не затронуло сетку и поток",
+              "expression": "(lambda s, r: lesson_expect_error('ValueError', lambda: s.change_rate(0)) and s.sample() == [(i / 4, r.random()) for i in range(2)])(RunState(Settings(4, 2, 17)), __import__('random').Random(17))",
+              "expected": true
+            },
+            {
+              "label": "Старое имя поля, обязательные ключи и заморозка",
+              "expression": "Settings.__dataclass_params__.frozen and lesson_expect_error('ValueError', lambda: from_legacy({'fs': 4, 'N': 3, 'main_sead': 9})) and lesson_expect_error('ValueError', lambda: from_legacy({'fs': 4})) and lesson_expect_error('ValueError', lambda: Settings(4, True))",
+              "expected": true
+            }
+          ],
+          "hint": "Пусть код, который перестраивает объект настроек, вообще не трогает генератор. Сверьте sample с двумя последовательными выборками контрольного Random. Сравнивайте пары, не отдельную длину списка.",
+          "explanation": "Проверена не форма кода, а совместимость: старая сетка, последовательность, независимые серии и явный сброс. В настоящем проекте следующим шагом будет выписать потребителей vars(), временных замен векторов и RNG, а не менять все обращения сразу."
+        },
+        {
+          "id": "finish",
+          "kind": "theory",
+          "title": "Как перенести этот навык в свой проект",
+          "blocks": [
+            {
+              "type": "p",
+              "text": "Начните с одной границы: прочитайте старый словарь в класс настроек, оставив прежний расчёт и тесты. Зафиксируйте несколько входов, ожидаемые формы сеток и порядок вызовов генератора. Проверяйте поведение до и после, а не количество заменённых строк."
+            },
+            {
+              "type": "p",
+              "text": "Перечислите три вида данных: исходные параметры, производные массивы и живое состояние. Не делайте большой вектор свойством, пересчитываемым в цикле. Не замораживайте объект, полям которого временно присваивают другие значения, пока не вынесли этот сценарий из его контракта."
+            },
+            {
+              "type": "note",
+              "text": "Упражнение на перенос: нарисуйте две стрелки — «сменить параметр» и «сбросить эксперимент». Подпишите, что сохраняется на каждой. Если стрелки получились одинаковые, проверьте, где сейчас создаётся генератор."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

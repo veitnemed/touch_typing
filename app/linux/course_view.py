@@ -1,0 +1,713 @@
+"""Native GTK screens for the experimental programming course."""
+from concurrent.futures import ThreadPoolExecutor
+import io
+import keyword
+from pathlib import Path
+import random
+import token
+import tokenize
+
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
+
+from course_data import CourseProgress, MAX_CODE, grade_answer, load_course
+from course_runner import run_code, runtime_ready
+
+WORKERS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="course-runner")
+STEP_NAMES = {
+    "theory": "Теория", "single": "Один ответ", "multiple": "Несколько ответов",
+    "match": "Соответствия", "output": "Вывод программы", "code": "Практика с кодом",
+}
+
+
+def css(widget, *classes):
+    for name in classes:
+        widget.add_css_class(name)
+    return widget
+
+
+def column(gap=0, *classes):
+    return css(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap), *classes)
+
+
+def row(gap=0, *classes):
+    return css(Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=gap), *classes)
+
+
+def label(value, *classes, wrap=True):
+    result = css(Gtk.Label(label=value, xalign=0, wrap=wrap), *classes)
+    result.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if any(style in {"dc-body", "dc-note", "dc-result-detail"} for style in classes):
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_line_height_new(1.25))
+        result.set_attributes(attrs)
+    return result
+
+
+def btn(value, action, *classes):
+    result = css(Gtk.Button(label=value), "dc-button", *classes)
+    result.connect("clicked", lambda *_: action())
+    return result
+
+
+def fill(widget):
+    widget.set_hexpand(True)
+    return widget
+
+
+def append(parent, *children):
+    for child in children:
+        parent.append(child)
+    return parent
+
+
+def clear(parent):
+    while child := parent.get_first_child():
+        parent.remove(child)
+
+
+class _ClampLayout(Gtk.LayoutManager):
+    limit = 840
+
+    @staticmethod
+    def inner(width):
+        padding = 14 if width < 640 else 28
+        return min(_ClampLayout.limit, max(1, width - padding * 2))
+
+    def do_get_request_mode(self, _widget):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, widget, orientation, for_size):
+        child = widget.get_first_child()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum, natural, _, _ = child.measure(orientation, -1)
+            return minimum + 28, max(minimum + 28, min(self.limit, natural) + 56), -1, -1
+        return child.measure(orientation, self.inner(for_size) if for_size >= 0 else -1)
+
+    def do_allocate(self, widget, width, height, baseline):
+        available = self.inner(width)
+        shift = Graphene.Point()
+        shift.init(float((width - available) // 2), 0.0)
+        widget.get_first_child().allocate(available, height, baseline, Gsk.Transform.new().translate(shift))
+
+
+def centered(child):
+    surface = Gtk.Box()
+    surface.append(child)
+    surface.set_layout_manager(_ClampLayout())
+    return surface
+
+
+def code_buffer(text_view, source):
+    buffer = text_view.get_buffer()
+    buffer.set_text(source)
+    styles = {"keyword": ("#c5a6fa", Pango.Weight.BOLD),
+              "number": ("#80c6e7", Pango.Weight.NORMAL),
+              "string": ("#a6d9a8", Pango.Weight.NORMAL),
+              "comment": ("#99a1ba", Pango.Weight.NORMAL)}
+    tags = {name: buffer.create_tag(name, foreground=color, weight=weight)
+            for name, (color, weight) in styles.items()}
+
+    def highlight():
+        a, b = buffer.get_bounds()
+        for tag in tags.values():
+            buffer.remove_tag(tag, a, b)
+        value = buffer.get_text(a, b, True)
+        if len(value.encode("utf-8")) > MAX_CODE:
+            return False
+        # tokenize inspects source; it does not execute it.
+        offsets = [0]
+        for line in value.splitlines(keepends=True):
+            offsets.append(offsets[-1] + len(line))
+        try:
+            for item in tokenize.generate_tokens(io.StringIO(value).readline):
+                kind = ("keyword" if item.type == token.NAME and keyword.iskeyword(item.string)
+                        else {token.NUMBER: "number", token.STRING: "string", tokenize.COMMENT: "comment"}.get(item.type))
+                if kind and 0 < item.start[0] <= len(offsets) and 0 < item.end[0] <= len(offsets):
+                    start = offsets[item.start[0] - 1] + item.start[1]
+                    end = offsets[item.end[0] - 1] + item.end[1]
+                    buffer.apply_tag(tags[kind], buffer.get_iter_at_offset(start), buffer.get_iter_at_offset(end))
+        except (tokenize.TokenError, IndentationError, UnicodeError):
+            pass
+        return False
+
+    buffer.connect("changed", lambda *_: GLib.idle_add(highlight))
+    highlight()
+    return buffer
+
+
+def readonly_code(source):
+    view = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
+                            wrap_mode=Gtk.WrapMode.NONE, left_margin=11, right_margin=11,
+                            top_margin=9, bottom_margin=9), "dc-code")
+    view.set_accepts_tab(False)
+    code_buffer(view, source.strip("\n"))
+    scroll = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                  vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                  propagate_natural_height=True), "dc-code-wrap")
+    scroll.set_child(view)
+    return scroll
+
+
+class CourseEditor:
+    def __init__(self, source, on_changed, on_submit, on_run):
+        self.editor = css(Gtk.TextView(wrap_mode=Gtk.WrapMode.NONE, monospace=True,
+                                      left_margin=10, right_margin=12, top_margin=10, bottom_margin=10), "dc-code")
+        self.editor.update_property([Gtk.AccessibleProperty.LABEL], ["Код решения Python"])
+        self.buffer = code_buffer(self.editor, source)
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                         vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                         min_content_height=184)
+        self.scroll.set_child(self.editor)
+        self.gutter = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
+                                      wrap_mode=Gtk.WrapMode.NONE, justification=Gtk.Justification.RIGHT,
+                                      top_margin=10, bottom_margin=10, right_margin=7,
+                                      accessible_role=Gtk.AccessibleRole.PRESENTATION), "dc-code", "dc-gutter-text")
+        self.gutter.set_focusable(False)
+        self.gutter.set_can_target(False)
+        numbers = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                         vscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                         width_request=40), "dc-gutter")
+        numbers.set_child(self.gutter)
+        numbers.set_vadjustment(self.scroll.get_vadjustment())
+        self.widget = css(Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL), "dc-editor")
+        append(self.widget, numbers, fill(self.scroll))
+        self.line_count = -1
+        self.update_numbers()
+        self.buffer.connect("changed", lambda *_: (self.update_numbers(), on_changed(self.value())))
+        key = Gtk.EventControllerKey()
+        key.connect("key-pressed", self.on_key)
+        self.editor.add_controller(key)
+        self.on_submit = on_submit
+        self.on_run = on_run
+
+    def value(self):
+        return self.buffer.get_text(*self.buffer.get_bounds(), True)
+
+    def set_value(self, value):
+        self.buffer.set_text(value)
+
+    def update_numbers(self):
+        count = self.buffer.get_line_count()
+        if count != self.line_count:
+            self.line_count = count
+            self.gutter.get_buffer().set_text("\n".join(map(str, range(1, count + 1))))
+
+    def focus(self):
+        self.editor.grab_focus()
+
+    def on_key(self, _controller, key, _code, state):
+        control = bool(state & Gdk.ModifierType.CONTROL_MASK)
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        alt = bool(state & Gdk.ModifierType.ALT_MASK)
+        if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and control:
+            (self.on_run if shift else self.on_submit)()
+            return True
+        if key == Gdk.KEY_Tab and not (control or alt or shift):
+            self.buffer.insert_at_cursor("    ")
+            return True
+        if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not (control or alt or shift):
+            iterator = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+            line_start = iterator.copy()
+            line_start.set_line_offset(0)
+            prefix = self.buffer.get_text(line_start, iterator, True)
+            indent = prefix[:len(prefix) - len(prefix.lstrip(" \t"))]
+            if prefix.rstrip().endswith(":"):
+                indent += "    "
+            selected = self.buffer.get_selection_bounds()
+            if selected:
+                self.buffer.delete(*selected)
+            self.buffer.insert_at_cursor("\n" + indent)
+            return True
+        return False
+
+
+class DataclassesCourse(Gtk.Box):
+    def __init__(self, go_home, *, progress_path=None, runtime=None):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.add_css_class("dc-course")
+        self.set_vexpand(True)
+        self.go_home = go_home
+        self.progress = CourseProgress(progress_path)
+        self.runtime = runtime
+        self.course = load_course()
+        self.modules = self.course["modules"]
+        self.positions = {s["id"]: (i, j) for i, m in enumerate(self.modules) for j, s in enumerate(m["steps"])}
+        self.total = len(self.positions)
+        self.current = None
+        self.editor = None
+        self.output = None
+        self.check_button = None
+        self.run_button = None
+        self.running = False
+        self.task = None
+        self.deferred_save = 0
+        self.visible = True
+        self.serial = 0
+        self.header = column(0, "dc-header")
+        self.content = column(12, "dc-content")
+        self.footer = column(0, "dc-footer")
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                        vscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vexpand=True)
+        self.scroll.set_child(centered(self.content))
+        append(self, self.header, self.scroll, self.footer)
+        self.connect("unmap", self.on_unmap)
+        self.show_index()
+
+    def on_unmap(self, *_):
+        self.visible = False
+        self.serial += 1
+        if self.task is not None:
+            self.task.cancel()
+        self.flush_save()
+
+    def flush_save(self, force=False):
+        if self.deferred_save:
+            GLib.source_remove(self.deferred_save)
+            self.deferred_save = 0
+            force = True
+        if force:
+            self.progress.save()
+
+    def save_later(self):
+        if self.deferred_save:
+            GLib.source_remove(self.deferred_save)
+        def save():
+            self.deferred_save = 0
+            self.progress.save()
+            return False
+        self.deferred_save = GLib.timeout_add(260, save)
+
+    def new_screen(self):
+        self.serial += 1
+        if self.task is not None:
+            self.task.cancel()
+            self.task = None
+        self.footer_status = None
+        self.editor = self.output = None
+        self.check_button = self.run_button = None
+        self.running = False
+        for widget in (self.header, self.content, self.footer):
+            clear(widget)
+        self.scroll.get_vadjustment().set_value(0)
+
+    def package_ready(self):
+        return runtime_ready(self.runtime) if self.runtime is not None else runtime_ready()
+
+    def count(self):
+        return len(set(self.positions) & self.progress.passed)
+
+    def screen_header(self, section, back, back_text):
+        wrapper = column(7, "dc-header-inner")
+        line = row(10, "dc-header-line")
+        append(line, btn(back_text, back, "dc-quiet"), fill(label(section, "dc-eyebrow")))
+        self.progress_label = label(f"{self.count()} / {self.total}", "dc-count", wrap=False)
+        self.progress_label.set_tooltip_text("Пройденные шаги всего курса")
+        line.append(self.progress_label)
+        wrapper.append(line)
+        self.header.append(centered(wrapper))
+        return wrapper
+
+    def show_index(self):
+        self.flush_save()
+        self.current = None
+        self.new_screen()
+        self.screen_header("УЧЕБНЫЙ РЕЖИМ", self.go_home, "На главную")
+        append(self.content, label(self.course["title"], "dc-title"),
+               label(self.course["subtitle"], "dc-subtitle"),
+               label(f"4 модуля   ·   {self.total} шага   ·   3–4 часа", "dc-muted"))
+        if self.progress.error:
+            self.content.append(label(self.progress.error, "dc-warning"))
+        if not self.package_ready():
+            self.content.append(label("Проверка кода недоступна в этой сборке. Теория и задания без кода работают.", "dc-warning"))
+        row_start = row(8)
+        target = self.positions.get(self.progress.current, (0, 0))
+        append(row_start, btn("Продолжить" if self.progress.current in self.positions else "Начать курс",
+                              lambda: self.show_step(*target), "dc-primary"))
+        self.content.append(row_start)
+        for i, module in enumerate(self.modules):
+            steps = module["steps"]
+            done = sum(s["id"] in self.progress.passed for s in steps)
+            entry = btn("", lambda i=i: self.show_step(i, 0), "dc-module")
+            entry.update_property([Gtk.AccessibleProperty.LABEL], [f"Модуль {i+1}: {module['title']}"])
+            card = row(13, "dc-module-inner")
+            append(card, label(f"{i + 1:02d}", "dc-module-no", wrap=False),
+                   fill(append(column(4), label(module["title"], "dc-module-title"),
+                               label(f"{module['minutes']} мин  ·  {done} / {len(steps)} шагов", "dc-muted"))),
+                   label("›", "dc-chevron", wrap=False))
+            entry.set_child(card)
+            self.content.append(entry)
+
+    def step_strip(self, header, module, selected):
+        track = row(4, "dc-track")
+        for j, other in enumerate(module["steps"]):
+            flags = [name for name, applies in (
+                ("dc-current", j == selected), ("dc-passed", other["id"] in self.progress.passed)
+            ) if applies]
+            suffix = " ✓" if other["id"] in self.progress.passed else ""
+            chip = btn(f"{j+1:02d}{suffix}", lambda j=j: self.show_step(self.current[0], j), "dc-chip", *flags)
+            detail = f"Шаг {j+1}. {STEP_NAMES[other['kind']]}. {other['title']}"
+            chip.update_property([Gtk.AccessibleProperty.LABEL], [detail])
+            chip.set_tooltip_text(detail)
+            track.append(chip)
+            if j == selected:
+                self.focused_chip = chip
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                     vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
+        scroller.set_child(track)
+        header.append(scroller)
+        def reveal():
+            if self.current and self.current[1] == selected and self.focused_chip.get_mapped():
+                ok, bounds = self.focused_chip.compute_bounds(track)
+                if ok:
+                    adjustment = scroller.get_hadjustment()
+                    edge = bounds.get_x() + bounds.get_width()
+                    if edge > adjustment.get_value() + adjustment.get_page_size():
+                        adjustment.set_value(edge - adjustment.get_page_size() + 4)
+            return False
+        GLib.idle_add(reveal)
+
+    def show_step(self, module_index, step_index):
+        self.flush_save()
+        self.new_screen()
+        module = self.modules[module_index]
+        step = module["steps"][step_index]
+        self.current = (module_index, step_index)
+        self.step = step
+        self.progress.current = step["id"]
+        self.flush_save(True)
+        header = self.screen_header(f"МОДУЛЬ {module_index + 1} ИЗ {len(self.modules)}", self.show_index, "Модули")
+        self.step_strip(header, module, step_index)
+        append(self.content,
+               label(f"Шаг {step_index + 1} из {len(module['steps'])}  ·  {STEP_NAMES[step['kind']]}", "dc-muted"),
+               label(step["title"], "dc-title"))
+        if self.progress.error:
+            self.content.append(label(self.progress.error, "dc-warning"))
+        if step["kind"] == "theory":
+            self.render_theory()
+        else:
+            append(self.content, label(step["prompt"], "dc-body"))
+            if step.get("snippet"):
+                self.content.append(readonly_code(step["snippet"]))
+            if step["kind"] in {"single", "multiple"}:
+                self.render_choices()
+            elif step["kind"] == "match":
+                self.render_matching()
+            elif step["kind"] == "output":
+                self.render_output()
+            elif step["kind"] == "code":
+                self.render_code()
+        self.feedback = column(8, "dc-feedback")
+        self.feedback.set_focusable(True)
+        self.feedback.set_visible(False)
+        self.content.append(self.feedback)
+        self.render_actions(module_index, step_index)
+
+    def render_theory(self):
+        for block in self.step["blocks"]:
+            kind, value = block["type"], block["text"]
+            content = (readonly_code(value) if kind == "code"
+                       else label(value, {"h": "dc-section-title", "note": "dc-note"}.get(kind, "dc-body")))
+            self.content.append(content)
+
+    def render_choices(self):
+        single = self.step["kind"] == "single"
+        self.content.append(label("Выберите один вариант" if single else "Выберите все подходящие варианты", "dc-muted"))
+        self.choice_buttons = []
+        group = None
+        for choice in self.step["choices"]:
+            choice_widget = css(Gtk.CheckButton(), "dc-choice")
+            choice_widget.set_child(label(choice, "dc-choice-text"))
+            choice_widget.connect("toggled", self.on_choice)
+            if single and group is not None:
+                choice_widget.set_group(group)
+            group = group or choice_widget
+            self.choice_buttons.append(choice_widget)
+            self.content.append(choice_widget)
+
+    def on_choice(self, widget):
+        if widget.get_active():
+            widget.add_css_class("dc-choice-selected")
+        else:
+            widget.remove_css_class("dc-choice-selected")
+        if self.check_button is not None:
+            self.check_button.set_sensitive(any(w.get_active() for w in self.choice_buttons))
+        for choice in self.choice_buttons:
+            choice.remove_css_class("dc-choice-correct")
+            choice.remove_css_class("dc-choice-wrong")
+        self.clear_feedback()
+
+    def render_matching(self):
+        options = [answer for _, answer in self.step["pairs"]]
+        random.Random(self.step["id"]).shuffle(options)
+        self.match_options = ["Выберите ответ", *options]
+        self.matching = []
+        for term, _ in self.step["pairs"]:
+            panel = column(7, "dc-match")
+            append(panel, label(term, "dc-match-term"))
+            dropdown = css(Gtk.DropDown.new_from_strings(self.match_options), "dc-dropdown")
+            dropdown.update_property([Gtk.AccessibleProperty.LABEL], [term])
+            dropdown.connect("notify::selected", self.on_match)
+            dropdown.set_hexpand(True)
+            panel.append(dropdown)
+            self.matching.append(dropdown)
+            self.content.append(panel)
+
+    def on_match(self, *_):
+        if self.check_button is not None:
+            self.check_button.set_sensitive(all(w.get_selected() > 0 for w in self.matching))
+        self.clear_feedback()
+
+    def render_output(self):
+        self.output = css(Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                      top_margin=10, bottom_margin=10,
+                                      left_margin=10, right_margin=10), "dc-code")
+        self.output.set_accepts_tab(False)
+        self.output.update_property([Gtk.AccessibleProperty.LABEL], ["Ожидаемый вывод"])
+        buffer = self.output.get_buffer()
+        buffer.connect("changed", self.on_output_change)
+        scroller = css(Gtk.ScrolledWindow(min_content_height=90,
+                                          hscrollbar_policy=Gtk.PolicyType.NEVER), "dc-editor")
+        scroller.set_child(self.output)
+        self.content.append(scroller)
+
+    def on_output_change(self, buffer):
+        if self.check_button is not None:
+            self.check_button.set_sensitive(bool(buffer.get_text(*buffer.get_bounds(), True)))
+        self.clear_feedback()
+
+    def render_code(self):
+        append(self.content, label(self.step["signature"], "dc-signature"),
+               label("Пример", "dc-section-title"),
+               readonly_code(self.step["sample"]))
+        start = self.progress.drafts.get(self.step["id"], self.step["starter"])
+        top = row(8, "dc-editor-top")
+        append(top, fill(label("Редактор Python", "dc-section-title")),
+               btn("Вернуть шаблон", self.reset_editor, "dc-quiet"))
+        self.content.append(top)
+        self.editor = CourseEditor(start, self.edit_code, lambda: self.submit(True), lambda: self.submit(False))
+        self.content.append(self.editor.widget)
+        hint = css(Gtk.Expander(label="Подсказка"), "dc-hint")
+        hint.set_child(label(self.step["hint"], "dc-note"))
+        append(self.content, hint,
+               label("Tab — отступ   ·   Ctrl+Enter — проверить   ·   Ctrl+Shift+Enter — запустить", "dc-muted"))
+        if not self.package_ready():
+            self.content.append(label("В этой сборке нет изолированного Python. Редактор сохраняет черновик, проверка отключена.", "dc-warning"))
+
+    def edit_code(self, value):
+        if self.current is None:
+            return
+        if len(value.encode("utf-8")) <= MAX_CODE:
+            self.progress.drafts[self.step["id"]] = value
+            self.save_later()
+        self.clear_feedback()
+
+    def reset_editor(self):
+        if self.editor is None or self.editor.value() == self.step["starter"]:
+            return
+        editor, step = self.editor, self.step
+        parent = self.get_root()
+        dialog = Gtk.MessageDialog(transient_for=parent, modal=True,
+                                   text="Вернуть исходный шаблон?",
+                                   secondary_text="Текущий черновик этого шага будет заменён.",
+                                   buttons=Gtk.ButtonsType.NONE)
+        dialog.add_button("Оставить черновик", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Вернуть шаблон", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        def on_response(_dialog, response):
+            if response == Gtk.ResponseType.ACCEPT and self.editor is editor:
+                editor.set_value(step["starter"])
+                editor.focus()
+            dialog.close()
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def render_actions(self, i, j):
+        wrapper = column(7, "dc-footer-inner")
+        strip = row(8, "dc-actions")
+        pos = self.previous(i, j)
+        back = btn("Назад", (lambda: self.show_step(*pos)) if pos else self.show_index, "dc-quiet")
+        strip.append(back)
+        self.footer_status = label("", "dc-footer-status")
+        strip.append(fill(self.footer_status))
+        if self.step["kind"] != "theory":
+            if self.step["kind"] == "code":
+                self.run_button = btn("Запустить", lambda: self.submit(False), "dc-quiet")
+                self.run_button.set_sensitive(self.package_ready())
+                strip.append(self.run_button)
+            self.check_button = btn("Проверить", lambda: self.submit(True), "dc-primary")
+            self.check_button.set_sensitive(self.step["kind"] == "code" and self.package_ready())
+            strip.append(self.check_button)
+        self.next_button = btn("Дальше" if self.next(i, j) else "К модулям",
+                               lambda: self.advance(i, j),
+                               "dc-primary" if self.step["kind"] == "theory" else "dc-quiet")
+        strip.append(self.next_button)
+        wrapper.append(strip)
+        self.footer.append(centered(wrapper))
+
+    def previous(self, i, j):
+        if j:
+            return (i, j - 1)
+        if i:
+            return (i - 1, len(self.modules[i - 1]["steps"]) - 1)
+        return None
+
+    def next(self, i, j):
+        if j + 1 < len(self.modules[i]["steps"]):
+            return (i, j + 1)
+        if i + 1 < len(self.modules):
+            return (i + 1, 0)
+        return None
+
+    def advance(self, i, j):
+        if self.step["kind"] == "theory":
+            self.mark_pass()
+        target = self.next(i, j)
+        if target:
+            self.show_step(*target)
+        else:
+            self.show_index()
+
+    def mark_pass(self):
+        self.progress.passed.add(self.step["id"])
+        self.flush_save(True)
+        self.progress_label.set_label(f"{self.count()} / {self.total}")
+        self.focused_chip.set_label(f"{self.current[1] + 1:02d} ✓")
+        self.focused_chip.add_css_class("dc-passed")
+        if self.check_button is not None:
+            self.check_button.remove_css_class("dc-primary")
+            self.check_button.add_css_class("dc-quiet")
+            self.check_button.set_sensitive(False)
+            self.next_button.remove_css_class("dc-quiet")
+            self.next_button.add_css_class("dc-primary")
+
+    def clear_feedback(self):
+        if self.check_button is not None:
+            self.check_button.add_css_class("dc-primary")
+            self.check_button.remove_css_class("dc-quiet")
+            self.next_button.add_css_class("dc-quiet")
+            self.next_button.remove_css_class("dc-primary")
+            if self.step["kind"] == "code" and not self.running:
+                self.check_button.set_sensitive(self.package_ready())
+        if hasattr(self, "feedback"):
+            self.feedback.set_visible(False)
+        if self.footer_status is not None:
+            self.footer_status.set_label("")
+
+    def show_feedback(self, title, detail="", status="neutral", *, output="", cases=(), summary=""):
+        clear(self.feedback)
+        for name in ("ok", "bad", "neutral"):
+            self.feedback.remove_css_class("dc-result-" + name)
+        self.feedback.add_css_class("dc-result-" + status)
+        self.feedback.append(label(title, "dc-result-title"))
+        if detail:
+            self.feedback.append(label(detail, "dc-result-detail"))
+        for case in cases:
+            self.feedback.append(label(("Пройдено: " if case["passed"] else "Не пройдено: ") + case["label"],
+                                       "dc-case-ok" if case["passed"] else "dc-case-fail"))
+        if output:
+            self.feedback.append(readonly_code(output))
+        self.feedback.set_visible(True)
+        if self.step["kind"] == "code" and self.footer_status is not None:
+            for name in ("ok", "bad", "neutral"):
+                self.footer_status.remove_css_class("dc-text-" + name)
+            self.footer_status.add_css_class("dc-text-" + status)
+            completed = f" · {sum(case['passed'] for case in cases)} из {len(cases)} проверок" if cases else ""
+            self.footer_status.set_label((summary or title) + completed)
+            # Delay until the newly visible result has an allocation.
+            generation = self.serial
+            def scroll_to_result():
+                if generation == self.serial and self.feedback.get_visible():
+                    bounds_ok, bounds = self.feedback.compute_bounds(self.content)
+                    if bounds_ok:
+                        at = bounds.get_y()
+                        self.scroll.get_vadjustment().clamp_page(at, at + bounds.get_height() + 8)
+                return False
+            GLib.timeout_add(60, scroll_to_result)
+        else:
+            self.feedback.grab_focus()
+
+    def evaluate_answer(self):
+        kind = self.step["kind"]
+        if kind in {"single", "multiple"}:
+            answer = [i for i, w in enumerate(self.choice_buttons) if w.get_active()]
+            if not answer:
+                return
+        elif kind == "match":
+            if any(w.get_selected() == 0 for w in self.matching):
+                return
+            answer = [self.match_options[w.get_selected()] for w in self.matching]
+        else:
+            buffer = self.output.get_buffer()
+            answer = buffer.get_text(*buffer.get_bounds(), True)
+            if not answer:
+                return
+        good = grade_answer(self.step, answer)
+        if good:
+            self.mark_pass()
+        if kind in {"single", "multiple"}:
+            for i, widget in enumerate(self.choice_buttons):
+                if i in answer:
+                    widget.add_css_class("dc-choice-correct" if i in self.step["correct"] else "dc-choice-wrong")
+        detail = self.step["explanation"] if good else "Сверьте ответ с условием. Можно изменить его и проверить снова."
+        self.show_feedback("Верно" if good else "Не совпало", detail, "ok" if good else "bad")
+
+    def submit(self, check):
+        if self.step["kind"] != "code":
+            self.evaluate_answer()
+            return
+        if not self.package_ready() or self.running:
+            return
+        source = self.editor.value()
+        if not source.strip() or len(source.encode("utf-8")) > MAX_CODE:
+            self.show_feedback("Код не отправлен", "Введите решение объёмом до 16 КиБ.", "bad")
+            return
+        token = self.serial
+        self.flush_save(True)
+        self.running = True
+        self.run_button.set_sensitive(False)
+        self.check_button.set_sensitive(False)
+        self.show_feedback("Проверяем решение…" if check else "Запускаем код…")
+        kwargs = {"runtime": self.runtime} if self.runtime is not None else {}
+        future = self.task = WORKERS.submit(run_code, source, self.step["checks"] if check else None, **kwargs)
+        def finish(task):
+            try:
+                result = task.result()
+            except Exception:
+                result = {"status": "unavailable", "detail": "Исполнитель не вернул результат."}
+            GLib.idle_add(self.after_run, token, source, result)
+        future.add_done_callback(finish)
+
+    def after_run(self, token, source, result):
+        if token != self.serial or self.editor is None:
+            return False
+        self.task = None
+        self.running = False
+        self.run_button.set_sensitive(True)
+        self.check_button.set_sensitive(True)
+        if self.editor.value() != source:
+            self.show_feedback("Код изменился", "Запустите проверку повторно для текущего черновика.")
+            return False
+        status = result["status"]
+        if status == "accepted":
+            self.mark_pass()
+            self.show_feedback("Решение принято", self.step["explanation"], "ok", cases=result["cases"])
+        elif status == "failed":
+            self.show_feedback("Решение пока не принято", result["detail"], "bad",
+                               cases=result["cases"], output=result["comparison"])
+        elif status == "ran":
+            self.show_feedback("Вывод программы", "" if result.get("output") else "Программа ничего не напечатала.",
+                               output=result.get("output", ""))
+        else:
+            detail = result.get("detail", "")
+            trace = detail if "\n" in detail else result.get("output", "")
+            line = detail.strip().splitlines()[-1] if detail.strip() else ""
+            short = line if len(line) <= 135 else line[:132] + "…"
+            self.show_feedback("Выполнение остановлено", "" if trace == detail else detail, "bad",
+                               output=trace, summary=short)
+        return False
+
+
+def install_course_styles():
+    provider = Gtk.CssProvider()
+    provider.load_from_path(str(Path(__file__).with_name("dataclasses_course.css")))
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 2)

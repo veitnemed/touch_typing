@@ -1312,7 +1312,8 @@ class Studio(Gtk.Application):
         load_reference_fonts()
         isolated = smoke or os.environ.get("NABIRASHKA_DEV_PROFILE")
         flags = Gio.ApplicationFlags.NON_UNIQUE if isolated else Gio.ApplicationFlags.DEFAULT_FLAGS
-        super().__init__(application_id=APP_ID, flags=flags)
+        app_id = APP_ID + ".DataclassesPreview" if os.environ.get("NABIRASHKA_COURSE_PREVIEW") == "1" else APP_ID
+        super().__init__(application_id=app_id, flags=flags)
         self.smoke = smoke
         self.window_size = smoke_size or ((1508, 850) if smoke else (1140, 710))
         self.smoke_live = smoke_live
@@ -1372,6 +1373,7 @@ class Studio(Gtk.Application):
         self.updater = app_update.UpdateClient(app_update.package_version(), GLib.idle_add, self.refresh_update) if updates else None
         self.update_card = None
         self.restart_entry = None
+        self.course_view = None
 
     def do_activate(self):
         if self.window:
@@ -1476,7 +1478,8 @@ class Studio(Gtk.Application):
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self.utility_actions = {}
         for title, target, shortcut in (("Настройки", "settings", ""),
-                                        ("Редактор упражнений", "editor", "Alt+3")):
+                                        ("Редактор упражнений", "editor", "Alt+3"),
+                                        ("Обучение Python", "dataclasses-course", "")):
             def open_page(page=target):
                 popup.popdown()
                 self.navigate(page)
@@ -2318,6 +2321,11 @@ class Studio(Gtk.Application):
             modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
+        self.course_entry = button("Обучение Python · От словаря к dataclass",
+                                   lambda: self.navigate("dataclasses-course"), "reference-quiet")
+        self.course_entry.set_halign(Gtk.Align.CENTER)
+        self.course_entry.set_tooltip_text("Экспериментальный курс: теория и задачи с проверкой Python")
+        board.append(self.course_entry)
         scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
 
@@ -2473,9 +2481,22 @@ class Studio(Gtk.Application):
                 nav.add_css_class("active")
             else:
                 nav.remove_css_class("active")
+        if self.course_view is not None:
+            self.course_view.flush_save()
+            self.course_view = None
         clear(self.body)
         if page != "typing":
             self.apply_reference_theme()
+        if page == "dataclasses-course":
+            # Keep GTK and data for the experimental mode out of other paths.
+            from course_view import DataclassesCourse, install_course_styles
+            if not getattr(self, "course_styles_installed", False):
+                install_course_styles()
+                self.course_styles_installed = True
+            self.window.set_size_request(640, 480)
+            self.course_view = DataclassesCourse(lambda: self.navigate("home"))
+            self.body.append(expand(self.course_view, True))
+            return
         if page == "lab":
             self.lab = LabPage(self, circle=circle, desktop_profile=lab_profile)
             self.body.append(expand(self.lab, True))
@@ -3640,6 +3661,8 @@ class Studio(Gtk.Application):
         return GLib.SOURCE_REMOVE
 
     def close_request(self, *_):
+        if self.course_view is not None:
+            self.course_view.flush_save()
         self.release_system_typing_capture()
         if self.allow_close:
             return False

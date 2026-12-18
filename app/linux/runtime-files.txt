@@ -13,3 +13,9 @@
 644 hands.png
 644 README.md
 644 qa_runner.py
+644 course_data.py
+644 course_runner.py
+644 course_worker.py
+644 course_view.py
+644 dataclasses_course.css
+644 dataclasses_course.json

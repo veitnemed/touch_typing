@@ -7,6 +7,12 @@ if ! /usr/bin/python3 -c 'import cairo, gi; gi.require_version("Gtk", "4.0"); fr
     exit 2
 fi
 
+
+if [[ -f "$bundle/launch-dataclasses-preview.sh" ]]; then
+    echo 'Это пробная переносимая сборка. Откройте launch-dataclasses-preview.sh; обычная версия и ярлыки не изменятся.'
+    exit 0
+fi
+
 data_home=${XDG_DATA_HOME:-"$HOME/.local/share"}
 applications="$data_home/applications"
 releases="$data_home/touch-typing/releases"

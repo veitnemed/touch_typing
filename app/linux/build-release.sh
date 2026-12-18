@@ -36,6 +36,11 @@ while read -r mode file; do
     install -m "$mode" -- "$source_dir/$file" "$target/$file"
 done < "$source_dir/runtime-files.txt"
 git -C "$source_dir" rev-parse HEAD > "$target/BUILD_SHA"
+
+if [[ "${NABIRASHKA_BUNDLE_COURSE:-0}" == 1 ]]; then
+    "$python_exe" "$source_dir/prepare_course_runtime.py" "$target/course-runtime" "$runtime"
+    install -m 755 -- "$source_dir/launch-dataclasses-preview.sh" "$target/"
+fi
 install -m 644 -- "$source_dir"/result-*.png "$target/"
 install -d -- "$target/arcade"
 install -m 644 -- "$source_dir/../assets/arcade/"*.png "$source_dir/../assets/arcade/desk-references.txt" "$target/arcade/"
