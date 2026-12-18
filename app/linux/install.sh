@@ -39,6 +39,7 @@ else
         install -m "$mode" -- "$bundle/$file" "$destination/$file"
     done < "$bundle/runtime-files.txt"
     cp -a -- "$bundle/engine" "$bundle/qa" "$destination/"
+    cp -a -- "$bundle/course-runtime" "$destination/"
     cp -a -- "$bundle"/result-*.png "$bundle"/{fonts,arcade,sound,aircheck,web} "$destination/"
     chmod u+x -- "$destination/touch_typing.py" "$destination/engine/TouchTyping.Engine"
     # Load frontend modules before replacing either shortcut. A reachable engine

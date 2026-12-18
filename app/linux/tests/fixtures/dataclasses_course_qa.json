@@ -1,0 +1,441 @@
+{
+  "intro_capture_fix": {
+    "reference": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / self.fs\n",
+    "misconceptions": [
+      {
+        "name": "Основная ошибка",
+        "source": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / 4\n",
+        "status": "failed"
+      }
+    ]
+  },
+  "intro_capture_choose": {
+    "reference": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass AnglePlan:\n    label: str\n    n_nodes: int\n\n    def nodes_count(self):\n        return self.n_nodes\n\n\ndef first_plan(plans, min_nodes):\n    for plan in plans:\n        if plan.nodes_count() >= min_nodes:\n            return plan\n    return None\n",
+    "misconceptions": [
+      {
+        "name": "Основная ошибка",
+        "source": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass AnglePlan:\n    label: str\n    n_nodes: int\n\n    def nodes_count(self):\n        return self.n_nodes\n\n\ndef first_plan(plans, min_nodes):\n    for plan in sorted(plans, key=lambda x: x.nodes_count()):\n        if plan.nodes_count() >= min_nodes:\n            return plan\n    return None\n",
+        "status": "failed"
+      }
+    ]
+  },
+  "avp_12_c1": {
+    "reference": "from dataclasses import dataclass, field\nfrom typing import ClassVar\n\n@dataclass\nclass SweepCard:\n    fs: int\n    N: int\n    units: ClassVar[str] = \"Гц\"\n    note: str = field(default=\"\", repr=False)",
+    "misconceptions": [
+      {
+        "name": "Оставить условную единицу полем",
+        "source": "from dataclasses import dataclass, field\nfrom typing import ClassVar\n\n@dataclass\nclass SweepCard:\n    fs: int\n    N: int\n    units: str = \"Гц\"\n    note: str = field(default=\"\", repr=False)"
+      },
+      {
+        "name": "Удалить поле note, чтобы не печаталось",
+        "source": "from dataclasses import dataclass, field\nfrom typing import ClassVar\n\n@dataclass\nclass SweepCard:\n    fs: int\n    N: int\n    units: ClassVar[str] = \"Гц\"\n    note = \"\""
+      },
+      {
+        "name": "Сохранить примечание в строковом представлении",
+        "source": "from dataclasses import dataclass, field\nfrom typing import ClassVar\n\n@dataclass\nclass SweepCard:\n    fs: int\n    N: int\n    units: ClassVar[str] = \"Гц\"\n    note: str = field(default=\"\", repr=True)"
+      }
+    ]
+  },
+  "avp_12_c2": {
+    "reference": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    allowed = [info.name for info in fields(record)]\n    result = []\n    for name in columns:\n        if name in allowed:\n            result.append((name, getattr(record, name)))\n    return result",
+    "misconceptions": [
+      {
+        "name": "Брать все читаемые атрибуты",
+        "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    return [(name, getattr(record, name)) for name in columns if hasattr(record, name)]"
+      },
+      {
+        "name": "Идти в порядке объявления полей",
+        "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    return [(info.name, getattr(record, info.name)) for info in fields(record) if info.name in columns]"
+      },
+      {
+        "name": "Отбросить скрытое при print поле",
+        "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    allowed = [info.name for info in fields(record) if info.repr]\n    result = []\n    for name in columns:\n        if name in allowed:\n            result.append((name, getattr(record, name)))\n    return result"
+      },
+      {
+        "name": "Удалить повторы",
+        "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    allowed = [info.name for info in fields(record)]\n    result = []\n    for name in dict.fromkeys(columns):\n        if name in allowed:\n            result.append((name, getattr(record, name)))\n    return result"
+      }
+    ]
+  },
+  "avp_21_c1": {
+    "reference": "from dataclasses import dataclass, field\n\ndef start_offsets():\n    return [0.0]\n\n@dataclass\nclass ReplayDraft:\n    target_phi: float\n    offsets: list[float] = field(default_factory=start_offsets)\n    events: list[str] = field(default_factory=list)",
+    "misconceptions": [
+      {
+        "name": "Фабрика возвращает общую переменную",
+        "source": "from dataclasses import dataclass, field\n\nshared = [0.0]\ndef start_offsets():\n    return shared\n\n@dataclass\nclass ReplayDraft:\n    target_phi: float\n    offsets: list[float] = field(default_factory=start_offsets)\n    events: list[str] = field(default_factory=list)"
+      },
+      {
+        "name": "Только offsets стало отдельным полем",
+        "source": "from dataclasses import dataclass, field\n\ndef start_offsets():\n    return [0.0]\n\n@dataclass\nclass ReplayDraft:\n    target_phi: float\n    offsets: list[float] = field(default_factory=start_offsets)\n    events = []"
+      },
+      {
+        "name": "Делать копию даже явно переданного списка",
+        "source": "from dataclasses import dataclass, field\n\ndef start_offsets():\n    return [0.0]\n\n@dataclass\nclass ReplayDraft:\n    target_phi: float\n    offsets: list[float] = field(default_factory=start_offsets)\n    events: list[str] = field(default_factory=list)\n    def __post_init__(self):\n        self.offsets = list(self.offsets)\n        self.events = list(self.events)"
+      },
+      {
+        "name": "Подменять переданный пустой список значением по умолчанию",
+        "source": "from dataclasses import dataclass, field\n\ndef start_offsets():\n    return [0.0]\n\n@dataclass\nclass ReplayDraft:\n    target_phi: float\n    offsets: list[float] = field(default_factory=start_offsets)\n    events: list[str] = field(default_factory=list)\n    def __post_init__(self):\n        if not self.offsets:\n            self.offsets = [0.0]"
+      }
+    ]
+  },
+  "avp_21_c2": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass\nclass ReplayBatch:\n    groups: list[list[float]]\n\ndef snapshot_and_extend(draft, tail):\n    copied = []\n    for group in draft.groups:\n        copied.append(list(group))\n    if tail:\n        if copied:\n            copied[-1].extend(tail)\n        else:\n            copied.append(list(tail))\n    return ReplayBatch(copied)",
+    "misconceptions": [
+      {
+        "name": "Скопировать только внешний список",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass ReplayBatch:\n    groups: list[list[float]]\n\ndef snapshot_and_extend(draft, tail):\n    copied = []\n    for group in draft.groups:\n        copied.append(group)\n    if tail:\n        if copied:\n            copied[-1].extend(tail)\n        else:\n            copied.append(list(tail))\n    return ReplayBatch(copied)"
+      },
+      {
+        "name": "Принять готовый tail как первую группу",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass ReplayBatch:\n    groups: list[list[float]]\n\ndef snapshot_and_extend(draft, tail):\n    copied = []\n    for group in draft.groups:\n        copied.append(list(group))\n    if tail:\n        if copied:\n            copied[-1].extend(tail)\n        else:\n            copied.append(tail)\n    return ReplayBatch(copied)"
+      },
+      {
+        "name": "Склеить дополнительный список через append",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass ReplayBatch:\n    groups: list[list[float]]\n\ndef snapshot_and_extend(draft, tail):\n    copied = []\n    for group in draft.groups:\n        copied.append(list(group))\n    if tail:\n        if copied:\n            copied[-1].append(tail)\n        else:\n            copied.append(list(tail))\n    return ReplayBatch(copied)"
+      },
+      {
+        "name": "Выкинуть существующие пустые группы",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass ReplayBatch:\n    groups: list[list[float]]\n\ndef snapshot_and_extend(draft, tail):\n    copied = []\n    for group in draft.groups:\n        if group:\n            copied.append(list(group))\n    if tail:\n        if copied:\n            copied[-1].extend(tail)\n        else:\n            copied.append(list(tail))\n    return ReplayBatch(copied)"
+      }
+    ]
+  },
+  "avp_22_c1": {
+    "reference": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = field(init=False)\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        if type(self.N) is not int:\n            raise TypeError(\"N должно быть целым числом\")\n        if type(self.fs) not in (int, float):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if not 1 <= self.fs <= 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.dt = 1 / self.fs\n        self.duration_all = (self.N - 1) / self.fs",
+    "misconceptions": [
+      {
+        "name": "Подставить N вместо N−1",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = field(init=False)\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        if type(self.N) is not int:\n            raise TypeError(\"N должно быть целым числом\")\n        if type(self.fs) not in (int, float):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if not 1 <= self.fs <= 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.dt = 1 / self.fs\n        self.duration_all = self.N / self.fs"
+      },
+      {
+        "name": "Считать до проверки частоты",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = field(init=False)\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        self.dt = 1 / self.fs\n        if type(self.N) is not int:\n            raise TypeError(\"N должно быть целым числом\")\n        if type(self.fs) not in (int, float):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if not 1 <= self.fs <= 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.duration_all = (self.N - 1) / self.fs"
+      },
+      {
+        "name": "Принять булево за целое",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = field(init=False)\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        if not isinstance(self.N, int):\n            raise TypeError(\"N должно быть целым числом\")\n        if not isinstance(self.fs, (int, float)):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if not 1 <= self.fs <= 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.dt = 1 / self.fs\n        self.duration_all = (self.N - 1) / self.fs"
+      },
+      {
+        "name": "Пропустить NaN проверкой двух отдельных неравенств",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = field(init=False)\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        if type(self.N) is not int:\n            raise TypeError(\"N должно быть целым числом\")\n        if type(self.fs) not in (int, float):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if self.fs < 1 or self.fs > 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.dt = 1 / self.fs\n        self.duration_all = (self.N - 1) / self.fs"
+      },
+      {
+        "name": "Записать производную как аргумент",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: float\n    dt: float = 0.0\n    duration_all: float = field(init=False)\n\n    def __post_init__(self):\n        if type(self.N) is not int:\n            raise TypeError(\"N должно быть целым числом\")\n        if type(self.fs) not in (int, float):\n            raise TypeError(\"fs должна быть числом\")\n        if not 2 <= self.N <= 8192:\n            raise ValueError(\"N вне диапазона\")\n        if not 1 <= self.fs <= 96_000:\n            raise ValueError(\"fs вне диапазона\")\n        self.dt = 1 / self.fs\n        self.duration_all = (self.N - 1) / self.fs"
+      }
+    ]
+  },
+  "avp_22_c2": {
+    "reference": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: InitVar[float]\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self, requested_dphi):\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = int(tau / requested_dphi)\n        self.step = tau / self.node_count\n        self.angles = tuple(i * self.step for i in range(self.node_count))",
+    "misconceptions": [
+      {
+        "name": "Округлить число узлов",
+        "source": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: InitVar[float]\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self, requested_dphi):\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = round(tau / requested_dphi)\n        self.step = tau / self.node_count\n        self.angles = tuple(i * self.step for i in range(self.node_count))"
+      },
+      {
+        "name": "Взять запрос за настоящий шаг",
+        "source": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: InitVar[float]\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self, requested_dphi):\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = int(tau / requested_dphi)\n        self.step = requested_dphi\n        self.angles = tuple(i * self.step for i in range(self.node_count))"
+      },
+      {
+        "name": "Продублировать начало сетки в конце",
+        "source": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: InitVar[float]\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self, requested_dphi):\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = int(tau / requested_dphi)\n        self.step = tau / self.node_count\n        self.angles = tuple(i * self.step for i in range(self.node_count + 1))"
+      },
+      {
+        "name": "Оставить исходный аргумент обычным полем",
+        "source": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: float\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self):\n        requested_dphi = self.requested_dphi\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = int(tau / requested_dphi)\n        self.step = tau / self.node_count\n        self.angles = tuple(i * self.step for i in range(self.node_count))"
+      },
+      {
+        "name": "Использовать список вместо кортежа",
+        "source": "from dataclasses import dataclass, field, InitVar\nfrom math import tau\n\n@dataclass\nclass UniformGrid:\n    requested_dphi: InitVar[float]\n    node_count: int = field(init=False)\n    step: float = field(init=False)\n    angles: tuple[float, ...] = field(init=False)\n\n    def __post_init__(self, requested_dphi):\n        if type(requested_dphi) not in (int, float):\n            raise TypeError(\"Нужен числовой шаг\")\n        if not 0.25 <= requested_dphi <= tau:\n            raise ValueError(\"Шаг вне диапазона\")\n        self.node_count = int(tau / requested_dphi)\n        self.step = tau / self.node_count\n        self.angles = [i * self.step for i in range(self.node_count)]"
+      }
+    ]
+  },
+  "avp_31_c1": {
+    "reference": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False, compare=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in records:\n        if record not in unique:\n            unique.append(record)\n    return unique",
+    "misconceptions": [
+      {
+        "name": "Скрыть при печати, оставить в сравнении",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in records:\n        if record not in unique:\n            unique.append(record)\n    return unique"
+      },
+      {
+        "name": "Исключить режим модели",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str = field(compare=False)\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False, compare=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in records:\n        if record not in unique:\n            unique.append(record)\n    return unique"
+      },
+      {
+        "name": "Оставлять последнюю карточку",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False, compare=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in reversed(records):\n        if record not in unique:\n            unique.append(record)\n    return list(reversed(unique))"
+      },
+      {
+        "name": "Группировать только идентичные ссылки",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False, compare=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in records:\n        if all(old is not record for old in unique):\n            unique.append(record)\n    return unique"
+      },
+      {
+        "name": "Сформировать новые равные карточки",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Acquisition:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    label: str = field(repr=False, compare=False)\n\ndef unique_acquisitions(records):\n    unique = []\n    for record in records:\n        if record not in unique:\n            unique.append(Acquisition(record.mode, record.fs, record.N, record.main_seed, record.label))\n    return unique"
+      }
+    ]
+  },
+  "avp_31_c2": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return (record.span(), record.N)\n    ready = []\n    for record in records:\n        if record.span() <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)",
+    "misconceptions": [
+      {
+        "name": "Порог без включения границы",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return (record.span(), record.N)\n    ready = []\n    for record in records:\n        if record.span() < limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      },
+      {
+        "name": "Сначала сортировать по N",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return (record.N, record.span())\n    ready = []\n    for record in records:\n        if record.span() <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      },
+      {
+        "name": "Учитывать только длительность",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return record.span()\n    ready = []\n    for record in records:\n        if record.span() <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      },
+      {
+        "name": "Ничью сортировать по имени",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return (record.span(), record.N, record.name)\n    ready = []\n    for record in records:\n        if record.span() <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      },
+      {
+        "name": "Сортировать исходный список",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    records.sort(key=lambda r: (r.span(), r.N))\n    return [r for r in records if r.span() <= limit]"
+      },
+      {
+        "name": "Заменить метод пересчётом вручную",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return ((record.N - 1) / record.fs, record.N)\n    ready = []\n    for record in records:\n        if (record.N - 1) / record.fs <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      }
+    ]
+  },
+  "avp_32_c1": {
+    "reference": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(angles), label)",
+    "misconceptions": [
+      {
+        "name": "Фиксировать dataclass, но оставить изменяемый список",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, angles, label)"
+      },
+      {
+        "name": "Оставить равенство по метке",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(angles), label)"
+      },
+      {
+        "name": "Сортировать углы перед созданием ключа",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(sorted(angles)), label)"
+      },
+      {
+        "name": "Не замораживать ключ",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(angles), label)"
+      },
+      {
+        "name": "Исключить из сравнения начальное число",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int = field(compare=False)\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(angles), label)"
+      },
+      {
+        "name": "Сделать разные экземпляры разными ключами",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass(frozen=True, eq=False)\nclass CacheKey:\n    mode: str\n    fs: int\n    N: int\n    main_seed: int\n    angles: tuple[float, ...]\n    label: str = field(repr=False, compare=False)\n\ndef make_cache_key(mode, fs, N, main_seed, angles, label):\n    return CacheKey(mode, fs, N, main_seed, tuple(angles), label)"
+      }
+    ]
+  },
+  "avp_32_c2": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    for key in requests:\n        if key not in cache:\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return results",
+    "misconceptions": [
+      {
+        "name": "Брать только hash(key) вместо целого ключа",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    for key in requests:\n        marker = hash(key)\n        if marker not in cache:\n            cache[marker] = solve(key)\n        results.append(cache[marker])\n    return results"
+      },
+      {
+        "name": "Считать 0/None отсутствием записи",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    for key in requests:\n        if not cache.get(key):\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return results"
+      },
+      {
+        "name": "Сохранить кэш глобально между вызовами",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ncache = {}\n\ndef evaluate_once(requests, solve):\n    results = []\n    for key in requests:\n        if key not in cache:\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return results"
+      },
+      {
+        "name": "Вернуть по одному значению на ключ, забыть о повторных ответах",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    for key in requests:\n        if key not in cache:\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return list(cache.values())"
+      },
+      {
+        "name": "Отсортировать исходные запросы",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    requests.sort()\n    for key in requests:\n        if key not in cache:\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return results"
+      }
+    ]
+  },
+  "piling41_array_input": {
+    "reference": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / self.fs\n\n@dataclass\nclass ArrayInput(Sampling):\n    M: int = 1\n    R: float = field(kw_only=True)\n\n    def delay_scale(self, c):\n        if self.M == 1:\n            return 0.0\n        return self.R / c",
+    "misconceptions": [
+      {
+        "label": "необязательный R",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / self.fs\n\n@dataclass\nclass ArrayInput(Sampling):\n    M: int = 1\n    R: float = 0.5\n\n    def delay_scale(self, c):\n        if self.M == 1:\n            return 0.0\n        return self.R / c",
+        "failed_check": "Радиус обязателен и передаётся по имени"
+      },
+      {
+        "label": "формула без ветки одиночного",
+        "source": "from dataclasses import dataclass, field\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / self.fs\n\n@dataclass\nclass ArrayInput(Sampling):\n    M: int = 1\n    R: float = field(kw_only=True)\n\n    def delay_scale(self, c):\n        return self.R / c",
+        "failed_check": "У одного датчика коэффициент равен нулю"
+      }
+    ]
+  },
+  "piling41_two_profiles": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Sampling:\n    N: int\n    fs: int = 4\n\n@dataclass\nclass RunProfile:\n    sampling: Sampling\n    M: int\n    single_sensor_count: int\n    R: float\n\ndef make_pair(sampling, radius, count):\n    array = RunProfile(sampling, count, 1, radius)\n    single = RunProfile(sampling, 1, count, radius)\n    return array, single",
+    "misconceptions": [
+      {
+        "label": "одинаковое M",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Sampling:\n    N: int\n    fs: int = 4\n\n@dataclass\nclass RunProfile:\n    sampling: Sampling\n    M: int\n    single_sensor_count: int\n    R: float\n\ndef make_pair(sampling, radius, count):\n    array = RunProfile(sampling, count, 1, radius)\n    single = RunProfile(sampling, count, count, radius)\n    return array, single",
+        "failed_check": "M и число одиночных прогонов имеют разные роли"
+      },
+      {
+        "label": "лишняя копия общей базы",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Sampling:\n    N: int\n    fs: int = 4\n\n@dataclass\nclass RunProfile:\n    sampling: Sampling\n    M: int\n    single_sensor_count: int\n    R: float\n\ndef make_pair(sampling, radius, count):\n    array = RunProfile(sampling, count, 1, radius)\n    single = RunProfile(Sampling(sampling.N, sampling.fs), 1, count, radius)\n    return array, single",
+        "failed_check": "Сохраняется переданная общая база, а сами профили различны"
+      }
+    ]
+  },
+  "piling42_sensor_views": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Sampling:\n    time_vector: tuple[float, ...]\n\n@dataclass(frozen=True)\nclass LocalView:\n    sampling: Sampling\n    time_vector: tuple[float, ...]\n\ndef sensor_views(base, delays):\n    views = []\n    for delay in delays:\n        shifted = tuple(t - delay for t in base.time_vector)\n        views.append(LocalView(base, shifted))\n    return views",
+    "misconceptions": [
+      {
+        "label": "Сдвигает предыдущий результат вместо базы",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Sampling:\n    time_vector: tuple[float, ...]\n\n@dataclass(frozen=True)\nclass LocalView:\n    sampling: Sampling\n    time_vector: tuple[float, ...]\n\ndef sensor_views(base, delays):\n    views = []\n    shifted = base.time_vector\n    for delay in delays:\n        shifted = tuple(t - delay for t in shifted)\n        views.append(LocalView(base, shifted))\n    return views",
+        "failed_check": "Следующий датчик получает сдвиг от базы"
+      }
+    ]
+  },
+  "piling42_new_count": {
+    "reference": "from dataclasses import dataclass, field, replace\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n    main_seed: int = 42\n    labels: list[str] = field(default_factory=list)\n    time_vector: tuple = field(init=False)\n\n    def __post_init__(self):\n        self.time_vector = tuple(i / self.fs for i in range(self.N))\n\ndef with_count(plan, N):\n    return replace(plan, N=N, labels=plan.labels.copy())",
+    "misconceptions": [
+      {
+        "label": "Оставляет общий список",
+        "source": "from dataclasses import dataclass, field, replace\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n    main_seed: int = 42\n    labels: list[str] = field(default_factory=list)\n    time_vector: tuple = field(init=False)\n\n    def __post_init__(self):\n        self.time_vector = tuple(i / self.fs for i in range(self.N))\n\ndef with_count(plan, N):\n    return replace(plan, N=N)",
+        "failed_check": "Изменённые метки не попадают в старый опыт"
+      },
+      {
+        "label": "Меняет N у копии, но не пересчитывает сетку",
+        "source": "from dataclasses import dataclass, field, replace\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n    main_seed: int = 42\n    labels: list[str] = field(default_factory=list)\n    time_vector: tuple = field(init=False)\n\n    def __post_init__(self):\n        self.time_vector = tuple(i / self.fs for i in range(self.N))\n\ndef with_count(plan, N):\n    from copy import copy\n    newer = copy(plan)\n    newer.N = N\n    newer.labels = plan.labels.copy()\n    return newer",
+        "failed_check": "Новая длина пересчитывает сетку"
+      }
+    ]
+  },
+  "piling51_read_inputs": {
+    "reference": "from dataclasses import dataclass\nfrom math import isfinite, tau\nfrom types import SimpleNamespace\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\ndef read_inputs(source):\n    if isinstance(source, dict):\n        data = source\n    elif isinstance(source, SimpleNamespace):\n        data = vars(source)\n    else:\n        raise TypeError(\"Нужен словарь или SimpleNamespace\")\n    if set(data) - {\"N\", \"fs\", \"dphi\", \"main_seed\"}:\n        raise ValueError(\"Лишние ключи\")\n    N = data[\"N\"]\n    fs = data[\"fs\"]\n    dphi = data[\"dphi\"]\n    seed = data.get(\"main_seed\", 42)\n    if any(type(x) is not int for x in (N, fs, seed)):\n        raise TypeError(\"N, fs и seed должны быть целыми\")\n    if type(dphi) not in (int, float):\n        raise TypeError(\"dphi должен быть числом\")\n    if N < 1 or fs <= 0 or seed < 0 or not 0 < dphi <= tau or not isfinite(dphi):\n        raise ValueError(\"Недопустимый диапазон\")\n    return RunInput(N=N, fs=fs, dphi=dphi, main_seed=seed)",
+    "misconceptions": [
+      {
+        "label": "Пропускает лишние ключи",
+        "source": "from dataclasses import dataclass\nfrom math import isfinite, tau\nfrom types import SimpleNamespace\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\ndef read_inputs(source):\n    if isinstance(source, dict):\n        data = source\n    elif isinstance(source, SimpleNamespace):\n        data = vars(source)\n    else:\n        raise TypeError(\"Нужен словарь или SimpleNamespace\")\n    N = data[\"N\"]\n    fs = data[\"fs\"]\n    dphi = data[\"dphi\"]\n    seed = data.get(\"main_seed\", 42)\n    if any(type(x) is not int for x in (N, fs, seed)):\n        raise TypeError(\"N, fs и seed должны быть целыми\")\n    if type(dphi) not in (int, float):\n        raise TypeError(\"dphi должен быть числом\")\n    if N < 1 or fs <= 0 or seed < 0 or not 0 < dphi <= tau or not isfinite(dphi):\n        raise ValueError(\"Недопустимый диапазон\")\n    return RunInput(N=N, fs=fs, dphi=dphi, main_seed=seed)",
+        "failed_check": "Пропущенные поля и неизвестный ключ"
+      },
+      {
+        "label": "Пропускает bool",
+        "source": "from dataclasses import dataclass\nfrom math import isfinite, tau\nfrom types import SimpleNamespace\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\ndef read_inputs(source):\n    if isinstance(source, dict):\n        data = source\n    elif isinstance(source, SimpleNamespace):\n        data = vars(source)\n    else:\n        raise TypeError(\"Нужен словарь или SimpleNamespace\")\n    if set(data) - {\"N\", \"fs\", \"dphi\", \"main_seed\"}:\n        raise ValueError(\"Лишние ключи\")\n    N = data[\"N\"]\n    fs = data[\"fs\"]\n    dphi = data[\"dphi\"]\n    seed = data.get(\"main_seed\", 42)\n    if any(not isinstance(x, int) for x in (N, fs, seed)):\n        raise TypeError(\"N, fs и seed должны быть целыми\")\n    if type(dphi) not in (int, float):\n        raise TypeError(\"dphi должен быть числом\")\n    if N < 1 or fs <= 0 or seed < 0 or not 0 < dphi <= tau or not isfinite(dphi):\n        raise ValueError(\"Недопустимый диапазон\")\n    return RunInput(N=N, fs=fs, dphi=dphi, main_seed=seed)",
+        "failed_check": "Строки, bool и посторонний носитель"
+      },
+      {
+        "label": "Дописывает default",
+        "source": "from dataclasses import dataclass\nfrom math import isfinite, tau\nfrom types import SimpleNamespace\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\ndef read_inputs(source):\n    if isinstance(source, dict):\n        data = source\n    elif isinstance(source, SimpleNamespace):\n        data = vars(source)\n    else:\n        raise TypeError(\"Нужен словарь или SimpleNamespace\")\n    if set(data) - {\"N\", \"fs\", \"dphi\", \"main_seed\"}:\n        raise ValueError(\"Лишние ключи\")\n    N = data[\"N\"]\n    fs = data[\"fs\"]\n    dphi = data[\"dphi\"]\n    seed = data.setdefault(\"main_seed\", 42)\n    if any(type(x) is not int for x in (N, fs, seed)):\n        raise TypeError(\"N, fs и seed должны быть целыми\")\n    if type(dphi) not in (int, float):\n        raise TypeError(\"dphi должен быть числом\")\n    if N < 1 or fs <= 0 or seed < 0 or not 0 < dphi <= tau or not isfinite(dphi):\n        raise ValueError(\"Недопустимый диапазон\")\n    return RunInput(N=N, fs=fs, dphi=dphi, main_seed=seed)",
+        "failed_check": "Адаптер не дописывает"
+      },
+      {
+        "label": "Угадывает отсутствующий угол",
+        "source": "from dataclasses import dataclass\nfrom math import isfinite, tau\nfrom types import SimpleNamespace\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\ndef read_inputs(source):\n    if isinstance(source, dict):\n        data = source\n    elif isinstance(source, SimpleNamespace):\n        data = vars(source)\n    else:\n        raise TypeError(\"Нужен словарь или SimpleNamespace\")\n    if set(data) - {\"N\", \"fs\", \"dphi\", \"main_seed\"}:\n        raise ValueError(\"Лишние ключи\")\n    N = data[\"N\"]\n    fs = data[\"fs\"]\n    dphi = data.get(\"dphi\", 0.25)\n    seed = data.get(\"main_seed\", 42)\n    if any(type(x) is not int for x in (N, fs, seed)):\n        raise TypeError(\"N, fs и seed должны быть целыми\")\n    if type(dphi) not in (int, float):\n        raise TypeError(\"dphi должен быть числом\")\n    if N < 1 or fs <= 0 or seed < 0 or not 0 < dphi <= tau or not isfinite(dphi):\n        raise ValueError(\"Недопустимый диапазон\")\n    return RunInput(N=N, fs=fs, dphi=dphi, main_seed=seed)",
+        "failed_check": "Пропущенные поля и неизвестный ключ"
+      }
+    ]
+  },
+  "piling51_export_inputs": {
+    "reference": "from dataclasses import dataclass, field\nfrom random import Random\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass\nclass Snapshot:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    main_rng: Random = field(repr=False)\n\n    @property\n    def duration_all(self):\n        return (self.plan.N - 1) / self.plan.fs\n\ndef export_inputs(snapshot):\n    plan = snapshot.plan\n    return {\"N\": plan.N, \"fs\": plan.fs,\n            \"dphi\": plan.dphi, \"main_seed\": plan.main_seed}",
+    "misconceptions": [
+      {
+        "label": "Снимает asdict со всего снимка",
+        "source": "from dataclasses import dataclass, field\nfrom random import Random\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass\nclass Snapshot:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    main_rng: Random = field(repr=False)\n\n    @property\n    def duration_all(self):\n        return (self.plan.N - 1) / self.plan.fs\n\ndef export_inputs(snapshot):\n    from dataclasses import asdict\n    return asdict(snapshot)",
+        "status": "error",
+        "detail": "JSON serializable"
+      },
+      {
+        "label": "Округляет dphi для отчёта",
+        "source": "from dataclasses import dataclass, field\nfrom random import Random\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass\nclass Snapshot:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    main_rng: Random = field(repr=False)\n\n    @property\n    def duration_all(self):\n        return (self.plan.N - 1) / self.plan.fs\n\ndef export_inputs(snapshot):\n    plan = snapshot.plan\n    return {\"N\": plan.N, \"fs\": plan.fs,\n            \"dphi\": round(plan.dphi, 2), \"main_seed\": plan.main_seed}",
+        "failed_check": "Вернулись ровно четыре исходных поля"
+      },
+      {
+        "label": "Сдвигает поток при выгрузке",
+        "source": "from dataclasses import dataclass, field\nfrom random import Random\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass\nclass Snapshot:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    main_rng: Random = field(repr=False)\n\n    @property\n    def duration_all(self):\n        return (self.plan.N - 1) / self.plan.fs\n\ndef export_inputs(snapshot):\n    snapshot.main_rng.random()\n    plan = snapshot.plan\n    return {\"N\": plan.N, \"fs\": plan.fs,\n            \"dphi\": plan.dphi, \"main_seed\": plan.main_seed}",
+        "failed_check": "Экспорт не продвигает случайный поток"
+      }
+    ]
+  },
+  "piling52_prepare_axes": {
+    "reference": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)",
+    "misconceptions": [
+      {
+        "label": "Пересчитывает время, но оставляет старую угловую сетку",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return Prepared(plan, prepare(plan).time_vector, prepared.source_vector)",
+        "failed_check": "Правка пересчитывает обе сетки, не трогая исходную"
+      },
+      {
+        "label": "Подставляет число узлов из примера",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = 3\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)",
+        "failed_check": "Правка пересчитывает обе сетки, не трогая исходную"
+      },
+      {
+        "label": "При переходе на новый объект теряет main_seed",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = RunInput(N, fs, dphi)\n    return prepare(plan)",
+        "failed_check": "Правка пересчитывает обе сетки, не трогая исходную"
+      },
+      {
+        "label": "Оставляет векторы изменяемыми",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, list(times), list(angles))\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)",
+        "failed_check": "Сохраняется тот же план, векторы неизменяемые"
+      },
+      {
+        "label": "Подменяет исходный план равной копией",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(replace(plan), times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)",
+        "failed_check": "Сохраняется тот же план, векторы неизменяемые"
+      }
+    ]
+  },
+  "piling52_runtime_moves": {
+    "reference": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)\n\nfrom random import Random\n\n@dataclass\nclass RunState:\n    prepared: Prepared\n    main_rng: Random\n\ndef continue_run(state, *, N, fs, dphi):\n    updated = retune(state.prepared, N=N, fs=fs, dphi=dphi)\n    return RunState(updated, state.main_rng)\n\ndef replay(state):\n    return RunState(state.prepared, Random(state.prepared.plan.main_seed))",
+    "misconceptions": [
+      {
+        "label": "Перезапускает RNG при продолжении",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)\n\nfrom random import Random\n\n@dataclass\nclass RunState:\n    prepared: Prepared\n    main_rng: Random\n\ndef continue_run(state, *, N, fs, dphi):\n    updated = retune(state.prepared, N=N, fs=fs, dphi=dphi)\n    return RunState(updated, Random(state.prepared.plan.main_seed))\n\ndef replay(state):\n    return RunState(state.prepared, Random(state.prepared.plan.main_seed))",
+        "failed_check": "Продолжается тот же прогретый поток"
+      },
+      {
+        "label": "Делит прежний RNG между повторами",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)\n\nfrom random import Random\n\n@dataclass\nclass RunState:\n    prepared: Prepared\n    main_rng: Random\n\ndef continue_run(state, *, N, fs, dphi):\n    updated = retune(state.prepared, N=N, fs=fs, dphi=dphi)\n    return RunState(updated, state.main_rng)\n\ndef replay(state):\n    return RunState(state.prepared, state.main_rng)",
+        "failed_check": "Повтор стартует сначала и не изменяет текущий прогон"
+      },
+      {
+        "label": "Сравнивает новый seed с числом из примера",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\n\ndef retune(prepared, *, N, fs, dphi):\n    plan = replace(prepared.plan, N=N, fs=fs, dphi=dphi)\n    return prepare(plan)\n\nfrom random import Random\n\n@dataclass\nclass RunState:\n    prepared: Prepared\n    main_rng: Random\n\ndef continue_run(state, *, N, fs, dphi):\n    updated = retune(state.prepared, N=N, fs=fs, dphi=dphi)\n    return RunState(updated, state.main_rng)\n\ndef replay(state):\n    return RunState(state.prepared, Random(7))",
+        "failed_check": "Подхватывается исходный seed, включая ноль"
+      }
+    ]
+  },
+  "piling52_compare_series": {
+    "reference": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+    "misconceptions": [
+      {
+        "label": "Сбрасывает поток в каждой точке даже при reset=False",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+      },
+      {
+        "label": "Один генератор на все режимы",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    rng = Random(seed)\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+      },
+      {
+        "label": "Не делает сброс при reset=True",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+        "failed_check": "Сброс вернул то же начало для повторённого уровня"
+      },
+      {
+        "label": "Подставляет count = 2 из образца",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    count = 2\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+        "failed_check": "Сброс вернул то же начало для повторённого уровня"
+      },
+      {
+        "label": "Заранее сортирует уровни",
+        "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    levels.sort()\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
+        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+      }
+    ]
+  }
+}
