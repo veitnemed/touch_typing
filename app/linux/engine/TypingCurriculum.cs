@@ -8,6 +8,8 @@ namespace TouchTypingStudio;
 
 internal static class TypingCurriculum
 {
+    internal const string NumbersGroupTitle = "Цифры и символы";
+
     internal sealed record Entry(Lesson Lesson, string Group, string GroupTitle, string Specimen, int SourceLessonId, string[] KeyGroups);
 
     // Public workout numbers identify the original lessons. The offline material is
@@ -23,7 +25,7 @@ internal static class TypingCurriculum
             "basic" => "Базовые уроки",
             "words" => "Набираем слова",
             "punctuation" => "Знаки препинания",
-            "numbers" => "Цифры и символы",
+            "numbers" => NumbersGroupTitle,
             "symbols" => "Остальные символы",
             _ => throw new InvalidOperationException("Неизвестная группа уроков.")
         };
@@ -73,7 +75,7 @@ internal static class TypingCurriculum
     internal static readonly Entry[] Entries = Catalog.Select(e => new Entry(
         e.Generate(new Random(e.Number is >= 33 and <= 36 ? e.Number - 24 : e.Number)),
         e.Group, e.GroupTitle, e.Specimen, e.Number, e.KeyExercise ? e.Specimen.Split(' ') : []))
-        .Concat(PythonSymbolLessons.Entries()).Concat(ReadingCourse.Entries()).ToArray();
+        .Concat(NumberPhraseLessons.Entries()).Concat(PythonSymbolLessons.Entries()).Concat(ReadingCourse.Entries()).ToArray();
     private static readonly Dictionary<string, Lesson> ById = Entries.ToDictionary(e => e.Lesson.Id, e => e.Lesson);
 
     internal static Lesson Find(string id) => ById.GetValueOrDefault(id) ?? LegacyTypingCurriculum.Find(id);

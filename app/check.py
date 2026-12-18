@@ -44,6 +44,7 @@ GTK_SUITES = (
     "test_update_focus_x11",
     # Keep the ten-minute wall-clock test on the lighter first shard.
     "test_practice_duration_x11", "test_route_lifetime_x11", "test_guide_x11", "test_catalog_return_x11",
+    "test_number_phrases_x11",
 )
 
 

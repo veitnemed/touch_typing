@@ -2,6 +2,7 @@
 import gzip
 import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -163,6 +164,88 @@ class CourseModes(unittest.TestCase):
                                     self.assertEqual(sorted(text.split(" ")), [f"{n:02d}" for n in range(1, 100)])
             finally:
                 self.engine.close()
+
+    def test_number_phrases_cover_all_digits_without_splitting_the_short_phrases(self):
+        for self.platform, self.layout, letters in (("linux", "RU", "а-яё"), ("windows", "EN", "a-z")):
+            temp, env = self.temp_profile()
+            with self.subTest(layout=self.layout), temp, env:
+                lib = self.open_engine()
+                try:
+                    mode = f"lesson:number-phrases-{self.layout.lower()}"
+                    cards = lib["typing"]["lessons"]
+                    number_cards = [c for c in cards if c["language"] == self.layout and c["group"] == "numbers"]
+                    self.assertEqual(len([c for c in number_cards if c["sourceLessonId"]]), 8)
+                    card = next(c for c in number_cards if c["id"] == mode)
+                    self.assertEqual((card["sourceLessonId"], card["roundCount"], card["completedRounds"]), (0, 5, 0))
+                    self.assertEqual(card["title"], "Числа + короткие слова" if self.layout == "RU" else "Numbers + short words")
+                    self.assertEqual(card["groupTitle"], "Цифры и символы")
+                    totals, authored = set(), set()
+                    for index in range(card["roundCount"]):
+                        run = self.start(mode, round=index)
+                        text = run["after"]
+                        self.assertEqual(run["wantedLayout"], self.layout)
+                        self.assertEqual(run["cycleLengths"], [len(text)])
+                        self.assertEqual(run["timeLimit"], 0)
+                        self.assertTrue(350 <= len(text) <= 550)
+                        units = text.split(" ")
+                        self.assertEqual(len(units) % 3, 0)
+                        phrases = list(zip(units[::3], units[1::3], units[2::3]))
+                        self.assertGreaterEqual(len(phrases), 30)
+                        self.assertEqual(len(phrases), len(set(phrases)))
+                        self.assertTrue(all(re.fullmatch(f"[{letters}]{{1,7}}", word)
+                                            for first, _, last in phrases for word in (first, last)), phrases)
+                        lengths = [len(number) for _, number, _ in phrases]
+                        self.assertEqual(lengths, sorted(lengths))
+                        self.assertEqual(set(lengths), {1, 2, 3})
+                        self.assertTrue(all(re.fullmatch(r"[1-9][0-9]{0,2}", number) for _, number, _ in phrases))
+                        self.assertEqual(set(re.findall(r"[0-9]", text)), set("0123456789"))
+                        authored.add(text)
+                        totals.add(len(text))
+                        repeat = self.engine.call("typing-start", mode=mode, round=index, layout=self.layout, seed=55)
+                        self.assertEqual(repeat["after"], text)
+                    self.assertEqual(len(authored), 5)
+                    a = self.start(mode, cycles=2)
+                    b = self.engine.call("typing-start", mode=mode, cycles=2, seed=31, layout=self.layout)
+                    self.assertNotEqual(a["after"], b["after"])
+                    self.assertTrue(all(size in totals for size in a["cycleLengths"]))
+                    self.assertEqual(a["progressTotal"], sum(a["cycleLengths"]))
+                finally:
+                    self.engine.close()
+
+    def test_number_phrases_have_separate_saved_rounds_and_reject_a_wrong_digit(self):
+        for self.platform, self.layout in (("linux", "RU"), ("windows", "EN")):
+            temp, env = self.temp_profile()
+            with self.subTest(layout=self.layout), temp, env:
+                mode = f"lesson:number-phrases-{self.layout.lower()}"
+                other = "lesson:number-phrases-en" if self.layout == "RU" else "lesson:number-phrases-ru"
+                old = "lesson:stamina-ru-12" if self.layout == "RU" else "lesson:stamina-en-36"
+                self.open_engine()
+                try:
+                    run = self.start(mode, round=0)
+                    while not run["after"][0].isdigit():
+                        run = self.advance(run)
+                    position = run["progressDone"]
+                    expected = run["after"][0]
+                    self.assertEqual(run["key"], expected)  # Upper row is the guide.
+                    wrong = "1" if expected != "1" else "2"
+                    missed = self.engine.call("typing-key", text=wrong, layout=self.layout)
+                    self.assertEqual((missed["progressDone"], missed["errors"]), (position, 1))
+                    while not run["finished"]:
+                        run = self.advance(run)
+                    self.assertEqual((run["progressDone"], run["errors"]), (run["progressTotal"], 1))
+                    self.engine.call("typing-stop", layout=self.layout)
+                finally:
+                    self.engine.close()
+                lib = self.open_engine()
+                try:
+                    passes = {c["id"]: c.get("completedRounds") for c in lib["typing"]["lessons"]}
+                    self.assertEqual((passes[mode], passes[other], passes[old]), (1, 0, 0))
+                    records = self.engine.call("typing-records", cycles=1, layout=self.layout)
+                    self.assertEqual(records[mode]["band"], "green")
+                    self.assertNotIn(old, records)
+                    self.assertNotIn(other, records)
+                finally:
+                    self.engine.close()
 
     def test_course_card_rounds_survive_restart_and_count_only_qualified_variants(self):
         self.platform, self.layout = "windows", "EN"
