@@ -16,7 +16,7 @@ ENGINE_SUITES = (
     "test_launcher", "test_linux_installer", "test_packaged_checks", "test_release_manifest", "test_publish_desktop", "test_windows_archive", "test_profile_upgrade", "test_course_continuity", "test_desktop_stage", "test_check_groups", "test_engine_menu_transport", "test_library_refresh", "test_active_keyboard_layout",
     "test_typing_session", "test_typing_geometry", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_settings_commit", "test_paint_settings", "test_learning_journey", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
-    "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
+    "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes", "test_dataclasses_course",
     "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
@@ -44,7 +44,7 @@ GTK_SUITES = (
     "test_update_focus_x11",
     # Keep the ten-minute wall-clock test on the lighter first shard.
     "test_practice_duration_x11", "test_route_lifetime_x11", "test_guide_x11", "test_catalog_return_x11",
-    "test_number_phrases_x11",
+    "test_number_phrases_x11", "test_dataclasses_reader_x11",
 )
 
 

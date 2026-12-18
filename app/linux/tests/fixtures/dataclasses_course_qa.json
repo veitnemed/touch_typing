@@ -6,6 +6,12 @@
         "name": "Основная ошибка",
         "source": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / 4\n",
         "status": "failed"
+      },
+      {
+        "name": "Округлить дробную частоту до деления",
+        "source": "\nfrom dataclasses import dataclass\n\n@dataclass\nclass Sampling:\n    N: int\n    fs: int = 4\n\n    def recorded_span(self):\n        return (self.N - 1) / int(self.fs)\n",
+        "status": "failed",
+        "failed_check": "Дробная частота не превращается в целую"
       }
     ]
   },
@@ -54,6 +60,12 @@
       {
         "name": "Удалить повторы",
         "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    allowed = [info.name for info in fields(record)]\n    result = []\n    for name in dict.fromkeys(columns):\n        if name in allowed:\n            result.append((name, getattr(record, name)))\n    return result"
+      },
+      {
+        "name": "Принять похожее имя вместо точного",
+        "source": "from dataclasses import dataclass, field, fields\nfrom typing import ClassVar\n\n@dataclass\nclass ExportRow:\n    fs: int\n    N: int\n    note: str = field(default=\"\", repr=False)\n    units: ClassVar[str] = \"Гц\"\n\ndef collect_for_table(record, columns):\n    allowed = [info.name for info in fields(record)]\n    result = []\n    for name in columns:\n        name = name.strip()\n        if name in allowed:\n            result.append((name, getattr(record, name)))\n    return result",
+        "status": "failed",
+        "failed_check": "Точные имена столбцов, без исправления опечаток"
       }
     ]
   },
@@ -200,6 +212,12 @@
       {
         "name": "Заменить метод пересчётом вручную",
         "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    def priority(record):\n        return ((record.N - 1) / record.fs, record.N)\n    ready = []\n    for record in records:\n        if (record.N - 1) / record.fs <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)"
+      },
+      {
+        "name": "Считать нулевой предел отсутствием окна",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Scheduled:\n    name: str\n    N: int\n    fs: int\n\n    def span(self):\n        return (self.N - 1) / self.fs\n\ndef queue_for_window(records, limit):\n    if not limit:\n        return []\n    def priority(record):\n        return (record.span(), record.N)\n    ready = []\n    for record in records:\n        if record.span() <= limit:\n            ready.append(record)\n    return sorted(ready, key=priority)",
+        "status": "failed",
+        "failed_check": "Порог ноль пропускает прогон нулевой длительности"
       }
     ]
   },
@@ -254,6 +272,11 @@
       {
         "name": "Отсортировать исходные запросы",
         "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    requests.sort()\n    for key in requests:\n        if key not in cache:\n            cache[key] = solve(key)\n        results.append(cache[key])\n    return results"
+      },
+      {
+        "name": "Вычислять аргумент setdefault даже при попадании в кэш",
+        "source": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Lookup:\n    N: int\n    fs: int\n\ndef evaluate_once(requests, solve):\n    cache = {}\n    results = []\n    for key in requests:\n        results.append(cache.setdefault(key, solve(key)))\n    return results",
+        "status": "failed"
       }
     ]
   },
@@ -435,6 +458,41 @@
         "label": "Заранее сортирует уровни",
         "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    levels.sort()\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
         "failed_check": "Обе последовательные серии совпали со старым расчётом"
+      }
+    ]
+  },
+  "piling52_audit_migration": {
+    "reference": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in parts:\n            if old[part] != new[part]:\n                return (case.name, part)\n    return None\n",
+    "misconceptions": [
+      {
+        "label": "Сравнивает только число ключей в отчётах с одинаковой формой",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in parts:\n            if len(old) != len(new):\n                return (case.name, part)\n    return None\n",
+        "failed_check": "Одно изменённое число обнаруживается даже при тех же размерах"
+      },
+      {
+        "label": "Насильно включает продолжение симуляции вместо сброса",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=False)\n        for part in parts:\n            if old[part] != new[part]:\n                return (case.name, part)\n    return None\n",
+        "failed_check": "Одно изменённое число обнаруживается даже при тех же размерах"
+      },
+      {
+        "label": "Заполняет пропущенный seed нулём до вызова обеих реализаций",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = ({'main_seed': 0, **case.raw}, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in parts:\n            if old[part] != new[part]:\n                return (case.name, part)\n    return None\n",
+        "failed_check": "Подмена значения по умолчанию определяется отдельно от явного нуля"
+      },
+      {
+        "label": "Сравнивает секции в обратном порядке",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in reversed(parts):\n            if old[part] != new[part]:\n                return (case.name, part)\n    return None\n",
+        "failed_check": "Одно изменённое число обнаруживается даже при тех же размерах"
+      },
+      {
+        "label": "Завершает аудит при первом успешном сценарии",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in parts:\n            if old[part] != new[part]:\n                return (case.name, part)\n        return None\n    return None\n",
+        "failed_check": "Одно изменённое число обнаруживается даже при тех же размерах"
+      },
+      {
+        "label": "Просматривает все сценарии после первого расхождения",
+        "source": "from dataclasses import dataclass\nfrom math import tau\n\n@dataclass(frozen=True)\nclass Case:\n    name: str\n    raw: dict\n    levels: list[int]\n    count: int\n    reset: bool\n\ndef build_cases():\n    regular = {\"N\": 3, \"fs\": 4, \"dphi\": 2.0, \"main_seed\": 7}\n    tests = [0, 2, 0]\n    return [\n        Case(\"flow\", regular.copy(), tests[:], 2, False),\n        Case(\"restart\", regular.copy(), tests[:], 2, True),\n        Case(\"edge\", {\"N\": 1, \"fs\": 8, \"dphi\": tau, \"main_seed\": 0},\n             [-1], 1, True),\n        Case(\"empty\", regular.copy(), [], 2, False),\n        Case(\"default\", {\"N\": 2, \"fs\": 8, \"dphi\": 1.0},\n             [1, 0], 2, True),\n    ]\n\ndef first_difference(old_compare, new_compare, cases):\n    parts = (\"time_vector\", \"source_vector\", \"array\", \"single\")\n    found = None\n    for case in cases:\n        args = (case.raw, case.levels, case.count)\n        old = old_compare(*args, reset=case.reset)\n        new = new_compare(*args, reset=case.reset)\n        for part in parts:\n            if old[part] != new[part]:\n                if found is None:\n                    found = (case.name, part)\n    return found\n",
+        "failed_check": "Следующие сценарии и входы не подменяются"
       }
     ]
   }

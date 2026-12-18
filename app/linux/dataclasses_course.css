@@ -90,3 +90,44 @@
 
 .dc-course .dc-editor .dc-code:focus-visible { outline: none; }
 .dc-course .dc-footer-status { margin-left: 5px; }
+
+/* Lesson typography, native table cells and separate console output. */
+.dc-course .dc-lesson-heading { padding-bottom: 5px; }
+.dc-course .dc-document .dc-body { color: #e7e4f0; }
+.dc-course .dc-theory-heading {
+    color: #f0edf8; font-size: 19px; font-weight: bold; margin-top: 6px;
+}
+.dc-course .dc-example-caption { color: #c4b8d8; font-size: 13px; font-weight: bold; }
+.dc-course .dc-example-output { margin-top: 2px; }
+.dc-course .dc-reading-scroll:focus-visible { outline: none; }
+.dc-course .dc-reading-scroll:focus-visible .dc-lesson-heading { box-shadow: inset 0 -1px #5f5179; }
+
+.dc-course .dc-list { margin: 0 0 0 6px; }
+.dc-course .dc-list-marker { color: #bea8e8; font-weight: bold; min-width: 22px; }
+.dc-course .dc-callout {
+    border: 1px solid #493d62; border-left: 3px solid #9c82cb; border-radius: 6px;
+    background: #1d192b; padding: 11px 13px;
+}
+.dc-course .dc-callout-tip { border-color: #3c6156; border-left-color: #83bda9; background: #182622; }
+.dc-course .dc-callout-warning { border-color: #66503a; border-left-color: #dfab71; background: #29211b; }
+.dc-course .dc-callout-label { color: #e8def5; font-weight: bold; }
+
+.dc-course .dc-table {
+    border: 1px solid #4d435f; border-radius: 6px; background: #171622;
+}
+.dc-course .dc-table-cell { color: #e6e1f1; font-size: 15px; padding: 8px 11px; }
+.dc-course .dc-table-head { color: #f2eafb; background: #282238; font-weight: bold; }
+.dc-course .dc-table-alt { background: #1d1a2a; }
+.dc-course .dc-table-col-rule { border-right: 1px solid #3c344e; }
+.dc-course .dc-table-row-rule { border-bottom: 1px solid #3c344e; }
+.dc-course .dc-table-cell:focus-visible { outline: 2px solid #bca3ea; outline-offset: -2px; }
+.dc-course .dc-table-cell selection { background: #675186; color: #fff7ff; }
+
+.dc-course .dc-console-wrap {
+    border: 1px solid #514961; border-radius: 5px; background-color: #1b1826;
+}
+.dc-course .dc-console, .dc-course .dc-console text {
+    font-family: "DejaVu Sans Mono", monospace; font-size: 13px;
+    background-color: #1b1826; color: #d3ecdf;
+}
+.dc-course .dc-console text selection { background: #4a3e6e; color: #f6f0ff; }

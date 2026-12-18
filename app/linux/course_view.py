@@ -34,30 +34,39 @@ def row(gap=0, *classes):
     return css(Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=gap), *classes)
 
 
-def label(value, *classes, wrap=True):
-    result = css(Gtk.Label(label=value, xalign=0, wrap=wrap), *classes)
+def label(value, *classes, wrap=True, role=None):
+    properties = {"accessible_role": role} if role is not None else {}
+    result = css(Gtk.Label(label=value, xalign=0, wrap=wrap, **properties), *classes)
     result.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    if any(style in {"dc-body", "dc-note", "dc-result-detail"} for style in classes):
-        attrs = Pango.AttrList()
-        attrs.insert(Pango.attr_line_height_new(1.25))
-        result.set_attributes(attrs)
     return result
 
 
-def lesson_text(value, *classes):
-    """Render escaped emphasis and code in authored lesson prose."""
-    result = label(value, *classes)
-    if "`" in value or "**" in value:
-        parts = re.split(r"(`[^`\n]+`|\*\*[^*\n]+\*\*)", value)
-        for i, part in enumerate(parts):
-            if not i % 2:
-                parts[i] = GLib.markup_escape_text(part)
-            elif part.startswith("**"):
-                parts[i] = f"<b>{GLib.markup_escape_text(part[2:-2])}</b>"
-            else:
-                span = GLib.markup_escape_text(part[1:-1])
-                parts[i] = f'<span font_family="monospace" foreground="#e1d3f5">{span}</span>'
-        result.set_markup("".join(parts))
+INLINE = re.compile(r"(`[^`\n]+`|\*\*[^*\n]+\*\*)")
+
+
+def lesson_text(value, *classes, role=None, selectable=False):
+    """Format the two authored inline styles; never pass through markup."""
+    result = label("", *classes, role=role)
+    parts = INLINE.split(value)
+    for i, part in enumerate(parts):
+        if not i % 2:
+            parts[i] = GLib.markup_escape_text(part)
+        elif part.startswith("**"):
+            parts[i] = f"<b>{GLib.markup_escape_text(part[2:-2])}</b>"
+        else:
+            span = GLib.markup_escape_text(part[1:-1])
+            background = '' if role == Gtk.AccessibleRole.HEADING else ' background="#2d2839"'
+            parts[i] = f'<span font_family="DejaVu Sans Mono" foreground="#ebdef9"{background}>{span}</span>'
+    result.set_markup("".join(parts))
+    styles = set(classes)
+    height = (1.42 if styles & {"dc-body", "dc-list-text"} else
+              1.33 if styles & {"dc-note", "dc-table-cell", "dc-result-detail"} else
+              1.22 if role == Gtk.AccessibleRole.HEADING else None)
+    if height is not None:
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_line_height_new(height))
+        result.set_attributes(attrs)
+    result.set_selectable(selectable)
     return result
 
 
@@ -119,6 +128,7 @@ def code_buffer(text_view, source):
     buffer = text_view.get_buffer()
     buffer.set_text(source)
     styles = {"keyword": ("#c5a6fa", Pango.Weight.BOLD),
+              "builtin": ("#f0ca95", Pango.Weight.NORMAL),
               "number": ("#80c6e7", Pango.Weight.NORMAL),
               "string": ("#a6d9a8", Pango.Weight.NORMAL),
               "comment": ("#99a1ba", Pango.Weight.NORMAL)}
@@ -138,8 +148,15 @@ def code_buffer(text_view, source):
             offsets.append(offsets[-1] + len(line))
         try:
             for item in tokenize.generate_tokens(io.StringIO(value).readline):
-                kind = ("keyword" if item.type == token.NAME and keyword.iskeyword(item.string)
-                        else {token.NUMBER: "number", token.STRING: "string", tokenize.COMMENT: "comment"}.get(item.type))
+                kind = {token.NUMBER: "number", token.STRING: "string", tokenize.COMMENT: "comment"}.get(item.type)
+                if item.type == token.NAME:
+                    if keyword.iskeyword(item.string):
+                        kind = "keyword"
+                    elif item.string in {"print", "range", "len", "isinstance", "type", "int", "float",
+                                          "str", "bool", "dict", "list", "tuple", "set", "zip"}:
+                        kind = "builtin"
+                elif item.type == token.OP and item.string == "@":
+                    kind = "keyword"
                 if kind and 0 < item.start[0] <= len(offsets) and 0 < item.end[0] <= len(offsets):
                     start = offsets[item.start[0] - 1] + item.start[1]
                     end = offsets[item.end[0] - 1] + item.end[1]
@@ -153,20 +170,78 @@ def code_buffer(text_view, source):
     return buffer
 
 
-def readonly_code(source, *, highlight=True):
+def readonly_code(source):
     view = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
-                            wrap_mode=Gtk.WrapMode.NONE, left_margin=11, right_margin=11,
-                            top_margin=9, bottom_margin=9), "dc-code")
+                            wrap_mode=Gtk.WrapMode.NONE, left_margin=12, right_margin=12,
+                            top_margin=10, bottom_margin=10, pixels_above_lines=1,
+                            pixels_below_lines=1), "dc-code")
     view.set_accepts_tab(False)
-    if highlight:
-        code_buffer(view, source.strip("\n"))
-    else:
-        view.get_buffer().set_text(source.strip("\n"))
+    view.update_property([Gtk.AccessibleProperty.LABEL], ["Пример кода Python"])
+    code_buffer(view, source.strip("\n"))
     scroll = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
                                   vscrollbar_policy=Gtk.PolicyType.NEVER,
                                   propagate_natural_height=True), "dc-code-wrap")
     scroll.set_child(view)
     return scroll
+
+
+def readonly_output(source, caption=None):
+    view = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
+                            wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=11, right_margin=11,
+                            top_margin=6, bottom_margin=6), "dc-console")
+    view.set_accepts_tab(False)
+    view.update_property([Gtk.AccessibleProperty.LABEL], ["Вывод программы"])
+    view.get_buffer().set_text(source.strip("\n"))
+    scroll = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                  vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                  propagate_natural_height=True), "dc-console-wrap")
+    scroll.set_child(view)
+    return append(column(4, "dc-example-output"), label(caption, "dc-example-caption"), scroll) if caption else scroll
+
+
+def lesson_list(items, *, ordered=False):
+    view = column(6, "dc-list")
+    for number, item in enumerate(items, start=1):
+        marker = label(f"{number}." if ordered else "•", "dc-list-marker", wrap=False,
+                       role=Gtk.AccessibleRole.PRESENTATION)
+        marker.set_valign(Gtk.Align.START)
+        entry = fill(lesson_text(item, "dc-body", "dc-list-text"))
+        view.append(append(row(8, "dc-list-item"), marker, entry))
+    return view
+
+
+def lesson_table(block, reveal_cell):
+    table = css(Gtk.Grid(column_homogeneous=True), "dc-table")
+    records = [block["headers"], *block["rows"]]
+    for index, record in enumerate(records):
+        for col, value in enumerate(record):
+            flags = ["dc-table-cell", "dc-table-head" if not index else "dc-table-data"]
+            if index % 2:
+                flags.append("dc-table-alt")
+            if col < len(record) - 1:
+                flags.append("dc-table-col-rule")
+            if index < len(records) - 1:
+                flags.append("dc-table-row-rule")
+            cell = lesson_text(value, *flags, selectable=True)
+            cell.set_hexpand(True)
+            cell.set_width_chars(1)
+            cell.set_max_width_chars(36)
+            cell.set_yalign(0)
+            cell.connect("notify::has-focus", lambda label, _: reveal_cell(label) if label.has_focus() else None)
+            table.attach(cell, col, index, 1, 1)
+    if block.get("caption"):
+        return append(column(6, "dc-table-section"),
+                      lesson_text(block["caption"], "dc-example-caption"), table)
+    return table
+
+
+def lesson_callout(block):
+    tone = block.get("tone", "note")
+    panel = column(4, "dc-callout", "dc-callout-" + tone)
+    if block.get("label"):
+        panel.append(lesson_text(block["label"], "dc-callout-label"))
+    panel.append(lesson_text(block["text"], "dc-body", "dc-callout-text"))
+    return panel
 
 
 class CourseEditor:
@@ -270,12 +345,51 @@ class DataclassesCourse(Gtk.Box):
         self.header = column(0, "dc-header")
         self.content = column(12, "dc-content")
         self.footer = column(0, "dc-footer")
-        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                        vscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vexpand=True)
+        self.scroll = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vexpand=True),
+                          "dc-reading-scroll")
+        self.scroll.set_focusable(True)
+        self.scroll.update_property([Gtk.AccessibleProperty.LABEL], ["Материал шага"])
         self.scroll.set_child(centered(self.content))
+        reading_keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        reading_keys.connect("key-pressed", self.reading_key)
+        self.add_controller(reading_keys)
         append(self, self.header, self.scroll, self.footer)
         self.connect("unmap", self.on_unmap)
         self.show_index()
+
+    def reading_key(self, _controller, key, _code, modifiers):
+        mask = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK
+        if not self.current or self.step["kind"] != "theory" or modifiers & mask:
+            return False
+        if key not in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+            return False
+        area = self.scroll.get_vadjustment()
+        page = area.get_page_size()
+        target = area.get_value() + page * (-.86 if key == Gdk.KEY_Page_Up else .86)
+        area.set_value(max(area.get_lower(), min(target, area.get_upper() - page)))
+        return True
+
+    def reveal_cell(self, cell):
+        generation = self.serial
+
+        def reveal():
+            if self.serial != generation or not cell.has_focus() or not cell.get_mapped():
+                return False
+            ok, bounds = cell.compute_bounds(self.content)
+            if ok:
+                area = self.scroll.get_vadjustment()
+                page, value = area.get_page_size(), area.get_value()
+                start = max(area.get_lower(), bounds.get_y() - 8)
+                end = min(start + page, bounds.get_y() + bounds.get_height() + 8)
+                if start < value:
+                    area.set_value(start)
+                elif end > value + page:
+                    area.set_value(end - page)
+            return False
+
+        # The viewport first performs its own focus scroll at layout time.
+        GLib.timeout_add(60, reveal)
 
     def on_unmap(self, *_):
         self.visible = False
@@ -419,9 +533,10 @@ class DataclassesCourse(Gtk.Box):
                    else f"МОДУЛЬ {module_index + 1} ИЗ {len(self.modules)}")
         header = self.screen_header(section, self.show_index, "Модули")
         self.step_strip(header, lesson, step_index)
-        append(self.content,
-               label(f"Шаг {step_index + 1} из {len(lesson['steps'])}  ·  {STEP_NAMES[step['kind']]}", "dc-muted"),
-               lesson_text(step["title"], "dc-title"))
+        heading = append(column(5, "dc-lesson-heading"),
+                         label(f"Шаг {step_index + 1} из {len(lesson['steps'])}  ·  {STEP_NAMES[step['kind']]}", "dc-muted"),
+                         lesson_text(step["title"], "dc-title", role=Gtk.AccessibleRole.HEADING))
+        self.content.append(heading)
         if self.progress.error:
             self.content.append(label(self.progress.error, "dc-warning"))
         if step["kind"] == "theory":
@@ -443,20 +558,39 @@ class DataclassesCourse(Gtk.Box):
         self.feedback.set_visible(False)
         self.content.append(self.feedback)
         self.render_actions(lesson_index, step_index)
+        if step["kind"] == "theory":
+            self.scroll.grab_focus()
 
     def render_theory(self):
+        document = column(14, "dc-document")
+        code_example = None
         for block in self.step["blocks"]:
-            kind, value = block["type"], block["text"]
+            kind = block["type"]
+            if kind == "output":
+                (code_example or document).append(readonly_output(block["text"], "Вывод"))
+                code_example = None
+                continue
+            code_example = None
             if kind == "code":
-                self.content.append(readonly_code(value))
-            elif kind == "output":
-                append(self.content, label("Вывод", "dc-example-caption"), readonly_code(value, highlight=False))
+                code_example = append(column(6, "dc-example"),
+                                      label("Python", "dc-example-caption"),
+                                      readonly_code(block["text"]))
+                widget = code_example
+            elif kind == "h":
+                widget = lesson_text(block["text"], "dc-theory-heading", role=Gtk.AccessibleRole.HEADING)
+            elif kind in {"ol", "ul"}:
+                widget = lesson_list(block["items"], ordered=kind == "ol")
+            elif kind == "table":
+                widget = lesson_table(block, self.reveal_cell)
+            elif kind == "note":
+                widget = lesson_callout(block)
             elif kind == "reveal":
-                reveal = css(Gtk.Expander(label=block.get("label", "Сверить с разбором")), "dc-hint")
-                reveal.set_child(lesson_text(value, "dc-note"))
-                self.content.append(reveal)
+                widget = css(Gtk.Expander(label=block.get("label", "Сверить с разбором")), "dc-hint")
+                widget.set_child(lesson_text(block["text"], "dc-note"))
             else:
-                self.content.append(lesson_text(value, {"h": "dc-section-title", "note": "dc-note"}.get(kind, "dc-body")))
+                widget = lesson_text(block["text"], "dc-body")
+            document.append(widget)
+        self.content.append(document)
 
     def render_choices(self):
         single = self.step["kind"] == "single"
@@ -529,8 +663,7 @@ class DataclassesCourse(Gtk.Box):
                label("Пример", "dc-section-title"),
                readonly_code(self.step["sample"]))
         if "sample_output" in self.step:
-            append(self.content, label("Вывод", "dc-example-caption"),
-                   readonly_code(self.step["sample_output"], highlight=False))
+            self.content.append(readonly_output(self.step["sample_output"], "Вывод"))
         start = self.progress.drafts.get(self.step["id"], self.step["starter"])
         top = row(8, "dc-editor-top")
         append(top, fill(label("Редактор Python", "dc-section-title")),
@@ -657,7 +790,7 @@ class DataclassesCourse(Gtk.Box):
             self.feedback.append(label(("Пройдено: " if case["passed"] else "Не пройдено: ") + case["label"],
                                        "dc-case-ok" if case["passed"] else "dc-case-fail"))
         if output:
-            self.feedback.append(readonly_code(output, highlight=False))
+            self.feedback.append(readonly_output(output))
         self.feedback.set_visible(True)
         if self.step["kind"] == "code" and self.footer_status is not None:
             for name in ("ok", "bad", "neutral"):

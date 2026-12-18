@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from course_data import CourseProgress, grade_answer, load_course, module_lessons
+from course_data import CourseProgress, grade_answer, load_course, module_lessons, text_answer, validate_lesson
 from course_runner import RUNTIME, run_code, runtime_ready
 
 SOLUTIONS = {
@@ -194,6 +194,32 @@ class CourseDataTest(unittest.TestCase):
                     self.assertIn(step["id"], SOLUTIONS)
                     self.assertGreaterEqual(len(step["checks"]), 3)
 
+    def test_reader_blocks_validate_without_changing_the_lesson_identity(self):
+        rich = [
+            {"type": "h", "text": "Короткое объяснение"},
+            {"type": "p", "text": "Разделяем **данные** и `round_index`."},
+            {"type": "ul", "items": ["Передайте `count`.", "Оставьте исходник."]},
+            {"type": "ol", "items": ["Настройте.", "Сравните."]},
+            {"type": "note", "text": "Метод не меняет класс.", "label": "Проверьте", "tone": "tip"},
+            {"type": "table", "caption": "Два варианта", "headers": ["Запись", "Результат"],
+             "rows": [["`cfg.count`", "Явное поле"], ["`cfg['count']`", "Ключ словаря"]]},
+            {"type": "code", "text": "print(2)"},
+            {"type": "output", "text": "2"},
+            {"type": "reveal", "text": "Контрольный результат: 2", "label": "Разбор"},
+        ]
+        lesson = {"id": "existing-lesson", "title": "Сравнение", "minutes": 5,
+                  "steps": [{"id": "existing-step", "kind": "theory", "title": "Разбор", "blocks": rich}]}
+        self.assertIs(validate_lesson(lesson), lesson)
+        for block in (None, {}, {"type": "ol", "items": [""]}, {"type": "ul", "items": "одна строка"},
+                      {"type": "note", "text": "Заметка", "tone": []},
+                      {"type": "table", "headers": ["A", "B"], "rows": [["A"]]},
+                      {"type": "table", "headers": ["A"], "rows": [["B"]]},
+                      {"type": "table", "headers": ["A", "B"], "rows": [["A", "B"]], "caption": 1}):
+            with self.subTest(block=block):
+                malformed = dict(lesson, steps=[dict(lesson["steps"][0], blocks=[block])])
+                with self.assertRaisesRegex(ValueError, "existing-step"):
+                    validate_lesson(malformed)
+
     def test_progress_does_not_touch_typing_and_survives_reload(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
@@ -248,21 +274,32 @@ class RuntimeCourseTest(unittest.TestCase):
         self.assertEqual(action("while True: pass")["status"], "timeout")
         self.assertEqual(action("print('x' * 16000)")["status"], "output_limit")
 
-    def test_new_lesson_examples_are_real_python(self):
-        steps = module_lessons(load_course()["modules"][0])[0]["steps"]
-        for step in steps:
-            if step["kind"] == "theory":
-                blocks = step["blocks"]
-                for program, output in zip(blocks, blocks[1:]):
-                    if (program["type"], output["type"]) == ("code", "output"):
-                        with self.subTest(step=step["id"], program=program["text"][:40]):
-                            self.assertEqual(run_code(program["text"], runtime=RUNTIME_DIR),
-                                             {"status": "ran", "output": output["text"] + "\n"})
-            elif step["kind"] == "code":
-                with self.subTest(step=step["id"]):
-                    source = SOLUTIONS[step["id"]] + "\n" + step["sample"]
-                    self.assertEqual(run_code(source, runtime=RUNTIME_DIR),
-                                     {"status": "ran", "output": step["sample_output"] + "\n"})
+    def test_all_lesson_examples_are_real_python(self):
+        examples, practice_samples = 0, 0
+        for module in load_course()["modules"]:
+            for lesson in module_lessons(module):
+                witnessed = 0
+                for step in lesson["steps"]:
+                    if step["kind"] == "theory":
+                        blocks = step["blocks"]
+                        for program, output in zip(blocks, blocks[1:]):
+                            if (program["type"], output["type"]) != ("code", "output"):
+                                continue
+                            with self.subTest(step=step["id"], program=program["text"][:40]):
+                                observed = run_code(program["text"], runtime=RUNTIME_DIR)
+                                self.assertEqual(observed["status"], "ran", observed)
+                                self.assertEqual(text_answer(observed["output"]), text_answer(output["text"]))
+                            witnessed += 1
+                            examples += 1
+                    elif step["kind"] == "code" and "sample_output" in step:
+                        with self.subTest(step=step["id"]):
+                            source = SOLUTIONS[step["id"]] + "\n" + step["sample"]
+                            observed = run_code(source, runtime=RUNTIME_DIR)
+                            self.assertEqual(observed["status"], "ran", observed)
+                            self.assertEqual(text_answer(observed["output"]), text_answer(step["sample_output"]))
+                        practice_samples += 1
+                self.assertGreater(witnessed, 0, f"Нет исполняемого примера с выводом в {lesson['id']}")
+        print(f"Verified Python examples: {examples} theory examples and {practice_samples} practice samples.", flush=True)
 
     @unittest.skipUnless(REVIEWED, "requires the complete curriculum")
     def test_legacy_to_export_read_prepare_has_one_schema(self):

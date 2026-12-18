@@ -6,7 +6,8 @@ from tempfile import NamedTemporaryFile
 
 MAX_CODE = 16_384
 KINDS = {"theory", "single", "multiple", "match", "output", "code"}
-BLOCKS = {"h", "p", "note", "code", "output", "reveal"}
+BLOCKS = {"h", "p", "note", "code", "output", "reveal", "ul", "ol", "table"}
+NOTE_TONES = ("note", "tip", "warning")
 DATA_PATH = Path(__file__).with_name("dataclasses_course.json")
 
 
@@ -14,6 +15,33 @@ def module_lessons(module):
     # Preview 1 used one lesson per module. Keep that content readable while
     # packing the revised lessons in their actual module groups.
     return module.get("lessons", [module])
+
+
+def valid_block(block):
+    if not isinstance(block, dict):
+        return False
+
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    def strings(values):
+        return isinstance(values, list) and bool(values) and all(text(value) for value in values)
+
+    kind = block.get("type")
+    if not isinstance(kind, str) or kind not in BLOCKS:
+        return False
+    if kind in {"ul", "ol"}:
+        return strings(block.get("items"))
+    if kind == "table":
+        headers, rows = block.get("headers"), block.get("rows")
+        return (strings(headers) and 2 <= len(headers) <= 4 and isinstance(rows, list) and bool(rows)
+                and all(strings(row) and len(row) == len(headers) for row in rows)
+                and ("caption" not in block or text(block["caption"])))
+    if not text(block.get("text")):
+        return False
+    if kind in {"note", "reveal"} and "label" in block and not text(block["label"]):
+        return False
+    return kind != "note" or block.get("tone", "note") in NOTE_TONES
 
 
 def validate_lesson(lesson, used=None):
@@ -35,7 +63,8 @@ def validate_lesson(lesson, used=None):
             raise invalid
         used.add(key)
         if kind == "theory":
-            if not step.get("blocks") or not all(b.get("type") in BLOCKS and texts(b, ("text",)) for b in step["blocks"]):
+            blocks = step.get("blocks")
+            if not isinstance(blocks, list) or not blocks or not all(valid_block(block) for block in blocks):
                 raise invalid
             continue
         if not texts(step, ("prompt", "explanation")):

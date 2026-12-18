@@ -6,7 +6,7 @@ import traceback
 
 from test_preview2_native import QA, out
 from gi.repository import GLib, Gtk
-from test_dataclasses_course import SOLUTIONS
+from test_dataclasses_course import REVIEWED, SOLUTIONS
 from course_data import CourseProgress
 from course_runner import runtime_ready
 from practice_widgets import ReferenceGlyph
@@ -110,6 +110,14 @@ class CourseWindowTest(QA):
         assert academy.current is None
         first = academy.content.get_first_child()
         assert first.get_label() == "От словаря к dataclass"
+        if os.environ.get("COURSE_QA_PRIOR_COMPLETE"):
+            assert academy.total == 91 and academy.count() == 90
+            assert academy.progress_label.get_label() == "90 / 91"
+            assert set(academy.positions) - academy.progress.passed == {"piling52_audit_migration"}
+            assert academy.start_button.get_label() == "Продолжить"
+            self.capture("00-carried-completion.png")
+            print("PASS a completed 3.4.2 course retains 90/91; only the new audit is open.", flush=True)
+            return
         start = academy.start_button
         start.grab_focus()
         yield from self.chord("Enter")
@@ -217,9 +225,25 @@ class CourseWindowTest(QA):
         self.capture("06-final-project-theory.png")
         lesson = academy.lessons[academy.current[0]][2]
         practices = [step for step in lesson["steps"] if step["kind"] == "code"]
-        assert len(practices) >= 2
+        assert len(practices) == 4 and practices[-1]["id"] == "piling52_audit_migration"
         for step in practices:
             yield from self.select_step(step["id"])
+            if step["id"] == "piling52_audit_migration":
+                mistake = REVIEWED[step["id"]]["misconceptions"][0]
+                academy.editor.set_value(mistake["source"])
+                academy.editor.focus()
+                yield from self.chord("Ctrl+Enter")
+                yield from self.wait_result()
+                assert self.status() == "Решение пока не принято"
+                assert step["id"] not in academy.progress.passed
+                detail = academy.feedback.get_first_child().get_next_sibling().get_text()
+                expected_case = next(check for check in step["checks"] if check["label"] == mistake["failed_check"])
+                assert expected_case["label"] in detail
+                assert expected_case["feedback"].replace("`", "").replace("**", "") in detail
+                assert any("Получено:" in text and "Ожидалось:" in text for text in self.text_views(academy.feedback))
+                for _ in range(10):
+                    yield
+                self.capture("07a-capstone-first-difference.png")
             academy.editor.set_value(solution_for(step["id"]))
             academy.editor.focus()
             yield from self.chord("Ctrl+Enter")
