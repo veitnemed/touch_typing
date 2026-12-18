@@ -451,7 +451,12 @@ class CodePractice(unittest.TestCase):
                     if level == 0:
                         if mode == "CodeMixed":
                             combined = "".join(c for c in combined if not ("а" <= c.lower() <= "я" or c.lower() == "ё"))
-                        self.assertLessEqual(set(combined), beginner | ({"#"} if mode == "CodeMixed" else set()))
+                        extra = {"Project": {"."}, "CodeMixed": {"#"}}.get(mode, set())
+                        self.assertLessEqual(set(combined), beginner | extra)
+                        if mode == "Project":
+                            self.assertTrue(all("fs: int" in code and "cfg.fs" in code for code in texts))
+                            self.assertTrue(all(any(isinstance(node, ast.Attribute) and node.attr == "fs"
+                                                    for node in ast.walk(tree)) for tree in trees))
                     elif level == 1:
                         self.assertTrue(all(set("[]{}") <= set(code) for code in texts))
                         self.assertFalse(any(getattr(node, "decorator_list", ()) for tree in trees for node in ast.walk(tree)))

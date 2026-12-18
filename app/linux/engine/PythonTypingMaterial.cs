@@ -92,9 +92,8 @@ internal static partial class PythonTypingMaterial
     private static Func<Random, string>[] Fixed(params string[] blocks) =>
         blocks.Select(CodeText.Normalize).Select(block => new Func<Random, string>(_ => block)).ToArray();
 
-    // Keep the first level to letters, spacing and the three keys needed to
-    // write blocks and calls. The programs are valid Python even without data
-    // literals, assignments, attributes, or separators between arguments.
+    // Shared bank for the simplest lessons. Manual code adds attribute
+    // practice below without changing the assisted or bilingual exercises.
     private static readonly Func<Random, string>[] Beginner = Fixed(
         """
         def total(prices):
@@ -435,7 +434,40 @@ internal static partial class PythonTypingMaterial
 
     private static readonly Func<Random, string>[][] Levels = Extend([Beginner, Intermediate, Advanced], AdditionalPython());
 
-    internal static Func<Random, string>[] General(int level) => Levels[Math.Clamp(level, 0, Levels.Length - 1)];
+    // Every whole manual fragment ends with a few lines for the two new
+    // patterns, rather than relying on a random draw from the exercise bank.
+    private static readonly string[] AttributePractice =
+    [
+        """
+        class Sampling:
+            fs: int
+
+        def rate(cfg: Sampling):
+            return cfg.fs
+        """,
+        """
+        def ticks(fs: int):
+            return range(fs)
+
+        def indices(cfg):
+            return ticks(cfg.fs)
+        """,
+        """
+        def label(fs: int):
+            return str(fs)
+
+        def frequency(cfg):
+            return label(cfg.fs)
+        """
+    ];
+
+    private static readonly Func<Random, string>[] ManualBeginner = Levels[0]
+        .Select((generate, i) => new Func<Random, string>(r =>
+            generate(r).TrimEnd() + "\n\n" + AttributePractice[i % AttributePractice.Length]))
+        .ToArray();
+
+    internal static Func<Random, string>[] General(int level) =>
+        level <= 0 ? ManualBeginner : Levels[Math.Clamp(level, 1, Levels.Length - 1)];
 
     private static readonly Func<Random, string>[][] NumPy = Extend(
     [

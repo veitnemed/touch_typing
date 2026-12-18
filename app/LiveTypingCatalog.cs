@@ -15,7 +15,7 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio
     {
         private static readonly string[] PythonDifficultyNames = { "Базовый", "Средний", "Сложный" };
-        private const string PythonDifficultyGuide = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы";
+        private const string PythonDifficultyGuide = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы";
         private readonly Dictionary<string, ComboBox> pythonDifficulty = new Dictionary<string, ComboBox>();
         private bool synchronizingPythonDifficulty;
 

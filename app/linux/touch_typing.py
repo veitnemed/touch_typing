@@ -100,7 +100,7 @@ READING_PREVIEWS = {
 }
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
-PYTHON_LEVEL_GUIDE = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
+PYTHON_LEVEL_GUIDE = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
 SHORTCUT_PRESET_GLYPHS = {
     "editing": "book", "vscode": "brackets", "browser": "browser-tab", "desktop": "desktop-window",
     "terminal": "terminal-window", "taskbar": "briefcase", "navigation": "route", "digits": "count",
