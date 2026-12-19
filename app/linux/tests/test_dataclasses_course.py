@@ -166,7 +166,7 @@ class CourseDataTest(unittest.TestCase):
         course = load_course()
         steps = all_steps()
         lessons = [lesson for module in course["modules"] for lesson in module_lessons(module)]
-        self.assertEqual(len(lessons[0]["steps"]), 12)
+        self.assertEqual(len(lessons[0]["steps"]), 20)
         if REVIEWED:
             self.assertEqual(len(course["modules"]), 5)
             self.assertEqual(len(lessons), 10)
@@ -193,6 +193,18 @@ class CourseDataTest(unittest.TestCase):
                 elif kind == "code":
                     self.assertIn(step["id"], SOLUTIONS)
                     self.assertGreaterEqual(len(step["checks"]), 3)
+
+    def test_configuration_first_order_still_preserves_original_assessments(self):
+        intro = module_lessons(load_course()["modules"][0])[0]["steps"]
+        ids = [row["id"] for row in intro]
+        self.assertEqual(ids[:8], [
+            "config_first_start", "config_first_same_output", "config_first_source",
+            "config_first_limits", "config_first_functions", "config_first_dictionary",
+            "config_first_plain", "config_first_decision",
+        ])
+        self.assertGreater(ids.index("intro_two_runs"), ids.index("config_first_plain"))
+        self.assertLess(ids.index("intro_self"), ids.index("intro_capture_fix"))
+        self.assertTrue({"intro_q_self", "intro_capture_choose"} <= set(ids))
 
     def test_reader_blocks_validate_without_changing_the_lesson_identity(self):
         rich = [
@@ -300,6 +312,12 @@ class RuntimeCourseTest(unittest.TestCase):
                         practice_samples += 1
                 self.assertGreater(witnessed, 0, f"Нет исполняемого примера с выводом в {lesson['id']}")
         print(f"Verified Python examples: {examples} theory examples and {practice_samples} practice samples.", flush=True)
+
+    def test_configuration_prediction_has_the_documented_output(self):
+        step = next(s for s in all_steps() if s["id"] == "config_first_same_output")
+        observed = run_code(step["snippet"], runtime=RUNTIME_DIR)
+        self.assertEqual(observed["status"], "ran", observed)
+        self.assertEqual(text_answer(observed["output"]), step["expected"])
 
     @unittest.skipUnless(REVIEWED, "requires the complete curriculum")
     def test_legacy_to_export_read_prepare_has_one_schema(self):

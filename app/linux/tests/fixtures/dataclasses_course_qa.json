@@ -495,5 +495,15 @@
         "failed_check": "Следующие сценарии и входы не подменяются"
       }
     ]
+  },
+  "config_first_dictionary": {
+    "reference": "def change_rate(cfg, rate):\n    if type(rate) is not int or rate < 1:\n        raise ValueError('fs')\n    return {**cfg, 'fs': rate}\n\n\ndef interval(cfg):\n    return 1 / cfg['fs']",
+    "misconceptions": [
+      {
+        "name": "Использовать устаревший dt",
+        "source": "def change_rate(cfg, rate):\n    if type(rate) is not int or rate < 1:\n        raise ValueError('fs')\n    return {**cfg, 'fs': rate}\n\n\ndef interval(cfg):\n    return cfg['dt']",
+        "failed_check": "Одна формула, две частоты"
+      }
+    ]
   }
 }

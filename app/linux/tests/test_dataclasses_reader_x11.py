@@ -7,7 +7,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
 from course_data import validate_lesson
-from test_dataclasses_course_x11 import CourseWindowTest
+from test_dataclasses_course_x11 import CourseWindowTest, REVIEWED, solution_for
 
 
 FIXTURE = [
@@ -89,9 +89,18 @@ class ReaderWindowTest(CourseWindowTest):
             yield from self.authored_lesson()
             return
         academy = self.course_view
-        first = academy.positions["intro_two_runs"]
+        first = academy.positions["config_first_start"]
         lesson = academy.lessons[first[0]][2]
         step = lesson["steps"][first[1]]
+        academy.start_button.grab_focus()
+        yield from self.chord("Enter")
+        assert academy.current == first
+        authored = styled(academy.content, "dc-body")
+        assert any("Номер текущей попытки" in widget.get_text() for widget in authored)
+        assert any(candidate.get_text() == "Словарь"
+                   for candidate in styled(academy.content, "dc-table-data"))
+        self.capture("reader-00-config-first.png")
+        academy.show_index()
         # Exercise all new block types even with older course data. This never
         # writes content to the package or replaces a user's stored course.
         validate_lesson(dict(lesson, steps=[dict(step, blocks=FIXTURE)]))
@@ -157,8 +166,24 @@ class ReaderWindowTest(CourseWindowTest):
         self.capture("reader-03-code-output.png")
         assert academy.next_button.grab_focus()
         yield from self.chord("Enter")
-        assert academy.step["id"] == "intro_self" and lesson["steps"][0]["id"] in academy.progress.passed
+        assert academy.step["id"] == "config_first_same_output"
+        assert lesson["steps"][0]["id"] in academy.progress.passed
         assert academy.scroll.get_vadjustment().get_value() == 0
+        yield from self.select_step("config_first_dictionary")
+        attempt = REVIEWED["config_first_dictionary"]["misconceptions"][0]
+        academy.editor.set_value(attempt["source"])
+        academy.editor.focus()
+        yield from self.chord("Ctrl+Enter")
+        yield from self.wait_result()
+        assert self.status() == "Решение пока не принято", self.status()
+        assert attempt["failed_check"] in academy.feedback.get_first_child().get_next_sibling().get_text()
+        academy.editor.set_value(solution_for("config_first_dictionary"))
+        academy.editor.focus()
+        yield from self.chord("Ctrl+Enter")
+        yield from self.wait_result()
+        assert self.status() == "Решение принято", self.status()
+        assert "config_first_dictionary" in academy.progress.passed
+        self.capture("reader-06-dictionary-accepted.png")
         print("PASS rich reader: dark theme, code/output, lists, callout, table wrap and keyboard selection, "
               "PageDown/PageUp, next step and retained progress.", flush=True)
 

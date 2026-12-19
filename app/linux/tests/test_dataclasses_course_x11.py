@@ -111,12 +111,13 @@ class CourseWindowTest(QA):
         first = academy.content.get_first_child()
         assert first.get_label() == "От словаря к dataclass"
         if os.environ.get("COURSE_QA_PRIOR_COMPLETE"):
-            assert academy.total == 91 and academy.count() == 90
-            assert academy.progress_label.get_label() == "90 / 91"
-            assert set(academy.positions) - academy.progress.passed == {"piling52_audit_migration"}
+            assert academy.total == 99 and academy.count() == 90
+            assert academy.progress_label.get_label() == "90 / 99"
+            added = {key for key in academy.positions if key.startswith("config_first_")}
+            assert set(academy.positions) - academy.progress.passed == added | {"piling52_audit_migration"}
             assert academy.start_button.get_label() == "Продолжить"
             self.capture("00-carried-completion.png")
-            print("PASS a completed 3.4.2 course retains 90/91; only the new audit is open.", flush=True)
+            print("PASS a completed 3.4.2 course retains all 90 steps; only newly authored steps are open.", flush=True)
             return
         start = academy.start_button
         start.grab_focus()
@@ -128,10 +129,15 @@ class CourseWindowTest(QA):
             assert academy.editor.value() == solution_for(resume)
             print("PASS course resumed after a new application process", flush=True)
             return
-        assert academy.step["id"] == "intro_two_runs"
+        assert academy.step["id"] == "config_first_start"
         for _ in range(10):
             yield
         self.capture("01-theory.png")
+        academy.next_button.grab_focus()
+        yield from self.chord("Enter")
+        assert academy.step["id"] == "config_first_same_output"
+        assert "config_first_start" in academy.progress.passed
+        yield from self.select_step("intro_two_runs")
         academy.next_button.grab_focus()
         yield from self.chord("Enter")
         assert academy.step["id"] == "intro_self" and "intro_two_runs" in academy.progress.passed
