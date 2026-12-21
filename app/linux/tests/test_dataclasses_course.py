@@ -166,7 +166,7 @@ class CourseDataTest(unittest.TestCase):
         course = load_course()
         steps = all_steps()
         lessons = [lesson for module in course["modules"] for lesson in module_lessons(module)]
-        self.assertEqual(len(lessons[0]["steps"]), 20)
+        self.assertEqual(len(lessons[0]["steps"]), 28)
         if REVIEWED:
             self.assertEqual(len(course["modules"]), 5)
             self.assertEqual(len(lessons), 10)
@@ -199,9 +199,14 @@ class CourseDataTest(unittest.TestCase):
         ids = [row["id"] for row in intro]
         self.assertEqual(ids[:8], [
             "config_first_start", "config_first_same_output", "config_first_source",
-            "config_first_limits", "config_first_functions", "config_first_dictionary",
+            "config_first_limits", "config_first_functions", "config_first_edition",
             "config_first_plain", "config_first_decision",
         ])
+        self.assertEqual(ids[9:11], ["config_first_pair", "config_first_generated"])
+        self.assertEqual(ids[20:21] + ids[24:27], [
+            "config_first_book", "config_first_dictionary", "intro_capture_fix", "intro_capture_choose",
+        ])
+        self.assertNotIn("fs", json.dumps(intro[:21], ensure_ascii=False))
         self.assertGreater(ids.index("intro_two_runs"), ids.index("config_first_plain"))
         self.assertLess(ids.index("intro_self"), ids.index("intro_capture_fix"))
         self.assertTrue({"intro_q_self", "intro_capture_choose"} <= set(ids))

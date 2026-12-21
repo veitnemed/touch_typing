@@ -131,3 +131,85 @@
     background-color: #1b1826; color: #d3ecdf;
 }
 .dc-course .dc-console text selection { background: #4a3e6e; color: #f6f0ff; }
+
+/* Light lesson surface; the regular desktop and dark course keep their styles. */
+.dc-course.dc-paper {background:#fff;color:#222;font:16px Roboto,sans-serif;}
+.dc-paper .dc-header,.dc-paper .dc-footer {background:#fff;border-color:#ddd;}
+.dc-paper .dc-content {padding:34px 0 30px;}
+.dc-paper .dc-footer-inner {padding:7px 0;}
+.dc-paper .dc-eyebrow,.dc-paper .dc-muted,.dc-paper .dc-count,.dc-paper .dc-example-caption,.dc-paper .dc-text-neutral {color:#60656b;}
+.dc-paper .dc-body,.dc-paper .dc-document .dc-body,.dc-paper .dc-theory-heading,.dc-paper .dc-title,.dc-paper .dc-section-title,.dc-paper .dc-module-title,.dc-paper .dc-list-marker,.dc-paper .dc-callout-label,.dc-paper .dc-result-detail,.dc-paper .dc-signature {color:#222;}
+.dc-paper .dc-title {font-size:32px;}
+.dc-paper .dc-task-title {font-size:22px;}
+.dc-paper .dc-theory-heading {font-size:23px;}
+.dc-paper .dc-subtitle,.dc-paper .dc-chevron,.dc-paper .dc-module-no {color:#404549;}
+.dc-paper .dc-button,.dc-paper .dc-dropdown,.dc-paper .dc-match,.dc-paper .dc-choice {color:#222;background:#fff;border:1px solid #ddd;border-radius:5px;}
+.dc-paper .dc-button:hover,.dc-paper .dc-choice:hover,.dc-paper .dc-dropdown:hover {background:#f0f3f4;}
+.dc-paper .dc-button:disabled {background:#f4f4f4;color:#747474;}
+.dc-paper .dc-primary {color:white;background:#348c3c;border-color:#348c3c;padding:8px 22px;}
+.dc-paper .dc-primary:hover {background:#287530;}
+.dc-paper .dc-primary:disabled {background:#abd6ad;color:#244c28;border-color:#abd6ad;}
+.dc-paper .dc-answer {padding:22px 24px;border:1px solid #e5e5e5;box-shadow:0 3px 14px rgba(0,0,0,.08);border-radius:8px;margin:12px 1px;}
+.dc-paper .dc-answer > .dc-muted:first-child {font-weight:500;font-size:18px;color:#222;margin-bottom:6px;}
+.dc-paper .dc-answer > .dc-button {margin-top:14px;}
+.dc-paper .dc-choice {border-color:transparent;min-height:20px;padding:2px 3px;}
+.dc-paper .dc-choice.dc-choice-selected {background:#f0f6fc;}
+.dc-paper .dc-choice.dc-choice-correct,.dc-paper .dc-result-ok,.dc-paper .dc-callout-tip {background:#edf9ee;border-color:#5dba64;}
+.dc-paper .dc-choice.dc-choice-wrong,.dc-paper .dc-result-bad {background:#fff1f0;border-color:#de7069;}
+.dc-paper .dc-text-ok,.dc-paper .dc-case-ok {color:#21682c;}
+.dc-paper .dc-text-bad,.dc-paper .dc-case-fail {color:#a42520;}
+.dc-paper .dc-feedback:not(.dc-result-ok):not(.dc-result-bad),.dc-paper .dc-note,.dc-paper .dc-callout-note {background:#f3f5ff;color:#242835;border-color:#abb6e9;}
+.dc-paper .dc-warning,.dc-paper .dc-callout-warning {background:#fff8df;color:#573c0c;border-color:#c1a355;}
+.dc-paper .dc-table,.dc-paper .dc-table-cell {background:#fff;color:#222;border-color:#ddd;}
+.dc-paper .dc-table-head,.dc-paper .dc-table-alt,.dc-paper .dc-callout:not(.dc-callout-tip):not(.dc-callout-warning) {background:#f2f3f5;color:#222;border-color:#ddd;}
+.dc-paper .dc-editor,.dc-paper .dc-code-wrap,.dc-paper .dc-console-wrap {border:1px solid #e5e5e5;border-radius:3px;background:#f3f4f5;}
+.dc-paper .dc-code,.dc-paper .dc-code text,.dc-paper .dc-console,.dc-paper .dc-console text {background:#f2f3f5;color:#222;caret-color:#111;font-size:14px;}
+.dc-paper .dc-code-wrap {border-color:#f2f3f5;}
+.dc-paper .dc-editor,.dc-paper .dc-editor .dc-code,.dc-paper .dc-editor .dc-code text,.dc-paper .dc-gutter,.dc-paper .dc-gutter-text,.dc-paper .dc-gutter-text text {background:#fff;border-color:#ddd;}
+.dc-paper .dc-gutter-text,.dc-paper .dc-gutter-text text {color:#72777c;}
+.dc-paper .dc-editor:focus-within {border-color:#346bcb;}
+.dc-paper .dc-code text selection,.dc-paper .dc-console text selection,.dc-paper .dc-table-cell selection {background:#aed2ff;color:#111;}
+.dc-paper .dc-editor-top {padding:6px 12px;background:#f6f6f6;}
+.dc-paper .dc-button:focus-visible,.dc-paper .dc-choice:focus-visible,.dc-paper .dc-dropdown:focus-visible {outline:2px solid #3973c9;outline-offset:-2px;}
+.dc-paper .dc-reading-scroll:focus-visible .dc-lesson-heading {box-shadow:none;}
+.dc-paper .dc-side,.dc-paper .dc-syllabus {background:#222;color:#eee;}
+.dc-paper .dc-side .dc-button {color:#eee;background:#222;border:0;border-left:4px solid transparent;border-radius:0;padding:9px 10px 9px 22px;font-weight:400;font-size:14px;}
+.dc-paper .dc-side .dc-button:hover {background:#383838;}
+.dc-paper .dc-side .dc-active {border-color:#66cc65;background:#393939;}
+.dc-paper .dc-side .dc-course-name {font-weight:bold;font-size:16px;padding:22px 10px;}
+.dc-paper .dc-group {padding:18px 12px 8px 14px;font-size:14px;font-weight:bold;}
+.dc-paper .dc-line {padding:0 16px;min-height:58px;}
+.dc-paper .dc-compact {background:#f2f3f5;min-height:40px;}
+.dc-paper .dc-arrow {font-size:20px;border:none;background:transparent;padding:1px 8px;}
+.reference-header.dc-blackbar {background:#222;color:white;min-height:50px;border-bottom:1px solid #555;}
+.reference-header.dc-blackbar .reference-wordmark,.reference-header.dc-blackbar .reference-prompt {color:#fff;}
+.dc-blackbar .dc-track {padding:2px 0;margin:0;}
+.dc-blackbar button.dc-chip {padding:0;min-width:22px;min-height:22px;background:#606060;color:#242424;font:bold 17px Roboto;border:2px solid transparent;border-radius:3px;box-shadow:none;text-shadow:none;}
+.dc-blackbar button.dc-chip:hover {background:#aaa;}
+.dc-blackbar button.dc-chip.dc-passed {background:#67c966;}
+.dc-blackbar button.dc-chip.dc-current {border-color:#fff;background:#383838;color:#fff;}
+.dc-blackbar button.dc-chip:focus-visible {outline:2px solid #94ccff;}
+
+.dc-paper .dc-hint,.dc-paper .dc-hint title,.dc-paper .dc-hint title label,.dc-paper .dc-hint arrow,.dc-paper .dc-result-title,.dc-paper .dc-match-term,.dc-paper .dc-dropdown button {color:#222;}
+.dc-paper .dc-dropdown button,.dc-paper .dc-dropdown popover contents,.dc-paper .dc-dropdown popover listview {background:#fff;color:#222;border-color:#ccc;}
+.dc-paper .dc-dropdown popover row:selected {background:#e2effc;color:#132f55;}
+.dc-paper textview {border:none;padding:0;box-shadow:none;}
+.dc-paper .dc-answer .dc-dropdown button {padding:7px;}
+.dc-paper .dc-answer .dc-editor textview {padding:4px 0;}
+.dc-paper .dc-content {padding-bottom:50px;}
+.dc-paper .dc-compact {padding:5px 0;}
+.dc-paper.dc-small,.dc-paper.dc-small .dc-body,.dc-paper.dc-small .dc-document .dc-body,.dc-paper.dc-small .dc-choice-text,.dc-paper.dc-small .dc-lesson,.dc-paper.dc-small .dc-note,.dc-paper.dc-small .dc-table-cell {font-size:21px;}
+.dc-paper.dc-small .dc-title {font-size:40px;}
+.dc-paper.dc-small .dc-theory-heading,.dc-paper.dc-small .dc-task-title {font-size:28px;}
+.dc-paper.dc-small .dc-example-caption,.dc-paper.dc-small .dc-muted,.dc-paper.dc-small .dc-count,.dc-paper.dc-small .dc-signature,.dc-paper.dc-small .dc-case-ok,.dc-paper.dc-small .dc-case-fail,.dc-paper.dc-small .dc-footer-status {font-size:17px;}
+.dc-paper.dc-small .dc-code,.dc-paper.dc-small .dc-code text,.dc-paper.dc-small .dc-console,.dc-paper.dc-small .dc-console text,.dc-paper.dc-small .dc-gutter-text,.dc-paper.dc-small .dc-gutter-text text {font-size:18px;}
+.dc-paper.dc-small .dc-button,.dc-paper.dc-small .dc-section-title,.dc-paper.dc-small .dc-result-title {font-size:20px;}
+.dc-paper.dc-small .dc-line {min-height:70px;}
+.dc-paper.dc-small .dc-content {padding-top:38px;}
+.dc-paper.dc-small .dc-answer > .dc-muted:first-child {font-size:23px;}
+.dc-paper .dc-answer .dc-hint {padding:5px 0;}
+
+.dc-blackbar button.dc-chip {min-width:20px;min-height:21px;font-size:15px;}
+.dc-paper .dc-footer-status {color:#384450;}
+.dc-paper .dc-footer-status.dc-text-ok {color:#20742d;}
+.dc-paper .dc-footer-status.dc-text-bad {color:#a42520;}

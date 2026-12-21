@@ -111,8 +111,8 @@ class CourseWindowTest(QA):
         first = academy.content.get_first_child()
         assert first.get_label() == "От словаря к dataclass"
         if os.environ.get("COURSE_QA_PRIOR_COMPLETE"):
-            assert academy.total == 99 and academy.count() == 90
-            assert academy.progress_label.get_label() == "90 / 99"
+            assert academy.total == 107 and academy.count() == 90
+            assert academy.progress_label.get_label() == "90 / 107"
             added = {key for key in academy.positions if key.startswith("config_first_")}
             assert set(academy.positions) - academy.progress.passed == added | {"piling52_audit_migration"}
             assert academy.start_button.get_label() == "Продолжить"
@@ -140,19 +140,27 @@ class CourseWindowTest(QA):
         yield from self.select_step("intro_two_runs")
         academy.next_button.grab_focus()
         yield from self.chord("Enter")
-        assert academy.step["id"] == "intro_self" and "intro_two_runs" in academy.progress.passed
+        assert academy.step["id"] == "config_first_pair" and "intro_two_runs" in academy.progress.passed
+        assert not academy.editor.value().strip()
+        for _ in range(10): yield
+        self.capture("02-pair.png")
+        yield from self.select_step("config_first_film")
+        assert not academy.editor.value().strip()
+        for _ in range(10): yield
+        self.capture("03-film.png")
+        yield from self.select_step("intro_self")
         for _ in range(10):
             yield
         area = academy.scroll.get_vadjustment()
         assert area.get_upper() > area.get_page_size()
-        assert "[0.0, 0.25, 0.5, 0.75]\n[0.0, 0.25, 0.5, 0.75]" in self.text_views(academy.content)
+        assert "Каштанка (64 с.)\nКаштанка (64 с.)\nКаштанка (80 с.)" in self.text_views(academy.content)
         self.capture("01a-long-theory.png")
         yield from self.select_step("intro_q_self")
         academy.choice_buttons[0].set_active(True)
         academy.check_button.grab_focus()
         yield from self.chord("Enter")
         assert self.status() == "Не совпало"
-        assert "Изменение x.count" in academy.feedback.get_first_child().get_next_sibling().get_text()
+        assert "Изменение a.pages" in academy.feedback.get_first_child().get_next_sibling().get_text()
         self.capture("02-wrong-answer.png")
         academy.choice_buttons[1].set_active(True)
         academy.check_button.grab_focus()

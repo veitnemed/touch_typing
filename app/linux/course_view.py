@@ -57,7 +57,13 @@ def lesson_text(value, *classes, role=None, selectable=False):
             span = GLib.markup_escape_text(part[1:-1])
             background = '' if role == Gtk.AccessibleRole.HEADING else ' background="#2d2839"'
             parts[i] = f'<span font_family="DejaVu Sans Mono" foreground="#ebdef9"{background}>{span}</span>'
-    result.set_markup("".join(parts))
+    markup = "".join(parts)
+    result.set_markup(markup)
+    if "#ebdef9" in markup:
+        def recolor(widget):
+            if on_paper(widget):
+                widget.set_markup(markup.replace("#ebdef9", "#202124").replace("#2d2839", "#f1f2f4"))
+        result.connect("map", recolor)
     styles = set(classes)
     height = (1.42 if styles & {"dc-body", "dc-list-text"} else
               1.33 if styles & {"dc-note", "dc-table-cell", "dc-result-detail"} else
@@ -87,6 +93,10 @@ def append(parent, *children):
     return parent
 
 
+def column_with(child):
+    return append(column(), child)
+
+
 def clear(parent):
     while child := parent.get_first_child():
         parent.remove(child)
@@ -95,10 +105,9 @@ def clear(parent):
 class _ClampLayout(Gtk.LayoutManager):
     limit = 840
 
-    @staticmethod
-    def inner(width):
+    def inner(self, width):
         padding = 14 if width < 640 else 28
-        return min(_ClampLayout.limit, max(1, width - padding * 2))
+        return min(self.limit, max(1, width - padding * 2))
 
     def do_get_request_mode(self, _widget):
         return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
@@ -124,6 +133,14 @@ def centered(child):
     return surface
 
 
+def on_paper(widget):
+    while widget is not None:
+        if widget.has_css_class("dc-paper"):
+            return True
+        widget = widget.get_parent()
+    return False
+
+
 def code_buffer(text_view, source):
     buffer = text_view.get_buffer()
     buffer.set_text(source)
@@ -134,6 +151,14 @@ def code_buffer(text_view, source):
               "comment": ("#99a1ba", Pango.Weight.NORMAL)}
     tags = {name: buffer.create_tag(name, foreground=color, weight=weight)
             for name, (color, weight) in styles.items()}
+
+    def recolor(widget):
+        if on_paper(widget):
+            colors = dict(keyword="#003b9c", builtin="#8d008d", number="#006970",
+                          string="#087407", comment="#536576")
+            for name, tag in tags.items():
+                tag.set_property("foreground", colors[name])
+    text_view.connect("map", recolor)
 
     def highlight():
         a, b = buffer.get_bounds()
@@ -170,6 +195,18 @@ def code_buffer(text_view, source):
     return buffer
 
 
+def reserve_text_height(view):
+    # GTK can allocate only the margins to a read-only view above an expanding editor.
+    line = view.create_pango_layout("М").get_pixel_size()[1]
+    spacing = view.get_pixels_above_lines() + view.get_pixels_below_lines()
+    margins = view.get_top_margin() + view.get_bottom_margin()
+    # TextView's CSS box consumes the insets again before allocating the
+    # scrolling page. Reserve that space before the first allocation.
+    lines = view.get_buffer().get_line_count()
+    height = 2 * margins + (line + spacing + 2) * lines + 6
+    view.set_size_request(-1, height)
+
+
 def readonly_code(source):
     view = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
                             wrap_mode=Gtk.WrapMode.NONE, left_margin=12, right_margin=12,
@@ -181,7 +218,10 @@ def readonly_code(source):
     scroll = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
                                   vscrollbar_policy=Gtk.PolicyType.NEVER,
                                   propagate_natural_height=True), "dc-code-wrap")
+    scroll.set_overlay_scrolling(False)
     scroll.set_child(view)
+    reserve_text_height(view)
+    view.connect("map", lambda widget: reserve_text_height(widget) if on_paper(widget) else None)
     return scroll
 
 
@@ -196,6 +236,8 @@ def readonly_output(source, caption=None):
                                   vscrollbar_policy=Gtk.PolicyType.NEVER,
                                   propagate_natural_height=True), "dc-console-wrap")
     scroll.set_child(view)
+    reserve_text_height(view)
+    view.connect("map", lambda widget: reserve_text_height(widget) if on_paper(widget) else None)
     return append(column(4, "dc-example-output"), label(caption, "dc-example-caption"), scroll) if caption else scroll
 
 
@@ -252,7 +294,8 @@ class CourseEditor:
         self.buffer = code_buffer(self.editor, source)
         self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
                                          vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
-                                         min_content_height=184)
+                                         min_content_height=max(184, min(316, 44 + 18 * self.buffer.get_line_count())),
+                                         overlay_scrolling=False)
         self.scroll.set_child(self.editor)
         self.gutter = css(Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
                                       wrap_mode=Gtk.WrapMode.NONE, justification=Gtk.Justification.RIGHT,
@@ -267,6 +310,12 @@ class CourseEditor:
         numbers.set_vadjustment(self.scroll.get_vadjustment())
         self.widget = css(Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL), "dc-editor")
         append(self.widget, numbers, fill(self.scroll))
+        self.range_hint = label("", "dc-muted", wrap=False)
+        self.range_hint.set_visible(False)
+        self.pending_range = 0
+        adjustment = self.scroll.get_vadjustment()
+        adjustment.connect("changed", self.show_range)
+        adjustment.connect("value-changed", self.show_range)
         self.line_count = -1
         self.update_numbers()
         self.buffer.connect("changed", lambda *_: (self.update_numbers(), on_changed(self.value())))
@@ -281,6 +330,20 @@ class CourseEditor:
 
     def set_value(self, value):
         self.buffer.set_text(value)
+
+    def show_range(self, adjustment):
+        # Adjustment signals can fire during allocation. Change siblings afterwards.
+        if not self.pending_range:
+            self.pending_range = GLib.idle_add(self.update_range, adjustment)
+
+    def update_range(self, adjustment):
+        self.pending_range = 0
+        more = adjustment.get_upper() - adjustment.get_page_size()
+        self.range_hint.set_visible(more > 1)
+        if more > 1:
+            pos = adjustment.get_value()
+            direction = "↓" if pos < 1 else ("↑" if pos >= more - 1 else "↕")
+            self.range_hint.set_label(f"{direction} Прокрутка внутри редактора · строк кода {self.buffer.get_line_count()}")
 
     def update_numbers(self):
         count = self.buffer.get_line_count()
@@ -318,9 +381,17 @@ class CourseEditor:
 
 
 class DataclassesCourse(Gtk.Box):
-    def __init__(self, go_home, *, progress_path=None, runtime=None):
+    def __init__(self, go_home, *, progress_path=None, runtime=None, title_slot=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.add_css_class("dc-course")
+        self.paper = True
+        self.add_css_class("dc-paper")
+        self.title_slot = title_slot
+        self.spacer = title_slot.get_next_sibling() if title_slot is not None else None
+        self.top = column(0, "dc-top")
+        self.top.set_valign(Gtk.Align.CENTER)
+        self.top.set_hexpand(True)
+        self.narrow = None
         self.set_vexpand(True)
         self.go_home = go_home
         self.progress = CourseProgress(progress_path)
@@ -354,9 +425,103 @@ class DataclassesCourse(Gtk.Box):
         reading_keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         reading_keys.connect("key-pressed", self.reading_key)
         self.add_controller(reading_keys)
-        append(self, self.header, self.scroll, self.footer)
+        self.sidebar = self.build_sidebar()
+        self.reader = column()
+        append(self.reader, self.header, self.scroll, self.footer)
+        self.append(append(row(), self.sidebar, fill(self.reader)))
+        self.add_tick_callback(self.resize_reader)
         self.connect("unmap", self.on_unmap)
         self.show_index()
+
+    def build_sidebar(self):
+        contents = column(0, "dc-syllabus")
+        contents.append(btn(self.course["title"], self.show_index, "dc-course-name"))
+        self.lesson_links = []
+        for i, (m, j, lesson) in enumerate(self.lessons):
+            if not j:
+                title = label(f"{m+1}  {self.modules[m]['title']}", "dc-group", wrap=False)
+                title.set_ellipsize(Pango.EllipsizeMode.END)
+                title.set_tooltip_text(self.modules[m]["title"])
+                contents.append(title)
+            link = btn("", lambda i=i: self.show_step(i, 0), "dc-link")
+            caption = label(f"{m+1}.{j+1}  {lesson['title']}", wrap=False)
+            caption.set_ellipsize(Pango.EllipsizeMode.END)
+            link.set_child(caption)
+            link.set_tooltip_text(lesson["title"])
+            self.lesson_links.append(link)
+            contents.append(link)
+        panel = css(Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      min_content_width=240), "dc-side")
+        panel.set_size_request(236, -1)
+        panel.set_child(contents)
+        return panel
+
+    def resize_reader(self, *_):
+        narrow = self.get_root().get_width() < 990 if self.get_root() else True
+        if self.narrow != narrow:
+            self.narrow = narrow
+            self.place_header()
+        return True
+
+    def place_header(self):
+        active = self.paper and self.current is not None
+        compact = bool(self.paper and self.narrow)
+        (self.add_css_class if compact else self.remove_css_class)("dc-small")
+        frame = self.content.get_parent()
+        layout = frame.get_layout_manager()
+        layout.limit = 1024 if compact else 840
+        frame.queue_resize()
+        self.sidebar.set_visible(active and not self.narrow)
+        self.top.set_visible(active and not self.narrow)
+        if active:
+            self.compact.set_visible(bool(self.narrow))
+            self.modules_button.set_visible(bool(self.narrow))
+        if self.title_slot is not None:
+            bar = self.title_slot.get_parent()
+            if active:
+                bar.add_css_class("dc-blackbar")
+                if not self.top.get_parent():
+                    bar.insert_child_after(self.top, self.title_slot)
+            else:
+                bar.remove_css_class("dc-blackbar")
+                if self.top.get_parent():
+                    bar.remove(self.top)
+            self.title_slot.set_visible(not active)
+            if self.spacer:
+                self.spacer.set_hexpand(not active or bool(self.narrow))
+
+    def switch_palette(self):
+        self.paper = not self.paper
+        (self.add_css_class if self.paper else self.remove_css_class)("dc-paper")
+        self.show_index()
+
+    def paper_heading(self, number, lesson, i, j):
+        self.compact = row(12, "dc-compact")
+        controls = row(16)
+        controls.set_halign(Gtk.Align.CENTER)
+        for glyph, target in [("‹", self.previous(i,j)), ("›", self.next(i,j))]:
+            arrow = btn(glyph, lambda target=target: self.show_step(*target), "dc-arrow")
+            arrow.set_sensitive(target is not None)
+            arrow.set_tooltip_text("Назад" if glyph == "‹" else "Дальше")
+            controls.append(arrow)
+            if glyph == "‹":
+                controls.append(label(f"Шаг {j+1} из {len(lesson['steps'])}"))
+        self.compact.set_halign(Gtk.Align.FILL)
+        controls.set_valign(Gtk.Align.CENTER)
+        self.compact.append(fill(column_with(controls)))
+        self.header.append(self.compact)
+        self.modules_button = btn("☰", self.show_index, "dc-arrow")
+        self.modules_button.set_tooltip_text("Модули")
+        head = label(f"{number} {lesson['title']}", "dc-lesson", wrap=False)
+        head.set_ellipsize(Pango.EllipsizeMode.END)
+        head.set_tooltip_text(lesson["title"])
+        self.progress_label = label(f"{self.count()} / {self.total}", "dc-count", wrap=False)
+        self.progress_label.set_tooltip_text("Пройденные шаги всего курса")
+        self.header.append(append(row(10, "dc-line"), self.modules_button, fill(head), self.progress_label))
+        for pos, link in enumerate(self.lesson_links):
+            (link.add_css_class if pos == i else link.remove_css_class)("dc-active")
+        self.step_strip(self.top if self.title_slot is not None else self.header, lesson, j)
+        self.place_header()
 
     def reading_key(self, _controller, key, _code, modifiers):
         mask = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK
@@ -392,6 +557,14 @@ class DataclassesCourse(Gtk.Box):
         GLib.timeout_add(60, reveal)
 
     def on_unmap(self, *_):
+        if self.title_slot is not None:
+            bar = self.title_slot.get_parent()
+            bar.remove_css_class("dc-blackbar")
+            self.title_slot.set_visible(True)
+            if self.spacer:
+                self.spacer.set_hexpand(True)
+            if self.top.get_parent():
+                bar.remove(self.top)
         self.visible = False
         self.serial += 1
         if self.task is not None:
@@ -424,7 +597,7 @@ class DataclassesCourse(Gtk.Box):
         self.editor = self.output = None
         self.check_button = self.run_button = None
         self.running = False
-        for widget in (self.header, self.content, self.footer):
+        for widget in (self.top, self.header, self.content, self.footer):
             clear(widget)
         self.scroll.get_vadjustment().set_value(0)
 
@@ -449,7 +622,9 @@ class DataclassesCourse(Gtk.Box):
         self.flush_save()
         self.current = None
         self.new_screen()
-        self.screen_header("УЧЕБНЫЙ РЕЖИМ", self.go_home, "На главную")
+        self.place_header()
+        wrapper = self.screen_header("УЧЕБНЫЙ РЕЖИМ", self.go_home, "На главную")
+        wrapper.get_first_child().append(btn("Тёмная тема" if self.paper else "Светлая тема", self.switch_palette, "dc-quiet"))
         hours, minutes = divmod(sum(lesson["minutes"] for _, _, lesson in self.lessons), 60)
         duration = " ".join(part for part in (f"{hours} ч" if hours else "", f"{minutes} мин" if minutes else "") if part)
         append(self.content, label(self.course["title"], "dc-title"),
@@ -489,13 +664,15 @@ class DataclassesCourse(Gtk.Box):
             self.lesson_entries[lesson["id"]] = entry
 
     def step_strip(self, header, module, selected):
-        track = row(4, "dc-track")
+        track = row(2 if self.paper else 4, "dc-track")
         for j, other in enumerate(module["steps"]):
             flags = [name for name, applies in (
                 ("dc-current", j == selected), ("dc-passed", other["id"] in self.progress.passed)
             ) if applies]
             suffix = " ✓" if other["id"] in self.progress.passed else ""
             chip = btn(f"{j+1:02d}{suffix}", lambda j=j: self.show_step(self.current[0], j), "dc-chip", *flags)
+            if self.paper:
+                chip.set_label({"theory": "", "code": "›_"}.get(other["kind"], "?"))
             plain_title = other["title"].replace("`", "").replace("**", "")
             detail = f"Шаг {j+1}. {STEP_NAMES[other['kind']]}. {plain_title}"
             chip.update_property([Gtk.AccessibleProperty.LABEL], [detail])
@@ -508,7 +685,7 @@ class DataclassesCourse(Gtk.Box):
         scroller.set_child(track)
         header.append(scroller)
         def reveal():
-            if self.current and self.current[1] == selected and self.focused_chip.get_mapped():
+            if self.current and self.current[1] == selected and self.focused_chip.get_parent() is track and self.focused_chip.get_mapped():
                 ok, bounds = self.focused_chip.compute_bounds(track)
                 if ok:
                     adjustment = scroller.get_hadjustment()
@@ -516,7 +693,7 @@ class DataclassesCourse(Gtk.Box):
                     if edge > adjustment.get_value() + adjustment.get_page_size():
                         adjustment.set_value(edge - adjustment.get_page_size() + 4)
             return False
-        GLib.idle_add(reveal)
+        GLib.timeout_add(70, reveal)
 
     def show_step(self, lesson_index, step_index):
         self.flush_save()
@@ -531,11 +708,18 @@ class DataclassesCourse(Gtk.Box):
         number = f"{module.get('number', module_index + 1)}.{lesson.get('number', lesson_in_module + 1)}"
         section = (f"УРОК {number}" if "lessons" in module
                    else f"МОДУЛЬ {module_index + 1} ИЗ {len(self.modules)}")
-        header = self.screen_header(section, self.show_index, "Модули")
-        self.step_strip(header, lesson, step_index)
+        if self.paper:
+            self.paper_heading(number, lesson, lesson_index, step_index)
+        else:
+            header = self.screen_header(section, self.show_index, "Модули")
+            self.step_strip(header, lesson, step_index)
         heading = append(column(5, "dc-lesson-heading"),
                          label(f"Шаг {step_index + 1} из {len(lesson['steps'])}  ·  {STEP_NAMES[step['kind']]}", "dc-muted"),
                          lesson_text(step["title"], "dc-title", role=Gtk.AccessibleRole.HEADING))
+        if self.paper:
+            heading.get_first_child().set_visible(False)
+            if step["kind"] != "theory":
+                heading.get_last_child().add_css_class("dc-task-title")
         self.content.append(heading)
         if self.progress.error:
             self.content.append(label(self.progress.error, "dc-warning"))
@@ -545,6 +729,11 @@ class DataclassesCourse(Gtk.Box):
             append(self.content, lesson_text(step["prompt"], "dc-body"))
             if step.get("snippet"):
                 self.content.append(readonly_code(step["snippet"]))
+            if self.paper:
+                self.answer_card = column(9, "dc-answer")
+                self.content.append(self.answer_card)
+            else:
+                self.answer_card = self.content
             if step["kind"] in {"single", "multiple"}:
                 self.render_choices()
             elif step["kind"] == "match":
@@ -553,6 +742,7 @@ class DataclassesCourse(Gtk.Box):
                 self.render_output()
             elif step["kind"] == "code":
                 self.render_code()
+
         self.feedback = column(8, "dc-feedback")
         self.feedback.set_focusable(True)
         self.feedback.set_visible(False)
@@ -578,6 +768,9 @@ class DataclassesCourse(Gtk.Box):
                 widget = code_example
             elif kind == "h":
                 widget = lesson_text(block["text"], "dc-theory-heading", role=Gtk.AccessibleRole.HEADING)
+                if self.paper:
+                    widget.set_xalign(.5)
+                    widget.set_justify(Gtk.Justification.CENTER)
             elif kind in {"ol", "ul"}:
                 widget = lesson_list(block["items"], ordered=kind == "ol")
             elif kind == "table":
@@ -594,7 +787,7 @@ class DataclassesCourse(Gtk.Box):
 
     def render_choices(self):
         single = self.step["kind"] == "single"
-        self.content.append(label("Выберите один вариант" if single else "Выберите все подходящие варианты", "dc-muted"))
+        self.answer_card.append(label("Выберите один вариант" if single else "Выберите все подходящие варианты", "dc-muted"))
         self.choice_buttons = []
         group = None
         for choice in self.step["choices"]:
@@ -605,7 +798,7 @@ class DataclassesCourse(Gtk.Box):
                 choice_widget.set_group(group)
             group = group or choice_widget
             self.choice_buttons.append(choice_widget)
-            self.content.append(choice_widget)
+            self.answer_card.append(choice_widget)
 
     def on_choice(self, widget):
         if widget.get_active():
@@ -633,7 +826,7 @@ class DataclassesCourse(Gtk.Box):
             dropdown.set_hexpand(True)
             panel.append(dropdown)
             self.matching.append(dropdown)
-            self.content.append(panel)
+            self.answer_card.append(panel)
 
     def on_match(self, *_):
         if self.check_button is not None:
@@ -651,7 +844,7 @@ class DataclassesCourse(Gtk.Box):
         scroller = css(Gtk.ScrolledWindow(min_content_height=90,
                                           hscrollbar_policy=Gtk.PolicyType.NEVER), "dc-editor")
         scroller.set_child(self.output)
-        self.content.append(scroller)
+        self.answer_card.append(scroller)
 
     def on_output_change(self, buffer):
         if self.check_button is not None:
@@ -659,24 +852,28 @@ class DataclassesCourse(Gtk.Box):
         self.clear_feedback()
 
     def render_code(self):
-        append(self.content, label(self.step["signature"], "dc-signature"),
+        append(self.answer_card, label(self.step["signature"], "dc-signature"),
                label("Пример", "dc-section-title"),
                readonly_code(self.step["sample"]))
         if "sample_output" in self.step:
-            self.content.append(readonly_output(self.step["sample_output"], "Вывод"))
+            self.answer_card.append(readonly_output(self.step["sample_output"], "Вывод"))
         start = self.progress.drafts.get(self.step["id"], self.step["starter"])
         top = row(8, "dc-editor-top")
         append(top, fill(label("Редактор Python", "dc-section-title")),
                btn("Вернуть шаблон", self.reset_editor, "dc-quiet"))
-        self.content.append(top)
+        self.answer_card.append(top)
         self.editor = CourseEditor(start, self.edit_code, lambda: self.submit(True), lambda: self.submit(False))
-        self.content.append(self.editor.widget)
+        if self.paper and self.narrow:
+            lines = self.editor.buffer.get_line_count()
+            self.editor.scroll.set_min_content_height(max(210, min(406, 42 + 21 * lines)))
+        self.answer_card.append(self.editor.range_hint)
+        self.answer_card.append(self.editor.widget)
         hint = css(Gtk.Expander(label="Подсказка"), "dc-hint")
         hint.set_child(lesson_text(self.step["hint"], "dc-note"))
-        append(self.content, hint,
+        append(self.answer_card, hint,
                label("Tab — отступ   ·   Ctrl+Enter — проверить   ·   Ctrl+Shift+Enter — запустить", "dc-muted"))
         if not self.package_ready():
-            self.content.append(label("В этой сборке нет изолированного Python. Редактор сохраняет черновик, проверка отключена.", "dc-warning"))
+            self.answer_card.append(label("В этой сборке нет изолированного Python. Редактор сохраняет черновик, проверка отключена.", "dc-warning"))
 
     def edit_code(self, value):
         if self.current is None:
@@ -721,7 +918,11 @@ class DataclassesCourse(Gtk.Box):
                 strip.append(self.run_button)
             self.check_button = btn("Проверить", lambda: self.submit(True), "dc-primary")
             self.check_button.set_sensitive(self.step["kind"] == "code" and self.package_ready())
-            strip.append(self.check_button)
+            if self.paper:
+                self.check_button.set_halign(Gtk.Align.START)
+                self.answer_card.append(self.check_button)
+            else:
+                strip.append(self.check_button)
         self.next_button = btn("Дальше" if self.next(i, j) else "К модулям",
                                lambda: self.advance(i, j),
                                "dc-primary" if self.step["kind"] == "theory" else "dc-quiet")
@@ -756,7 +957,8 @@ class DataclassesCourse(Gtk.Box):
         self.progress.passed.add(self.step["id"])
         self.flush_save(True)
         self.progress_label.set_label(f"{self.count()} / {self.total}")
-        self.focused_chip.set_label(f"{self.current[1] + 1:02d} ✓")
+        if not self.paper:
+            self.focused_chip.set_label(f"{self.current[1] + 1:02d} ✓")
         self.focused_chip.add_css_class("dc-passed")
         if self.check_button is not None:
             self.check_button.remove_css_class("dc-primary")
@@ -792,23 +994,40 @@ class DataclassesCourse(Gtk.Box):
         if output:
             self.feedback.append(readonly_output(output))
         self.feedback.set_visible(True)
-        if self.step["kind"] == "code" and self.footer_status is not None:
+        if self.paper:
+            # After replacing the previous answer the label may wrap onto more lines.
+            # Reserve the actual Pango height at the allocated content width.
+            serial = self.serial
+            def fit_detail():
+                if self.serial != serial or not self.feedback.get_visible():
+                    return False
+                current = self.feedback.get_first_child()
+                while current:
+                    if isinstance(current, Gtk.Label) and current.get_width():
+                        height = current.get_layout().get_pixel_size()[1]
+                        current.set_size_request(-1, height + 2)
+                    current = current.get_next_sibling()
+                return False
+            GLib.timeout_add(65, fit_detail)
+        if (self.paper or self.step["kind"] == "code") and self.footer_status is not None:
             for name in ("ok", "bad", "neutral"):
                 self.footer_status.remove_css_class("dc-text-" + name)
             self.footer_status.add_css_class("dc-text-" + status)
             completed = f" · {sum(case['passed'] for case in cases)} из {len(cases)} проверок" if cases else ""
             self.footer_status.set_label((summary or title) + completed)
-            # Delay until the newly visible result has an allocation.
+            if self.step["kind"] != "code":
+                self.feedback.grab_focus()
+            # Wait for the viewport to finish its own keyboard focus scroll.
             generation = self.serial
             def scroll_to_result():
                 if generation == self.serial and self.feedback.get_visible():
-                    bounds_ok, bounds = self.feedback.compute_bounds(self.content)
+                    bounds_ok, bounds = self.feedback.compute_bounds(self.scroll)
                     if bounds_ok:
-                        at = bounds.get_y()
                         adjustment = self.scroll.get_vadjustment()
-                        adjustment.clamp_page(at, at + min(bounds.get_height() + 8, adjustment.get_page_size()))
+                        at = adjustment.get_value() + bounds.get_y()
+                        adjustment.set_value(min(at - 8, at + bounds.get_height() + 12 - adjustment.get_page_size()))
                 return False
-            GLib.timeout_add(60, scroll_to_result)
+            GLib.timeout_add(170, scroll_to_result)
         else:
             self.feedback.grab_focus()
 

@@ -437,12 +437,12 @@
       {
         "label": "Сбрасывает поток в каждой точке даже при reset=False",
         "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
-        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+        "failed_check": "Содержимое серий без сброса"
       },
       {
         "label": "Один генератор на все режимы",
         "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    rng = Random(seed)\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
-        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+        "failed_check": "Содержимое серий без сброса"
       },
       {
         "label": "Не делает сброс при reset=True",
@@ -457,7 +457,7 @@
       {
         "label": "Заранее сортирует уровни",
         "source": "from dataclasses import dataclass, replace\nfrom math import tau\n\n@dataclass(frozen=True)\nclass RunInput:\n    N: int\n    fs: int\n    dphi: float\n    main_seed: int = 42\n\n@dataclass(frozen=True)\nclass Prepared:\n    plan: RunInput\n    time_vector: tuple[float, ...]\n    source_vector: tuple[float, ...]\n\ndef prepare(plan):\n    times = tuple(i / plan.fs for i in range(plan.N))\n    count = int(tau / plan.dphi)\n    angles = tuple(i * tau / count for i in range(count))\n    return Prepared(plan, times, angles)\nfrom random import Random\n\ndef point_samples(prepared, level, rng, M, repeats):\n    # Один условный ряд на датчик в этом учебном опыте.\n    return [\n        [[level + rng.randint(-3, 3) for _ in prepared.time_vector] for _ in range(M)]\n        for _ in range(repeats)\n    ]\n\ndef compare(prepared, levels, count, *, reset):\n    seed = prepared.plan.main_seed\n    report = {\n        \"time_vector\": prepared.time_vector,\n        \"source_vector\": prepared.source_vector,\n    }\n    levels.sort()\n    for key, M, repeats in ((\"array\", count, 1), (\"single\", 1, count)):\n        rng = Random(seed)\n        series = []\n        for level in levels:\n            if reset:\n                rng = Random(seed)\n            samples = point_samples(prepared, level, rng, M, repeats)\n            series.append({\"level\": level, \"samples\": samples})\n        report[key] = {\"M\": M, \"single_sensor_count\": repeats, \"series\": series}\n    return report",
-        "failed_check": "Обе последовательные серии совпали со старым расчётом"
+        "failed_check": "Содержимое серий без сброса"
       }
     ]
   },
@@ -503,6 +503,62 @@
         "name": "Использовать устаревший dt",
         "source": "def change_rate(cfg, rate):\n    if type(rate) is not int or rate < 1:\n        raise ValueError('fs')\n    return {**cfg, 'fs': rate}\n\n\ndef interval(cfg):\n    return cfg['dt']",
         "failed_check": "Одна формула, две частоты"
+      }
+    ]
+  },
+  "config_first_edition": {
+    "reference": "def edition(book, pages):\n    other = book.copy()\n    other['pages'] = pages\n    return other",
+    "misconceptions": [
+      {
+        "name": "Два имени одного словаря",
+        "source": "def edition(book, pages):\n    book['pages'] = pages\n    return book",
+        "status": "failed",
+        "failed_check": "Исходный словарь"
+      },
+      {
+        "name": "Без замены",
+        "source": "def edition(book, pages):\n    return book.copy()",
+        "status": "failed",
+        "failed_check": "Число страниц"
+      }
+    ]
+  },
+  "config_first_book": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    pages: int\n\n    def remaining(self, read):\n        return self.pages - read",
+    "misconceptions": [
+      {
+        "name": "Возвращено прочитанное",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    pages: int\n\n    def remaining(self, read):\n        return read",
+        "status": "failed",
+        "failed_check": "Часть книги"
+      },
+      {
+        "name": "Меняет книгу",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    pages: int\n\n    def remaining(self, read):\n        self.pages -= read\n        return self.pages",
+        "status": "failed",
+        "failed_check": "Повторный вызов"
+      }
+    ]
+  },
+  "config_first_pair": {
+    "reference": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    pages: int\n\nfirst = Book('Каштанка', 64)\nsecond = Book('Каштанка', 80)",
+    "misconceptions": [
+      {
+        "name": "Одна книга с двумя именами",
+        "source": "from dataclasses import dataclass\n\n@dataclass\nclass Book:\n    title: str\n    pages: int\n\nfirst = Book('Каштанка', 64)\nsecond = first\nsecond.pages = 80",
+        "status": "failed",
+        "failed_check": "Два экземпляра"
+      }
+    ]
+  },
+  "config_first_film": {
+    "reference": "from dataclasses import dataclass\n@dataclass\nclass Film:\n    name: str\n    minutes: int\nfirst = Film('Маяк',75)\nsecond = Film('Парус',75)\n",
+    "misconceptions": [
+      {
+        "name": "Два имени",
+        "source": "from dataclasses import dataclass\n@dataclass\nclass Film:\n    name: str\n    minutes: int\nfirst = Film('Маяк',75)\nsecond = first",
+        "status": "failed",
+        "failed_check": "Два разных фильма"
       }
     ]
   }

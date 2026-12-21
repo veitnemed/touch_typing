@@ -70,7 +70,7 @@ class ReaderWindowTest(CourseWindowTest):
         for _ in range(10):
             yield
         assert longest.has_focus() and longest.get_selection_bounds()
-        assert table.get_width() <= academy.content.get_width() <= 840
+        assert table.get_width() <= academy.content.get_width() <= (1024 if academy.narrow else 840)
         if self.window_size[0] <= 960:
             assert longest.get_layout().get_line_count() > 1
         self.capture("reader-04-authored-table.png")
@@ -96,9 +96,9 @@ class ReaderWindowTest(CourseWindowTest):
         yield from self.chord("Enter")
         assert academy.current == first
         authored = styled(academy.content, "dc-body")
-        assert any("Номер текущей попытки" in widget.get_text() for widget in authored)
-        assert any(candidate.get_text() == "Словарь"
-                   for candidate in styled(academy.content, "dc-table-data"))
+        assert any("Сколько страниц в «Каштанке»" in widget.get_text() for widget in authored)
+        assert "64" in self.text_views(academy.content)
+        assert any("print(book['pages'])" in text for text in self.text_views(academy.content))
         self.capture("reader-00-config-first.png")
         academy.show_index()
         # Exercise all new block types even with older course data. This never
@@ -126,7 +126,7 @@ class ReaderWindowTest(CourseWindowTest):
         assert sum(cell.has_css_class("dc-table-col-rule") for cell in (*headers, *cells)) == 8
         longest = max(cells, key=lambda cell: len(cell.get_text()))
         assert longest.get_layout().get_line_count() > 1, longest.get_text()
-        assert table.get_width() <= academy.content.get_width() <= 840
+        assert table.get_width() <= academy.content.get_width() <= (1024 if academy.narrow else 840)
         h = academy.scroll.get_hadjustment()
         assert h.get_upper() - h.get_page_size() <= 1
 
@@ -184,7 +184,7 @@ class ReaderWindowTest(CourseWindowTest):
         assert self.status() == "Решение принято", self.status()
         assert "config_first_dictionary" in academy.progress.passed
         self.capture("reader-06-dictionary-accepted.png")
-        print("PASS rich reader: dark theme, code/output, lists, callout, table wrap and keyboard selection, "
+        print("PASS rich reader: light theme, code/output, lists, callout, table wrap and keyboard selection, "
               "PageDown/PageUp, next step and retained progress.", flush=True)
 
 

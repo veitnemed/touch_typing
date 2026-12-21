@@ -2328,7 +2328,8 @@ class Studio(Gtk.Application):
             if not self.course_styles_installed:
                 install_course_styles()
                 self.course_styles_installed = True
-            self.course_view = DataclassesCourse(lambda: self.navigate(self.utility_return))
+            self.course_view = DataclassesCourse(lambda: self.navigate(self.utility_return),
+                                                 title_slot=self.header_version)
             self.body.append(expand(self.course_view, True))
             return
         if page == "selection-live":
