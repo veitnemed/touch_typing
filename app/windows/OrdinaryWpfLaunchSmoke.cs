@@ -2411,7 +2411,8 @@ internal static partial class LiveUiSmoke
             var frame = window.Current.BoundingRectangle;
             var title = Find("ShortcutPresetTitle").Current.BoundingRectangle;
             return !save.Current.IsOffscreen && !bounds.IsEmpty && frame.Contains(bounds) &&
-                !title.IsEmpty && bounds.Bottom <= title.Top && bounds.Left > frame.Left + frame.Width / 2;
+                !title.IsEmpty && bounds.Bottom <= title.Top && bounds.Left > frame.Left + frame.Width / 2 &&
+                bounds.Top >= Find("ReferenceNavigation").Current.BoundingRectangle.Bottom;
         }, "save fits in the right side of the preset header above the title field");
     }
 
@@ -2430,12 +2431,17 @@ internal static partial class LiveUiSmoke
             }, "both shortcut actions scroll into view");
             var add = Find("ShortcutPresetAddItem").Current.BoundingRectangle;
             var create = Find("ShortcutPresetCreateCommand").Current.BoundingRectangle;
-            var tools = Find("ShortcutPresetToolsCard").Current.BoundingRectangle;
+            // The decorative WPF Border has no automation peer. The title
+            // input spans the same content column as the two action buttons.
+            var fieldBounds = Find("ShortcutPresetTitle").Current.BoundingRectangle;
             var frame = window.Current.BoundingRectangle;
             Check(!add.IsEmpty && !create.IsEmpty && frame.Contains(add) && frame.Contains(create) &&
                 Math.Abs(add.Top - create.Top) < 2 && Math.Abs(add.Width - create.Width) < 2 &&
-                !tools.IsEmpty && add.Left >= tools.Left && create.Right <= tools.Right && add.Right <= create.Left,
+                !fieldBounds.IsEmpty && Math.Abs(add.Left - fieldBounds.Left) < 2 &&
+                Math.Abs(create.Right - fieldBounds.Right) < 2 && add.Right <= create.Left,
                 "the two shortcut actions share a row evenly without overlap inside the tools card");
+            CaptureReferenceFrame("ordinary-wpf-shortcut-actions");
+            RevealShortcutPresetHeader();
         }
         Invoke("ShortcutPresetRecordKeys");
         Until(delegate { return Visible("ShortcutPresetCapture") && Find("ShortcutPresetCapture").Current.HasKeyboardFocus; },

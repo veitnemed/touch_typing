@@ -29,10 +29,19 @@ class WindowsCheckGroups(unittest.TestCase):
 
     def test_isolated_groups_cover_every_script_once(self):
         all_scripts = self.scripts()
-        self.assertEqual(len(all_scripts), 4)
+        self.assertCountEqual(all_scripts, [
+            "Test-SelectionTraining.ps1", "Test-OrdinaryWpfLaunch.ps1",
+            "Test-TypingReview.ps1", "Test-MenuEngineTransport.ps1", "test_course_reader.py",
+        ])
         editor = self.scripts("editor")
         self.assertEqual(editor, ["Test-SelectionTraining.ps1"])
         desktop = self.scripts("desktop")
+        self.assertIn("test_course_reader.py", desktop)
+        course = self.root / "course"
+        self.runner.assert_any_call(
+            [str(course / "python/python.exe"), "-IB", "-X", "utf8",
+             str(check.ROOT / "app/windows/test_course_reader.py"), str(course)],
+            check=True, timeout=150)
         self.assertCountEqual(editor + desktop, all_scripts)
         self.assertFalse(set(editor).intersection(desktop))
 
