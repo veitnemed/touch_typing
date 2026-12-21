@@ -102,7 +102,10 @@ internal static partial class LiveUiSmoke
                 }
                 return false;
             }, "course from the packaged Windows menu", 30000);
-            reader.CloseMainWindow();
+            // The WPF process started the reader. Retain its handle before
+            // requesting shutdown so ExitCode remains available after exit.
+            Check(reader.Handle != IntPtr.Zero, "course launched via Windows menu");
+            Check(reader.CloseMainWindow(), "course accepted a normal close request");
             Check(reader.WaitForExit(10000) && reader.ExitCode == 0, "course standalone window closed cleanly");
             reader.Dispose();
             courseChecked = true;

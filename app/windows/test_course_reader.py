@@ -1,6 +1,7 @@
 """Run using the bundled interpreter on a disposable desktop with the staged reader."""
 from pathlib import Path
 import os
+import subprocess
 import sys
 import time
 import tempfile
@@ -100,18 +101,26 @@ def smoke():
         assert app.status["text"] == label, (app.status["text"],app.doc.get("response","end"),errors)
     assert not errors, errors
     app.close()
+    subprocess.run([sys.executable, "-IB", "-X", "utf8", str(Path(__file__).resolve()),
+                    sys.argv[1], "--restore"], timeout=30, check=True)
+
+
+def restore():
     root = tk.Tk()
     app = Reader(root)
     root.update()
     assert app.index==5 and app.editor.get("1.0","end-1c")==DRAFT
     assert len(app.progress.passed)==41 and app.item["id"] in app.progress.passed
-    print("PASS keyboard events, invalid syntax, wrong, correct, profile reload")
+    print("PASS keyboard events, invalid syntax, wrong, correct, profile reload in a fresh process")
     app.close()
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(sys.argv[1]).resolve()))
     from reader import Reader
+    if sys.argv[2:] == ["--restore"]:
+        restore()
+        sys.exit(0)
     with tempfile.TemporaryDirectory() as temp:
         os.environ["NABIRASHKA_DEV_PROFILE"] = temp
         smoke()
