@@ -299,11 +299,18 @@ class RuntimeCourseTest(unittest.TestCase):
                 for step in lesson["steps"]:
                     if step["kind"] == "theory":
                         blocks = step["blocks"]
-                        for program, output in zip(blocks, blocks[1:]):
+                        for pos, (program, output) in enumerate(zip(blocks, blocks[1:])):
                             if (program["type"], output["type"]) != ("code", "output"):
                                 continue
                             with self.subTest(step=step["id"], program=program["text"][:40]):
-                                observed = run_code(program["text"], runtime=RUNTIME_DIR)
+                                source = program["text"]
+                                if step["id"] == "piling52_legacy_baseline" and source.startswith("raw ="):
+                                    definitions = blocks[pos - 1]
+                                    self.assertEqual(definitions["fold"], "Исходный расчёт")
+                                    self.assertIn("def legacy_compare", definitions["text"])
+                                    self.assertNotIn("raw =", definitions["text"])
+                                    source = definitions["text"] + "\n\n" + source
+                                observed = run_code(source, runtime=RUNTIME_DIR)
                                 self.assertEqual(observed["status"], "ran", observed)
                                 self.assertEqual(text_answer(observed["output"]), text_answer(output["text"]))
                             witnessed += 1

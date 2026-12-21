@@ -105,8 +105,11 @@ def clear(parent):
 class _ClampLayout(Gtk.LayoutManager):
     limit = 840
 
-    def inner(self, width):
-        padding = 14 if width < 640 else 28
+    def inner(self, width, child):
+        # Keep the narrower margins if wider ones would squeeze the controls
+        # below their minimum, including during GTK's measurement pass.
+        minimum = child.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+        padding = 14 if width < max(640, minimum + 56) else 28
         return min(self.limit, max(1, width - padding * 2))
 
     def do_get_request_mode(self, _widget):
@@ -117,10 +120,10 @@ class _ClampLayout(Gtk.LayoutManager):
         if orientation == Gtk.Orientation.HORIZONTAL:
             minimum, natural, _, _ = child.measure(orientation, -1)
             return minimum + 28, max(minimum + 28, min(self.limit, natural) + 56), -1, -1
-        return child.measure(orientation, self.inner(for_size) if for_size >= 0 else -1)
+        return child.measure(orientation, self.inner(for_size, child) if for_size >= 0 else -1)
 
     def do_allocate(self, widget, width, height, baseline):
-        available = self.inner(width)
+        available = self.inner(width, widget.get_first_child())
         shift = Graphene.Point()
         shift.init(float((width - available) // 2), 0.0)
         widget.get_first_child().allocate(available, height, baseline, Gsk.Transform.new().translate(shift))
@@ -765,7 +768,11 @@ class DataclassesCourse(Gtk.Box):
                 code_example = append(column(6, "dc-example"),
                                       label("Python", "dc-example-caption"),
                                       readonly_code(block["text"]))
-                widget = code_example
+                if block.get("fold"):
+                    widget = css(Gtk.Expander(label=block["fold"]), "dc-hint")
+                    widget.set_child(code_example)
+                else:
+                    widget = code_example
             elif kind == "h":
                 widget = lesson_text(block["text"], "dc-theory-heading", role=Gtk.AccessibleRole.HEADING)
                 if self.paper:
@@ -862,6 +869,7 @@ class DataclassesCourse(Gtk.Box):
         append(top, fill(label("Редактор Python", "dc-section-title")),
                btn("Вернуть шаблон", self.reset_editor, "dc-quiet"))
         self.answer_card.append(top)
+        self.answer_card.append(label("Tab — отступ · Ctrl+Tab — выйти к подсказке · Пробел — раскрыть её", "dc-muted"))
         self.editor = CourseEditor(start, self.edit_code, lambda: self.submit(True), lambda: self.submit(False))
         if self.paper and self.narrow:
             lines = self.editor.buffer.get_line_count()
@@ -871,7 +879,7 @@ class DataclassesCourse(Gtk.Box):
         hint = css(Gtk.Expander(label="Подсказка"), "dc-hint")
         hint.set_child(lesson_text(self.step["hint"], "dc-note"))
         append(self.answer_card, hint,
-               label("Tab — отступ   ·   Ctrl+Enter — проверить   ·   Ctrl+Shift+Enter — запустить", "dc-muted"))
+               label("Ctrl+Enter — проверить   ·   Ctrl+Shift+Enter — запустить", "dc-muted"))
         if not self.package_ready():
             self.answer_card.append(label("В этой сборке нет изолированного Python. Редактор сохраняет черновик, проверка отключена.", "dc-warning"))
 
@@ -903,6 +911,25 @@ class DataclassesCourse(Gtk.Box):
         dialog.connect("response", on_response)
         dialog.present()
 
+    def focus_code(self):
+        self.editor.focus()
+        editor = self.editor
+        editor.editor.scroll_mark_onscreen(editor.buffer.get_insert())
+
+        # GTK scrolls both viewports after moving focus. Keep the insertion
+        # line clear of the footer, including the last line of a long draft.
+        def reveal_editor():
+            if editor is self.editor and editor.editor.has_focus():
+                ok, bounds = editor.widget.compute_bounds(self.scroll)
+                if ok:
+                    area = self.scroll.get_vadjustment()
+                    bottom = bounds.get_y() + bounds.get_height()
+                    if bottom > area.get_page_size() - 12:
+                        area.set_value(area.get_value() + bottom - area.get_page_size() + 12)
+            return False
+
+        GLib.timeout_add(100, reveal_editor)
+
     def render_actions(self, i, j):
         wrapper = column(7, "dc-footer-inner")
         strip = row(8, "dc-actions")
@@ -913,12 +940,13 @@ class DataclassesCourse(Gtk.Box):
         strip.append(fill(self.footer_status))
         if self.step["kind"] != "theory":
             if self.step["kind"] == "code":
+                strip.append(btn("К коду", self.focus_code, "dc-quiet"))
                 self.run_button = btn("Запустить", lambda: self.submit(False), "dc-quiet")
                 self.run_button.set_sensitive(self.package_ready())
                 strip.append(self.run_button)
             self.check_button = btn("Проверить", lambda: self.submit(True), "dc-primary")
             self.check_button.set_sensitive(self.step["kind"] == "code" and self.package_ready())
-            if self.paper:
+            if self.paper and self.step["kind"] != "code":
                 self.check_button.set_halign(Gtk.Align.START)
                 self.answer_card.append(self.check_button)
             else:
@@ -1014,7 +1042,10 @@ class DataclassesCourse(Gtk.Box):
                 self.footer_status.remove_css_class("dc-text-" + name)
             self.footer_status.add_css_class("dc-text-" + status)
             completed = f" · {sum(case['passed'] for case in cases)} из {len(cases)} проверок" if cases else ""
-            self.footer_status.set_label((summary or title) + completed)
+            if self.step["kind"] == "code" and self.narrow:
+                self.footer_status.set_label(summary.partition(":")[0] if summary else title)
+            else:
+                self.footer_status.set_label((summary or title) + completed)
             if self.step["kind"] != "code":
                 self.feedback.grab_focus()
             # Wait for the viewport to finish its own keyboard focus scroll.

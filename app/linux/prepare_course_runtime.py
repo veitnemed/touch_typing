@@ -14,6 +14,10 @@ NPM_SHA512 = "HPAJPGMGRU2eBcXbOfyCnqiTUBrXNGJv0hkXaFXk6TQSRYEP2OVrdHE/JKbR2aTXe+
 PYTHON = "https://raw.githubusercontent.com/python/cpython/v3.12.0/LICENSE"
 PYTHON_SHA256 = "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
 WHEELS = {
+    "windows-x64": (
+        "https://files.pythonhosted.org/packages/8c/77/4ab35eab43a4c333c19b41c6150335444b95cb45069959e3ea73b3b6ad7b/wasmtime-51.0.0-py3-none-win_amd64.whl",
+        "ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49",
+    ),
     "linux-x64": (
         "https://files.pythonhosted.org/packages/37/86/b15ec450e98047a9a468f6c883ebe3fba259ea6ddd2503f20aa450c3e957/wasmtime-51.0.0-py3-none-manylinux1_x86_64.whl",
         "cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c",
@@ -74,5 +78,5 @@ def main(destination, arch):
 
 if __name__ == "__main__":
     if len(sys.argv) not in {2, 3}:
-        raise SystemExit("Использование: prepare_course_runtime.py НОВАЯ_ПАПКА [linux-x64|linux-arm64]")
+        raise SystemExit("Использование: prepare_course_runtime.py НОВАЯ_ПАПКА [linux-x64|linux-arm64|windows-x64]")
     main(Path(sys.argv[1]).absolute(), sys.argv[2] if len(sys.argv) == 3 else "linux-x64")

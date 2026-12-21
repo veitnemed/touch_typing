@@ -35,6 +35,7 @@ internal static partial class LiveUiSmoke
               "Tab from the local card reaches its original");
     }
 
+    private static bool courseChecked;
     private static bool storyAuditDashboardCaptured, storyAuditProgressCaptured, storyAuditSettingsCaptured;
 
     private static void AttachOrdinaryWpf(string executable, bool hasTrainingHistory)
@@ -83,6 +84,30 @@ internal static partial class LiveUiSmoke
               "visible ordinary Live catalog");
         string destination = hasLockedShell ? "ReferenceNav-settings" : hasTrainingHistory ? "ReferenceNav-history" : "ReferenceNav-journey";
         CheckMainNavigation(destination);
+        if (!courseChecked)
+        {
+            string host = Path.Combine(Path.GetDirectoryName(executable), "course", "python", "pythonw.exe");
+            Invoke("ReferenceNav-dataclass");
+            Process reader = null;
+            Until(delegate {
+                foreach (var candidate in Process.GetProcessesByName("pythonw"))
+                {
+                    if (candidate.MainWindowHandle != IntPtr.Zero &&
+                        candidate.MainWindowTitle.Contains("dataclass") &&
+                        String.Equals(candidate.MainModule.FileName, host, StringComparison.OrdinalIgnoreCase))
+                    {
+                        reader = candidate;
+                        return true;
+                    }
+                }
+                return false;
+            }, "course from the packaged Windows menu", 30000);
+            reader.CloseMainWindow();
+            Check(reader.WaitForExit(10000) && reader.ExitCode == 0, "course standalone window closed cleanly");
+            reader.Dispose();
+            courseChecked = true;
+            Focus();
+        }
     }
 
     private static void CheckPersonalCircle(bool hasTrainingHistory)

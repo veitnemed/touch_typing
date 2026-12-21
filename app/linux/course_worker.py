@@ -9,10 +9,12 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import resource
 import signal
 import sys
 import tempfile
+
+if sys.platform != "win32":
+    import resource
 
 WASM_SHA256 = "e5dc5a398b07b54ea8fdb503bf68fb583d533f10ec3f930963e02b9505f7a763"
 LIMIT = 12_288
@@ -127,8 +129,7 @@ def invoke(runtime, source, checks):
             expressions = [check["expression"] for check in checks]
             program = f"SOURCE = {source!r}\nEXPRESSIONS = {expressions!r}\n{GUEST_CHECK}"
 
-        # Each stream is a write-only file descriptor with a kernel file-size
-        # limit. No Python callback lives across the WASI runtime's shutdown.
+        # Unix uses RLIMIT_FSIZE, Windows uses bounded in-memory sinks.
         timed_out = False
         trapped = False
         with tempfile.TemporaryDirectory(prefix="nabirashka-course-") as directory:
@@ -142,8 +143,18 @@ def invoke(runtime, source, checks):
             wasi.argv = ["python", "-I", "-S", "-u", "-"]
             wasi.env = []
             wasi.stdin_file = path
-            wasi.stdout_file = output_file
-            wasi.stderr_file = error_file
+            if sys.platform == "win32":
+                out, err = bytearray(), bytearray()
+
+                def receive(target, data):
+                    target.extend(data[:LIMIT - len(target)])
+                    return len(data)
+
+                wasi.stdout_custom = lambda data: receive(out, data)
+                wasi.stderr_custom = lambda data: receive(err, data)
+            else:
+                wasi.stdout_file = output_file
+                wasi.stderr_file = error_file
             with w.Store(engine) as store:
                 store.set_limits(memory_size=MEMORY, table_elements=100_000, instances=1, tables=4, memories=1)
                 store.set_fuel(FUEL)
@@ -153,16 +164,20 @@ def invoke(runtime, source, checks):
                     # Wasmtime first maps CPython's fixed initial pages; set
                     # the file limit just before the guest reads source.
                     instance = linker.instantiate(store, module)
-                    resource.setrlimit(resource.RLIMIT_FSIZE, (LIMIT, LIMIT))
-                    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+                    if sys.platform != "win32":
+                        resource.setrlimit(resource.RLIMIT_FSIZE, (LIMIT, LIMIT))
+                        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
                     instance.exports(store)["_start"](store)
                 except w.ExitTrap as exit_trap:
                     exit_code = exit_trap.code
                 except w.Trap:
                     timed_out = store.get_fuel() == 0
                     trapped = not timed_out
-            stdout = output_file.read_bytes()
-            stderr = error_file.read_bytes()
+            if sys.platform == "win32":
+                stdout, stderr = bytes(out), bytes(err)
+            else:
+                stdout = output_file.read_bytes()
+                stderr = error_file.read_bytes()
         if len(stdout) >= LIMIT or len(stderr) >= LIMIT or len(stdout) + len(stderr) > LIMIT:
             return {"status": "output_limit", "detail": "Слишком много вывода. Сократите объём печати.",
                     "output": stdout.decode("utf-8", errors="replace")}

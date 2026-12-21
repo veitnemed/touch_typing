@@ -29,6 +29,36 @@ namespace TouchTypingStudio
         private ContextMenu referenceNavigation;
         private MenuItem referenceUpdateItem;
 
+        private System.Diagnostics.Process pythonCourse;
+
+        private void OpenPythonCourse()
+        {
+            if (pythonCourse != null && !pythonCourse.HasExited)
+            {
+                MessageBox.Show(this, "Окно курса уже открыто. Перейдите к нему через Alt+Tab.", "Набирашка");
+                return;
+            }
+            string folder = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "course");
+            string host = System.IO.Path.Combine(folder, "python", "pythonw.exe");
+            try
+            {
+                if (!System.IO.File.Exists(System.IO.Path.Combine(folder, "reader.py")))
+                    throw new System.IO.FileNotFoundException();
+                var info = new System.Diagnostics.ProcessStartInfo(host, "-IB -X utf8 reader.py");
+                info.UseShellExecute = false;
+                info.WorkingDirectory = folder;
+                info.EnvironmentVariables.Remove("TCL_LIBRARY");
+                info.EnvironmentVariables.Remove("TK_LIBRARY");
+                if (pythonCourse != null) pythonCourse.Dispose();
+                pythonCourse = System.Diagnostics.Process.Start(info);
+            }
+            catch (Exception error)
+            {
+                pythonCourse = null;
+                MessageBox.Show(this, "Не удалось открыть курс. Проверьте распаковку папки course.\n" + error.Message, "Набирашка");
+            }
+        }
+
         private void ConfigureLiveChrome()
         {
             WindowStyle = WindowStyle.None;
@@ -190,6 +220,8 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
             referenceNavigation.Items.Add(StudioMenuSeparator());
+            var course = MenuAction(referenceNavigation, "Обучение Python · От словаря к dataclass", OpenPythonCourse);
+            AutomationProperties.SetAutomationId(course, "ReferenceNav-dataclass");
             var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); }, "gear");
             AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
             var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); }, "edit", SectionGesture(EditorPage));

@@ -137,6 +137,11 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
             checks = tuple(check for check in checks if (check[1] == "selection") == (windows_group == "editor"))
         if any((output / proof).exists() for _, proof, _ in checks):
             output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
+        if windows_group != "editor":
+            course = bundle / "course"
+            subprocess.run([str(course / "python/python.exe"), "-IB", "-X", "utf8",
+                            str(ROOT / "app/windows/test_course_reader.py"), str(course)],
+                           check=True, timeout=150)
         failed = []
         for script, proof, options in checks:
             test_env = os.environ | {"TOUCH_TYPING_QA_LEGACY_LIVE": "0"}

@@ -52,5 +52,6 @@ install -m 644 -- "$root/windows/Test-OrdinaryWpfLaunch.ps1" "$root/windows/Ordi
 install -m 644 -- "$root/windows/Test-SelectionTraining.ps1" "$root/windows/SelectionTrainingSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-TypingReview.ps1" "$root/windows/TypingReviewWindowSmoke.cs" "$root/windows/TypingProofClient.cs" "$target/"
 install -m 644 -- "$root/windows/README.md" "$target/README.md"
+"$python_exe" -B "$root/windows/package_course.py" "$target/course"
 mkdir -p -- "$target/code-lesson"
 install -m 644 -- "$root/code-lesson/lesson.js" "$root/code-lesson/package.json" "$target/code-lesson/"
