@@ -23,8 +23,12 @@ def package(target):
             if item.name.startswith(("python/Lib/site-packages/", "python/Scripts/",
                                      "python/Lib/ensurepip/", "python/Lib/venv/")):
                 continue
-            if item.isfile():
+            if item.isfile() and not item.name.endswith(".pyc"):
                 archive.extract(item, target, filter="data")
+                # Keep empty stdlib package markers importable in a stage
+                # whose contract requires every file to be nonempty.
+                if not item.size and item.name.endswith(".py"):
+                    (target / item.name).write_bytes(b"\n")
     (target / "HOST.txt").write_text(HOST + "\n" + DIGEST + "\n", encoding="ascii")
     prepare_runtime(target / "course-runtime", "windows-x64")
     for name in ("dataclasses_course.json", "course_worker.py", "course_runner.py", "course_data.py"):
