@@ -42,11 +42,23 @@ class CourseWindowTest(QA):
         academy = self.course_view
         module, index = academy.positions[step_id]
         assert academy.current[0] == module
-        chip = academy.focused_chip.get_parent().get_first_child()
-        for _ in range(index):
-            chip = chip.get_next_sibling()
-        assert chip and chip.grab_focus()
-        yield from self.chord("Enter")
+        if academy.paper and academy.narrow:
+            # The numbered strip is hidden on compact screens. Use the
+            # visible arrows and verify every keyboard transition.
+            start = academy.current[1]
+            direction = 1 if index > start else -1
+            for current in range(start, index, direction):
+                controls = academy.compact.get_first_child().get_first_child()
+                arrow = controls.get_last_child() if direction > 0 else controls.get_first_child()
+                assert arrow.get_mapped() and arrow.grab_focus()
+                yield from self.chord("Enter")
+                assert academy.current == (module, current + direction)
+        else:
+            chip = academy.focused_chip.get_parent().get_first_child()
+            for _ in range(index):
+                chip = chip.get_next_sibling()
+            assert chip and chip.get_mapped() and chip.grab_focus()
+            yield from self.chord("Enter")
         assert academy.step["id"] == step_id
 
     def text_views(self, widget):
