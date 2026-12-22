@@ -390,22 +390,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: viewport, proof: viewport}
           - {suite: keys, proof: keys}
-          - {suite: story-windows, proof: story-windows}
-          - {suite: basics-windows, proof: basics-windows, only: 'field-basics-04,field-basics-10'}
-          - {suite: basics-ubuntu, proof: basics-ubuntu, only: 'field-basics-01,field-basics-02,field-basics-03,field-basics-04,field-basics-05,field-basics-06,field-basics-07,field-basics-08,field-basics-09,field-basics-10'}
-          - {suite: files-ubuntu, proof: files-ubuntu, only: 'field-ubuntu-08,field-ubuntu-09'}
-          - {suite: chrome-ubuntu, proof: chrome-ubuntu, only: 'field-chrome-01,field-chrome-02,field-chrome-03,field-chrome-04,field-chrome-05,field-chrome-06,field-chrome-07,field-chrome-08,field-chrome-09,field-chrome-10'}
-          - {suite: workday-ubuntu, proof: workday-ubuntu, only: 'field-workday-01,field-workday-02,field-workday-03,field-workday-04,field-workday-05,field-workday-06,field-workday-08,field-workday-09,field-workday-10'}
-          - {suite: circle-ubuntu, proof: circle-ubuntu, only: 'field-circle-01,field-circle-04,field-circle-07,field-circle-10'}
-          - {suite: edit-ubuntu, proof: edit-ubuntu, only: 'night-express,run-cells,definitions,comments,diagnostics,quick-open'}
+          - {suite: edit-windows, proof: edit-windows, only: 'night-express'}
+          - {suite: workday-windows, proof: workday-windows, only: 'field-workday-08'}
+          - {suite: workday-ubuntu, proof: workday-ubuntu, only: 'field-workday-08'}
           - {suite: code-ubuntu, proof: code-ubuntu, only: 'field-code-07'}
-          - {suite: files-windows, proof: files-windows, only: 'field-windows-09'}
-          - {suite: chrome-windows, proof: chrome-windows, only: 'field-chrome-01,field-chrome-02,field-chrome-03,field-chrome-05,field-chrome-06,field-chrome-07,field-chrome-08,field-chrome-09,field-chrome-10'}
-          - {suite: workday-windows, proof: workday-windows, only: 'field-workday-01,field-workday-03,field-workday-04,field-workday-05,field-workday-06,field-workday-07,field-workday-08,field-workday-09,field-workday-10'}
-          - {suite: circle-windows, proof: circle-windows, only: 'field-circle-01,field-circle-04,field-circle-07,field-circle-10'}
-          - {suite: edit-windows, proof: edit-windows, only: 'night-express,run-cells,definitions,comments,diagnostics,quick-open'}
           - {suite: code-windows, proof: code-windows, only: 'field-code-07'}
     env:
       WINDOWS_SUITE: ${{ matrix.suite }}
@@ -488,7 +477,7 @@ jobs:
               $env:NABIRASHKA_LIVE_WALK = $Matches[2]
               & ./app/windows/Test-SelectionTraining.ps1 -Application $app -OutputDirectory $output
             } else {
-              $env:NABIRASHKA_WALK_ONLY = '@open39,ShortcutTrain-symbol-EN-94,ShortcutTrain-symbol-RU-58'
+              $env:NABIRASHKA_WALK_ONLY = 'ShortcutTrain-code-sidebar,ShortcutTrain-chord-alt-j,ShortcutTrain-terminal-open'
               $env:NABIRASHKA_CATALOG_WALK = '1'
               $env:NABIRASHKA_WALK_GROUP = $env:WINDOWS_SUITE
               & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory $output

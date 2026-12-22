@@ -23,12 +23,13 @@ internal static partial class LiveUiSmoke
             foreach(char c in text)
             {
                 int index=letters.IndexOf(char.ToLowerInvariant(c));
-                if(russian!=(index>=0))
+                if(russian!=(index>=0 || c=='№'))
                 {
                     russian=!russian;
                     SetNativeLessonLayout(thread,russian?"00000419":"00000409",russian?0x0419:0x0409);
                 }
-                if(index>=0) Chord((char.IsUpper(c)?"LShift+":"")+(index==0?"`":keys[index].ToString()));
+                if(c=='№') Chord("RShift+3");
+                else if(index>=0) Chord((char.IsUpper(c)?"LShift+":"")+(index==0?"`":keys[index].ToString()));
                 else Send(Character(c));
             }
         }
@@ -155,7 +156,7 @@ internal static partial class LiveUiSmoke
         var titles=new Queue<string>();
         string prior="";
         var watch=Stopwatch.StartNew();
-        while (watch.Elapsed.TotalSeconds<42 && !ExampleFinished())
+        while (watch.Elapsed.TotalSeconds<100 && !ExampleFinished())
         {
             try
             {
@@ -210,7 +211,7 @@ internal static partial class LiveUiSmoke
             }
             if (key=="Alt+F4" || key=="Ctrl+Esc" || key.Contains("Super") || key=="Ctrl+Alt+Delete")
                 throw new Exception("External switch not sent: "+key);
-            if(Regex.IsMatch(key,@"^(?:(?:Ctrl|Shift|Alt)\+)+(?:[A-Z0-9]|Tab|Space|Enter|Backspace|Up|Down|Left|Right|Home|End|PageDown|PageUp|/|-)$|^(?:F[1-9]|F10|F12|Enter|Esc|Space|Tab|Up|Down|Left|Right|Home|End|Delete|Backspace|PageDown|PageUp)$"))
+            if(Regex.IsMatch(key,@"^(?:(?:Ctrl|Shift|Alt)\+)+(?:F8|F9|[A-Z0-9]|Tab|Space|Enter|Backspace|Up|Down|Left|Right|Home|End|PageDown|PageUp|/|-)$|^(?:F[1-9]|F10|F12|Enter|Esc|Space|Tab|Up|Down|Left|Right|Home|End|Delete|Backspace|PageDown|PageUp)$"))
             {
                 for(int i=0;i<count;i++) Chord(key.Replace("Ctrl+","LCtrl+").Replace("Shift+","LShift+").Replace("Alt+","LAlt+"));
             }

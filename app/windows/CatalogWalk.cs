@@ -658,9 +658,10 @@ internal static partial class LiveUiSmoke
                         Until(delegate { return !Visible("PracticePauseTitle"); }, "resume isolated Shift exercise");
                         Check(WalkPosition("ShortcutCount") == position, "pause preserved Shift position");
                     }
-                    int size = preset || position == 0 ? 1 : Math.Min(3, limit - position);
+                    int size = 1;
                     var keys = gesture.Split(' ').SelectMany(WalkStroke).ToArray();
                     Send(Enumerable.Range(0, size).SelectMany(i => keys).ToArray());
+                    Wait(370);
                     position += size;
                     Until(delegate { return position == limit ? Exists("ShortcutChoose") :
                         WalkPosition("ShortcutCount") == position; }, route + " advance to " + position);
