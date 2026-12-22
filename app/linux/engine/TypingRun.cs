@@ -137,7 +137,7 @@ internal sealed partial class TypingRun
 
     internal static string ReplayableTitle(StudioProfile profile, string mode)
     {
-        if (TypingExams.Find(mode) is { } exam) return $"Экзамен · {exam.Title} · {exam.Language}";
+        if (TypingExams.Find(mode) is { } exam) return $"Экзамен · {exam.DisplayTitle} · {exam.Language}";
         if (mode.StartsWith("lesson:", StringComparison.Ordinal))
             return (TypingCurriculum.Find(mode[7..]) ?? Lessons.Find(mode[7..]))?.Title;
         if (mode.StartsWith("project:", StringComparison.Ordinal))
@@ -179,7 +179,7 @@ internal sealed partial class TypingRun
         }
         if (exam != null)
         {
-            title = $"Экзамен · {exam.Title} · {exam.Language}";
+            title = $"Экзамен · {exam.DisplayTitle} · {exam.Language}";
             source = exam.Description;
             kind = ContinuousKind.Custom;
             string target = exam.NextText(profile, random);
@@ -819,7 +819,7 @@ internal sealed partial class TypingRun
             isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = TimedExam ? 0 : exam?.RequiredAccuracy ?? 0,
             examPassed = ExamPassed(score), examFailed = IsExam && finished && !ExamPassed(score),
             examTimed = TimedExam, minimumCpm = exam?.MinimumCpm ?? 0, errorLimit = exam?.ErrorLimit ?? 0,
-            minimumLength = TimedExam ? TypingExam.MinimumLength : 0, examTimeLimitSeconds = examTimeBudget,
+            minimumLength = exam?.MinimumLength ?? 0, exactLength = exam?.ExactLength == true, examTimeLimitSeconds = examTimeBudget,
             examRemainingSeconds = TimedExam ? (int)Math.Ceiling(examTimeBudget - score.Seconds) : 0,
             examErrorsRemaining = TimedExam ? Math.Max(0, exam.ErrorLimit - (int)score.Errors) : 0,
             examFailureReason = examFailure,

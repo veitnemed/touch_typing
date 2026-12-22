@@ -257,7 +257,7 @@ internal static class TypingReviewLedger
             isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed,
             requiredAccuracy = examTimed ? 0 : exam?.RequiredAccuracy ?? 0,
             examTimed, minimumCpm = row.ExamMinimumCpm, errorLimit = row.ExamErrorLimit,
-            minimumLength = examTimed ? TypingExam.MinimumLength : 0, examTimeLimitSeconds = examBudget,
+            minimumLength = examTimed ? row.ExamTargetLength : 0, exactLength = examTimed, examTimeLimitSeconds = examBudget,
             examRemainingSeconds = examTimed ? (int)Math.Ceiling(Math.Max(0, examBudget - row.Seconds)) : 0,
             examErrorsRemaining = examTimed ? Math.Max(0, row.ExamErrorLimit - row.Errors) : 0,
             examFailureReason = row.ExamFailureReason ?? "", timeLimit = (int)Math.Ceiling(examBudget),

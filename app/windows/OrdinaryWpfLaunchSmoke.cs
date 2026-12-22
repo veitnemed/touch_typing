@@ -1826,8 +1826,11 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes, bool hasExamRecovery)
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes, bool hasExamRecovery, bool graduatedExams)
     {
+        int allowance = graduatedExams ? 5 : 7;
+        string speed = graduatedExams ? "80 зн/мин" : "75 зн/мин";
+        string firstTitle = graduatedExams ? "Shorts." : "Короткие слова.";
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
         Invoke("TypingCatalog-exams");
@@ -1841,6 +1844,16 @@ internal static partial class LiveUiSmoke
             Check(Visible("TypingCatalog-RU") && Visible("TypingCatalog-EN"), "dedicated exams use the centered course layout control");
             Invoke("TypingCatalog-RU");
             RevealTypingCatalogItem("TypingExam-exam:ru-symbols");
+            if (graduatedExams)
+            {
+                string symbols = Name("TypingExam-exam:ru-symbols");
+                Check(symbols.Contains("100 зн/мин") && symbols.Contains("От 500 знаков") && symbols.Contains("5 ошибок"),
+                    "special symbols have a lower speed and a minimum text length");
+                RevealTypingCatalogItem("TypingExam-exam:ru-short-200", true);
+                string last = Name("TypingExam-exam:ru-short-200");
+                Check(last.StartsWith("Shorts.") && last.Contains("200 зн/мин") && last.Contains("600 знаков"),
+                    "the last exam can be scrolled into view and reports its full target");
+            }
             Check(!Exists("TypingExam-exam:en-letters") && !Exists("TypingExam-exam:mixed-note"),
                 "the catalog shows the selected layout without obsolete mixed exams");
         }
@@ -1849,7 +1862,7 @@ internal static partial class LiveUiSmoke
         if (hasTypingThemes)
         {
             RevealTypingCatalogItem("TypingExam-exam:ru-letters");
-            if (hasShortWordExams) Check(Name("TypingExam-exam:ru-letters").StartsWith("Короткие слова."), "first Russian exam is titled Short words");
+            if (hasShortWordExams) Check(Name("TypingExam-exam:ru-letters").StartsWith(firstTitle), "first Russian exam is titled Short words");
             Invoke("TypingExam-exam:ru-letters");
             Until(delegate { return Visible("TypingCount"); }, "Russian exam starts inside Typing");
             ExpectTypingTheme("RU", exam: true);
@@ -1867,11 +1880,12 @@ internal static partial class LiveUiSmoke
         }
         if (hasUpdatedCatalogs) Invoke("TypingCatalog-EN");
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
-        if (hasShortWordExams) Check(Name("TypingExam-exam:en-letters").StartsWith("Короткие слова."), "first English exam is titled Short words");
+        if (hasShortWordExams) Check(Name("TypingExam-exam:en-letters").StartsWith(firstTitle), "first English exam is titled Short words");
         if (hasShortWordExams)
         {
             string firstExam = Name("TypingExam-exam:en-letters");
-            Check(firstExam.Contains("75 зн/мин") && firstExam.Contains("7 ошибок"), "accessible exam rules survive the compact card");
+            Check(firstExam.Contains(speed) && firstExam.Contains(allowance + " ошибок") &&
+                (!graduatedExams || firstExam.Contains("300 знаков")), "accessible exam rules survive the compact card");
             CaptureReferenceFrame("ordinary-wpf-exam-events");
         }
         uint pid;
@@ -1880,25 +1894,35 @@ internal static partial class LiveUiSmoke
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
-            if (Exists("TypingExam-exam:en-short-120"))
+            if (graduatedExams || Exists("TypingExam-exam:en-short-120"))
             {
-                foreach (string kind in new[] { "short", "caps" })
+                var kinds = graduatedExams ? new[] { "normal", "short", "caps" } : new[] { "short", "caps" };
+                foreach (string kind in kinds)
                 {
-                    string id = "TypingExam-exam:en-" + kind + "-120";
+                    int cpm = kind == "normal" ? 100 : 120;
+                    string id = "TypingExam-exam:en-" + kind + "-" + cpm;
                     RevealTypingCatalogItem(id);
+                    if (kind == "normal") Check(Name(id).StartsWith("Normal."), "a Normal exam is available");
                     Invoke(id);
                     Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); },
-                        "supplemental exam starts empty");
-                    Check(Name("TypingExamCriteria").Contains("5 из 5") && Name("TypingExamCriteria").Contains("120 зн/мин"),
-                        "supplemental exam requires 120 characters per minute and allows five mistakes");
+                        "word exam starts empty");
+                    Check(Name("TypingExamCriteria").Contains("5 из 5") && Name("TypingExamCriteria").Contains(cpm + " зн/мин"),
+                        "active word exam shows its speed and allows five mistakes");
+                    if (graduatedExams)
+                    {
+                        int length = kind == "normal" ? 350 : kind == "short" ? 400 : 500;
+                        Check(Name("TypingCount") == "0/" + length, "word exam has the advertised exact length");
+                        if (kind == "normal") Check(Name("TypingTape").Remove(1, 1).Split(' ').Take(8)
+                            .All(word => Regex.IsMatch(word, "^[a-z]{5,10}$")), "Normal uses longer lowercase words");
+                    }
                     char opening = Name("TypingTape")[0];
-                    Check(char.IsUpper(opening) == (kind == "caps"), "supplemental exam shows the intended case");
+                    Check(char.IsUpper(opening) == (kind == "caps"), "word exam shows the intended case");
                     Send(Character(opening));
                     Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the opening glyph starts the exam");
                     Key("Esc");
-                    Until(delegate { return Visible("PracticePauseFinish"); }, "supplemental exam can pause");
+                    Until(delegate { return Visible("PracticePauseFinish"); }, "word exam can pause");
                     Invoke("PracticePauseFinish");
-                    Until(delegate { return Visible("TypingCatalog-exams"); }, "supplemental exam returns to its catalog");
+                    Until(delegate { return Exists("TypingCatalog-exams") && Exists(id); }, "word exam returns to its catalog");
                 }
                 RevealTypingCatalogItem("TypingExam-exam:en-letters");
             }
@@ -1911,13 +1935,13 @@ internal static partial class LiveUiSmoke
             Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) &&
                 Name("PracticeClock") == initialClock && (initialClock == "00:00") != hasUpdatedCatalogs, "exam reading time is excluded");
             if (hasUpdatedCatalogs)
-                Check(Name("TypingExamCriteria").Contains("7 из 7") && Name("TypingExamCriteria").Contains("75 зн/мин"),
+                Check(Name("TypingExamCriteria").Contains(allowance + " из " + allowance) && Name("TypingExamCriteria").Contains(speed),
                     "timed exam exposes its actual error allowance and minimum speed");
             Key("F4");
             Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
             if (hasSharedWorkoutPaint) EnableWorkoutPaint();
             int total = int.Parse(Name("TypingCount").Split('/')[1]);
-            Check(hasUpdatedCatalogs ? total >= 600 : total > 0 && total < 300, "finite exam of a stated length");
+            Check(graduatedExams ? total == 300 : hasUpdatedCatalogs ? total >= 600 : total > 0 && total < 300, "finite exam of a stated length");
             for (int i = 0; i < total; i++)
             {
                 Send(Character(Name("TypingTape")[0]));
@@ -1938,20 +1962,20 @@ internal static partial class LiveUiSmoke
             if (distinctMistakes)
             {
                 Key("1"); Key("2");
-                Check(Name("TypingCount").StartsWith("0/") && Name("TypingExamCriteria").Contains("7 из 7"),
+                Check(Name("TypingCount").StartsWith("0/") && Name("TypingExamCriteria").Contains(allowance + " из " + allowance),
                     "mistakes before the opening glyph leave the exam untouched");
                 Send(Character(Name("TypingTape")[0]));
                 Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the expected opening glyph starts the exam");
                 Key("1"); Key("2");
-                Check(Name("TypingCount").StartsWith("1/") && Name("TypingExamCriteria").Contains("6 из 7"),
+                Check(Name("TypingCount").StartsWith("1/") && Name("TypingExamCriteria").Contains((allowance - 1) + " из " + allowance),
                     "two wrong keys at one position cost one mistake");
                 Send(Character(Name("TypingTape")[0]));
                 Until(delegate { return Name("TypingCount").StartsWith("2/"); }, "the next correct symbol advances");
                 Key("1");
-                Check(Name("TypingExamCriteria").Contains("5 из 7"), "the next position can count its own mistake");
+                Check(Name("TypingExamCriteria").Contains((allowance - 2) + " из " + allowance), "the next position can count its own mistake");
                 if (hasExamRecovery)
                 {
-                    for (int position = 3; position <= 8; position++)
+                    for (int position = 3; position <= allowance + 1; position++)
                     {
                         Send(Character(Name("TypingTape")[0]));
                         Until(delegate { return Name("TypingCount").StartsWith(position + "/"); }, "advance to a distinct exam position");
@@ -2852,7 +2876,8 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2), applicationVersion >= new Version(2, 8, 10));
+            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2),
+                applicationVersion >= new Version(2, 8, 10), applicationVersion >= new Version(3, 4, 11));
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);

@@ -93,98 +93,78 @@ namespace TouchTypingStudio
         {
             var exams = library.D("typing").Items("exams").Where(item => item.S("language") == language)
                 .OrderBy(item => item.I("stage")).ToArray();
+            int passed = exams.Count(item => item.B("passed"));
+            wallpaper.SetExamProgress(passed, exams.Length);
             var page = Stack();
-            foreach (bool supplemental in new[] { false, true })
-            {
-                var group = exams.Where(item => item.B("supplemental") == supplemental).ToArray();
-                if (group.Length == 0) continue;
-                int passed = exams.Count(item => item.B("passed"));
-                string heading = supplemental ? "ИСПЫТАНИЯ НА СКОРОСТЬ" : passed == 7 ? "РАССВЕТ  ·  Все 7 экзаменов сданы" :
-                    "ОСНОВНОЙ ПУТЬ  ·  Всего сдано " + passed + " из 7";
-                var groupTitle = Label(heading, 12, ReferenceMuted, true);
-                groupTitle.Margin = new Thickness(0, supplemental ? 4 : 12, 0, 6);
-                if (!supplemental) page.Children.Add(groupTitle);
-                var grid = new Grid();
-                int index = 0;
-                foreach (var exam in group)
-                {
-                    if (!supplemental && group.Length == 5 && index == 3)
-                    {
-                        ArrangeTypingCards(grid, true, 3);
-                        page.Children.Add(grid);
-                        grid = new Grid();
-                    }
-                    index++;
-                    string mode = exam.S("id");
-                    string status = exam.B("passed") ? "Сдан" : exam.I("attempts") > 0 ? "Повторить" : "Впереди";
-                    string rule = exam.I("minimumCpm") > 0 ? "От " + exam.I("minimumCpm") + " зн/мин  ·  до " +
-                        exam.I("errorLimit") + " ошибок" : "Точность от " + exam.I("requiredAccuracy") + "%";
-                    string record = exam.D("bestCpm").Exists ? "Рекорд · " + exam.I("bestCpm") + " зн/мин" : "";
-                    string last = "";
-                    if (exam.D("lastPassed").Exists)
-                    {
-                        string reason = exam.S("lastReason");
-                        if (!exam.B("lastPassed") && reason == "time") last = "Не хватило времени";
-                        else if (!exam.B("lastPassed") && reason == "errors") last = "Ошибки · " + exam.I("lastErrors") + " при лимите " + exam.I("errorLimit");
-                        else
-                        {
-                            last = exam.B("lastPassed") ? "Сдан" : "Не сдан";
-                            if (exam.D("lastCpm").Exists) last += " · " + exam.I("lastCpm") + " зн/мин";
-                        }
-                        if (exam.D("lastDone").Exists && exam.I("lastTotal") > 0) last += " · " + exam.I("lastDone") + "/" + exam.I("lastTotal");
-                        last = "Последняя · " + last;
-                    }
-                    var card = ArcadeCard(delegate { StartTypingExam(mode); });
-                    card.MinHeight = 0;
-                    card.Padding = new Thickness(12, 8, 12, 8);
-                    ModeCard(card, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
-                    var body = Stack();
-                    var header = new DockPanel();
-                    var badge = Label(status, 12, Ui.Brush("#c9acf1"), true);
-                    badge.Margin = new Thickness(10, 0, 0, 0); DockPanel.SetDock(badge, Dock.Right); header.Children.Add(badge);
-                    var number = Label(exam.I("stage").ToString("00") + " / 07", 11, ReferenceMuted, true); header.Children.Add(number); body.Children.Add(header);
-                    var content = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-                    content.ColumnDefinitions.Add(new ColumnDefinition());
-                    content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var labels = Stack(); labels.VerticalAlignment = VerticalAlignment.Center;
-                    var title = Label(exam.S("title"), 15, ReferenceText, true);
-                    title.TextWrapping = TextWrapping.Wrap; labels.Children.Add(title);
-                    string visualRule = exam.I("minimumCpm") > 0 ? "От\u00a0" + exam.I("minimumCpm") + "\u00a0зн/мин\u00a0· до\u00a0" +
-                        exam.I("errorLimit") + "\u00a0ошибок" : rule;
-                    var ruleLabel = Label(visualRule, 12, ReferenceMuted); ruleLabel.TextWrapping = TextWrapping.Wrap;
-                    ruleLabel.Margin = new Thickness(0, 4, 0, 0); labels.Children.Add(ruleLabel);
-                    content.Children.Add(labels);
-                    var picture = new TypingExamLandscape(exam.I("stage")) { Width = 128, Height = 70, Margin = new Thickness(8, 0, 0, 0) };
-                    card.SizeChanged += delegate {
-                        double artWidth = Math.Max(78, Math.Min(128, (card.ActualWidth - 180) * .65));
-                        picture.Width = artWidth; picture.Height = 70 * artWidth / 128;
-                    };
-                    Grid.SetColumn(picture, 1); content.Children.Add(picture); body.Children.Add(content);
-                    string history = string.Join(" · ", new[] { record, last }.Where(value => value.Length > 0));
-                    if (history.Length > 0) card.ToolTip = history;
-                    card.Content = body;
-                    AutomationProperties.SetAutomationId(card, "TypingExam-" + mode);
-                    AutomationProperties.SetName(card, string.Join(". ", new[] { exam.S("title"), language, rule, status, record, last }
-                        .Where(value => value.Length > 0)));
-                    grid.Children.Add(card);
-                }
-                ArrangeTypingCards(grid, true, supplemental || group.Length == 5 ? 2 : 3);
-                FrameworkElement groupContent = grid;
-                if (supplemental)
-                {
-                    var section = Stack();
-                    section.Children.Add(groupTitle); section.Children.Add(grid);
-                    groupContent = section;
-                }
-                if ((supplemental || group.Length == 5) && grid.Children.Count == 2)
-                {
-                    var centered = groupContent; centered.HorizontalAlignment = HorizontalAlignment.Center;
-                    Action fit = delegate { double width = page.ActualWidth; if (width > 0) centered.Width = width >= 675 ? (width - 24) * 2 / 3 + 12 : width; };
-                    page.SizeChanged += delegate { fit(); }; fit();
-                }
-                page.Children.Add(groupContent);
-            }
+            string heading = passed > 0 && passed == exams.Length ? "РАССВЕТ  ·  Все экзамены сданы" :
+                "ЭКЗАМЕНЫ  ·  Сдано " + passed + " из " + exams.Length;
+            var groupTitle = Label(heading, 12, ReferenceMuted, true);
+            groupTitle.Margin = new Thickness(0, 12, 0, 6);
+            page.Children.Add(groupTitle);
+            var grid = new Grid();
+            foreach (var exam in exams)
+                grid.Children.Add(TypingExamCard(exam, exams.Length));
+            ArrangeTypingCards(grid, false);
+            page.Children.Add(grid);
             return page;
+        }
+
+        private Button TypingExamCard(Data exam, int total)
+        {
+            string mode = exam.S("id");
+            string status = exam.B("passed") ? "Сдан" : exam.I("attempts") > 0 ? "Повторить" : "Впереди";
+            string speed = "От " + exam.I("minimumCpm") + " зн/мин";
+            string volume = (exam.B("exactLength") ? "" : "От ") + exam.I("minimumLength") + " знаков";
+            string errors = "До " + exam.I("errorLimit") + " ошибок";
+            string[] rules = { speed, volume, errors };
+            string record = exam.D("bestCpm").Exists ? "Рекорд · " + exam.I("bestCpm") + " зн/мин" : "";
+            string last = "";
+            if (exam.D("lastPassed").Exists)
+            {
+                string reason = exam.S("lastReason");
+                if (!exam.B("lastPassed") && reason == "time") last = "Не хватило времени";
+                else if (!exam.B("lastPassed") && reason == "errors") last = "Ошибки · " + exam.I("lastErrors") + " при лимите " + exam.I("errorLimit");
+                else
+                {
+                    last = exam.B("lastPassed") ? "Сдан" : "Не сдан";
+                    if (exam.D("lastCpm").Exists) last += " · " + exam.I("lastCpm") + " зн/мин";
+                }
+                if (exam.D("lastDone").Exists && exam.I("lastTotal") > 0) last += " · " + exam.I("lastDone") + "/" + exam.I("lastTotal");
+                last = "Последняя · " + last;
+            }
+            var card = ArcadeCard(delegate { StartTypingExam(mode); });
+            card.MinHeight = 0;
+            card.Padding = new Thickness(12, 8, 12, 8);
+            ModeCard(card, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
+            var body = Stack();
+            var header = new DockPanel();
+            var badge = Label(status, 12, Ui.Brush("#c9acf1"), true);
+            badge.Margin = new Thickness(10, 0, 0, 0); DockPanel.SetDock(badge, Dock.Right); header.Children.Add(badge);
+            var number = Label(exam.I("stage").ToString("00") + " / " + total.ToString("00"), 11, ReferenceMuted, true);
+            header.Children.Add(number);
+            body.Children.Add(header);
+            var content = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var labels = Stack(); labels.VerticalAlignment = VerticalAlignment.Center;
+            var title = Label(exam.S("title"), 15, ReferenceText, true);
+            title.TextWrapping = TextWrapping.Wrap; labels.Children.Add(title);
+            var ruleLabel = Label(string.Join("\n", rules), 12, ReferenceMuted);
+            ruleLabel.Margin = new Thickness(0, 4, 0, 0); labels.Children.Add(ruleLabel);
+            content.Children.Add(labels);
+            var picture = new TypingExamLandscape(exam.I("artStage")) { Width = 128, Height = 70, Margin = new Thickness(8, 0, 0, 0) };
+            card.SizeChanged += delegate {
+                double artWidth = Math.Max(78, Math.Min(128, (card.ActualWidth - 180) * .65));
+                picture.Width = artWidth; picture.Height = 70 * artWidth / 128;
+            };
+            Grid.SetColumn(picture, 1); content.Children.Add(picture); body.Children.Add(content);
+            string history = string.Join(" · ", new[] { record, last }.Where(value => value.Length > 0));
+            card.ToolTip = exam.S("description") + (history.Length > 0 ? "\n" + history : "");
+            card.Content = body;
+            AutomationProperties.SetAutomationId(card, "TypingExam-" + mode);
+            AutomationProperties.SetName(card, string.Join(". ", new[] { exam.S("title"), exam.S("language"),
+                string.Join(" · ", rules), exam.S("description").TrimEnd('.'), status, record, last }.Where(value => value.Length > 0)));
+            return card;
         }
 
         private void StartTypingExam(string mode)

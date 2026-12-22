@@ -52,12 +52,10 @@ namespace TouchTypingStudio
         private const int MotionIdleMilliseconds = 6000;
         private DeskSceneKind scene;
         private bool lesson, motion;
-        private int examPassed;
-        private bool examStarted, examEpilogue;
+        private double examDawn;
         private DrawingGroup examHorizonCache;
         private Size examHorizonSize;
-        private int cachedExamPassed = -1;
-        private bool cachedExamLight, cachedExamStarted, cachedExamEpilogue;
+        private bool cachedExamLight;
         private Window owner;
         private Rect? artworkViewport;
         private Size artworkViewportSize;
@@ -256,13 +254,14 @@ namespace TouchTypingStudio
             WakeMotion();
         }
 
-        internal void SetExamProgress(int passed, bool started = false, bool epilogue = false)
+        internal void SetExamProgress(int passed, int total, bool started = false)
         {
-            passed = Math.Max(0, Math.Min(7, passed));
-            if (examPassed == passed && examStarted == started && examEpilogue == epilogue) return;
-            examPassed = passed;
-            examStarted = started;
-            examEpilogue = epilogue;
+            double progress = started && passed == 0 ? .4 : passed;
+            bool complete = !started && total > 0 && passed == total;
+            double dawn = complete ? 1 : progress / (Math.Max(1, total) + .8);
+            if (examDawn == dawn) return;
+            examDawn = dawn;
+            examHorizonCache = null;
             InvalidateVisual();
         }
 
@@ -381,15 +380,13 @@ namespace TouchTypingStudio
 
         private void DrawExamHorizon(DrawingContext dc, Rect view, bool light)
         {
-            if (examHorizonCache == null || examHorizonSize != view.Size || cachedExamLight != light ||
-                cachedExamPassed != examPassed || cachedExamStarted != examStarted || cachedExamEpilogue != examEpilogue)
+            if (examHorizonCache == null || examHorizonSize != view.Size || cachedExamLight != light)
             {
                 var drawing = new DrawingGroup();
                 using (var context = drawing.Open()) DrawExamHorizonCore(context, view, light);
                 drawing.Freeze();
                 examHorizonCache = drawing;
-                examHorizonSize = view.Size; cachedExamLight = light; cachedExamPassed = examPassed;
-                cachedExamStarted = examStarted; cachedExamEpilogue = examEpilogue;
+                examHorizonSize = view.Size; cachedExamLight = light;
             }
             dc.DrawDrawing(examHorizonCache);
         }
@@ -417,7 +414,7 @@ namespace TouchTypingStudio
         {
             double h = Math.Min(view.Height * .24, Math.Max(55, 145 * Math.Min(view.Width / 1280, view.Height / 660)));
             double top = view.Bottom - h, w = view.Width;
-            double dawn = Math.Min(1, (examPassed + (examStarted && examPassed == 0 ? .4 : 0) + (examEpilogue ? .8 : 0)) / 7.8);
+            double dawn = examDawn;
             Func<Color, Color, Color> mix = (a, b) => Color.FromRgb(
                 (byte)(a.R + (b.R - a.R) * dawn), (byte)(a.G + (b.G - a.G) * dawn), (byte)(a.B + (b.B - a.B) * dawn));
             Func<Color, double, Brush> ink = (c, a) => new SolidColorBrush(Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));

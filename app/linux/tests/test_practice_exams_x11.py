@@ -79,11 +79,12 @@ class ExamWindow(NativeMixed):
         yield from self.activate(self.typing_catalog_tabs["EN"])
         yield from self.activate(self.typing_rows["exam:en-letters"])
         assert self.workout == "typing" and self.state["examTimed"]
-        title = "Буквы" if legacy_toggle is not None else "Короткие слова"
+        graded = self.typing_exams["exam:en-letters"].get("exactLength")
+        title = "Буквы" if legacy_toggle is not None else "Shorts" if graded else "Короткие слова"
         assert self.typing_tag.get_label() == f"Экзамен  /  {title} · EN"
         if legacy_toggle is None:
             sample = self.state["after"]
-            assert len(sample) >= 600 and re.fullmatch(r"[a-z]{2,5}(?: [a-z]{2,5})+", sample)
+            assert (len(sample) == 300 if graded else len(sample) >= 600) and re.fullmatch(r"[a-z]{2,5}(?: [a-z]{2,5})+", sample)
         assert self.state["key"] == "" and not self.guide.board.get_mapped()
         budget = self.state["examRemainingSeconds"]
         errors_allowed = self.state["errorLimit"]
@@ -124,7 +125,7 @@ class ExamWindow(NativeMixed):
             yield from self.activate(self.typing_rows["exam:ru-letters"])
             sample = self.state["after"]
             assert self.window.has_css_class("reference-light") and self.state["wantedLayout"] == "RU"
-            assert len(sample) >= 600 and re.fullmatch(r"[а-яё]{2,5}(?: [а-яё]{2,5})+", sample)
+            assert (len(sample) == 300 if graded else len(sample) >= 600) and re.fullmatch(r"[а-яё]{2,5}(?: [а-яё]{2,5})+", sample)
             yield from self.landmark("typing-exam-short-words-ru")
         print("PASS GTK: practice routing, timed exams with no hints, bounded errors and clean retry.", flush=True)
 

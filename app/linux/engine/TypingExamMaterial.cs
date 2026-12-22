@@ -4,24 +4,21 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
-internal enum TypingExamWordSet { None, Short, Capitalized }
+internal enum ExamMaterial { Note, Short, Normal, Capitalized, Phrases, Punctuation, Numbers, Symbols }
 
 internal static partial class TypingExamMaterial
 {
-    internal static string Draw(Random random, int stage, bool russian, int minimumLength,
-        TypingExamWordSet wordSet = TypingExamWordSet.None)
+    internal static string Draw(Random random, ExamMaterial material, bool russian, int length) => material switch
     {
-        if (stage == 1 || wordSet == TypingExamWordSet.Short) return ExamWords(random, russian, minimumLength);
-        if (wordSet == TypingExamWordSet.Capitalized) return ExamWords(random, russian, minimumLength, capitalized: true);
-
-        return stage switch
-        {
-            2 => DrawNotes(random, russian, minimumLength, [CapitalizedNotes]),
-            3 => DrawNotes(random, russian, minimumLength, PunctuationNotes),
-            4 => DrawNotes(random, russian, minimumLength, NumberNotes, FillNumbers),
-            _ => DrawNotes(random, russian, minimumLength, SymbolNotes, FillSymbols)
-        };
-    }
+        ExamMaterial.Short => ExamWords(random, russian, length, 2, 5),
+        ExamMaterial.Normal => ExamWords(random, russian, length, 5, 10),
+        ExamMaterial.Capitalized => ExamWords(random, russian, length, 2, 10, capitalized: true),
+        ExamMaterial.Phrases => DrawNotes(random, russian, length, [CapitalizedNotes]),
+        ExamMaterial.Punctuation => DrawNotes(random, russian, length, PunctuationNotes),
+        ExamMaterial.Numbers => DrawNotes(random, russian, length, NumberNotes, FillNumbers),
+        ExamMaterial.Symbols => DrawNotes(random, russian, length, SymbolNotes, FillSymbols),
+        _ => throw new ArgumentOutOfRangeException(nameof(material))
+    };
 
     private readonly record struct ExamNote(string Russian, string English);
 
@@ -49,17 +46,27 @@ internal static partial class TypingExamMaterial
                 var note = group[index];
                 string sample = russian ? note.Russian : note.English;
                 text.Append(fill == null ? sample : fill(random, russian, sample));
-                if (text.Length >= minimumLength) break;
+                if (round > 0 && text.Length >= minimumLength) break;
             }
         }
         return text.ToString();
     }
 
-    private static string ExamWords(Random random, bool russian, int minimumLength, bool capitalized = false)
+    private static string ExamWords(Random random, bool russian, int length, int min, int max, bool capitalized = false)
     {
-        var bank = TypingWordBank.Words(!russian, 2, capitalized ? 10 : 5);
+        var bank = TypingWordBank.Words(!russian, min, max);
         var alphabet = russian ? TypingWordBank.RussianAlphabet : TypingWordBank.EnglishAlphabet;
-        var words = TypingWordBank.CoveredTokens(bank, alphabet, random);
-        return TypingWordBank.Text(capitalized ? words.Select(word => TypingPassageTheme.Capital(word)) : words, minimumLength);
+        var text = new StringBuilder(length);
+        foreach (string word in TypingWordBank.CoveredTokens(bank, alphabet, random))
+        {
+            // Reserve enough room for at least one more whole word and its space.
+            // Each bank covers every length in its range, including the final fit.
+            int remaining = length - text.Length - (text.Length == 0 ? 0 : 1) - word.Length;
+            if (remaining != 0 && remaining < min + 1) continue;
+            if (text.Length > 0) text.Append(' ');
+            text.Append(capitalized ? TypingPassageTheme.Capital(word) : word);
+            if (remaining == 0) return text.ToString();
+        }
+        throw new InvalidOperationException("Недостаточно слов для заданной длины экзамена.");
     }
 }

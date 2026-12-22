@@ -254,7 +254,7 @@ class ExamWindow(JourneyWindow):
         yield from self.activate_button(self.typing_catalog_tabs["exams"])
         yield from self.activate_button(self.typing_catalog_tabs["EN"])
         self.capture_widget_png(out / "exam-typing.png")
-        count = 14 if newer(package_version(), "2.8.8") else 10
+        count = 32 if newer(package_version(), "3.4.10") else 14 if newer(package_version(), "2.8.8") else 10
         assert len(self.typing_exams) == count and self.typing_choice == "exam:en-letters"
         assert not self.typing_settings.get_visible()
         yield from NativeMixed.os_layout("EN")
@@ -265,7 +265,11 @@ class ExamWindow(JourneyWindow):
         assert not self.guide.get_mapped() and self.state["errors"] == 0
         yield from self.wait_for_timer_tick()
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
-        assert self.state["examTimed"] and self.state["progressTotal"] >= 600
+        assert self.state["examTimed"]
+        if count == 32:
+            assert self.state["progressTotal"] == 300 and self.state["minimumCpm"] == 80
+        else:
+            assert self.state["progressTotal"] >= 600
         yield from self.type_words(self.state["progressTotal"])
         yield from self.await_ui(lambda: "Экзамен сдан" in labels(self.page), "typing exam result")
         yield from self.chord("Esc")
@@ -278,7 +282,7 @@ class ExamWindow(JourneyWindow):
         assert self.workout is None and self.result_kind is None and self.typing_section == "exams"
         assert self.window.get_focus() is self.typing_rows["exam:ru-letters"]
         assert self.typing_exams["exam:ru-letters"]["attempts"] == 0
-        if count == 14:
+        if count >= 14:
             for language in ("RU", "EN"):
                 yield from NativeMixed.os_layout(language)
                 yield from self.activate_button(self.typing_catalog_tabs[language])
@@ -301,7 +305,7 @@ class ExamWindow(JourneyWindow):
                     yield from self.activate_button(self.practice_finish)
                     assert self.workout is None and self.typing_section == "exams"
                     assert self.window.get_focus() is self.typing_rows[mode]
-            print("PASS native GTK opens and types all four supplemental 120 CPM exams.")
+            print("PASS native GTK opens and types all four 120 CPM exams.")
         print("PASS keyboard-only Live and typing exams, pass boundary, pause, feedback, replay catalog and early exit.")
 
 

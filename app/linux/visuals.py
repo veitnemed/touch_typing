@@ -352,7 +352,7 @@ class ArcadeFeedback(Gtk.Widget):
         self.desk = desk
         self.scene = None
         self.attack_name = None
-        self.exam_progress = (0, False, False)
+        self.exam_progress = (0, 0, False)
         self.exam_horizon_cache = None
         self.attack_caption = None
         self.ambient_frame = None
@@ -423,8 +423,8 @@ class ArcadeFeedback(Gtk.Widget):
                 self.mark_activity()
             self.queue_draw()
 
-    def set_exam_progress(self, passed, started=False, epilogue=False):
-        progress = (max(0, min(7, int(passed))), bool(started), bool(epilogue))
+    def set_exam_progress(self, passed, total, *, started=False):
+        progress = (passed, total, started)
         if progress != self.exam_progress:
             self.exam_progress = progress
             self.queue_draw()
@@ -719,8 +719,9 @@ class ArcadeFeedback(Gtk.Widget):
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, max(1, round(h)))
         ctx = cairo.Context(surface)
         ctx.scale(width, round(h))
-        passed, started, epilogue = self.exam_progress
-        dawn = min(1.0, (passed + (.4 if started and passed == 0 else 0) + (.8 if epilogue else 0)) / 7.8)
+        passed, total, started = self.exam_progress
+        epilogue = total and passed == total and not started
+        dawn = (passed + (.4 if started and passed == 0 else 0) + (.8 if epilogue else 0)) / (total + .8)
         light = self.scene == "typing-exam-active"
 
         def mix(a, b):

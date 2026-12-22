@@ -51,17 +51,44 @@ class ExamFixture(unittest.TestCase):
 
 
 class TypingExams(ExamFixture):
-    def test_curriculum_on_each_layout_and_independent_grading(self):
+    def test_exam_sequence_on_each_layout(self):
+        plan = [
+            ("letters", 80, 300),
+            ("caps-60", 60, 300),
+            ("normal-100", 100, 350),
+            ("caps-75", 75, 350),
+            ("short-120", 120, 400),
+            ("caps-90", 90, 400),
+            ("punctuation", 80, 400),
+            ("normal-140", 140, 450),
+            ("caps-105", 105, 450),
+            ("numbers", 90, 450),
+            ("short-160", 160, 500),
+            ("caps-120", 120, 500),
+            ("symbols", 100, 500),
+            ("normal-180", 180, 550),
+            ("caps-135", 135, 550),
+            ("short-200", 200, 600),
+        ]
         catalog = self.library["typing"]["exams"]
-        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (14, 14))
+        self.assertEqual(len(catalog), 2 * len(plan))
         for lang in ("EN", "RU"):
             rows = [row for row in catalog if row["language"] == lang]
-            self.assertEqual([row["stage"] for row in rows], list(range(1, 8)))
-            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150, 120, 120])
-            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3, 5, 5])
-            self.assertEqual([row["supplemental"] for row in rows], [False] * 5 + [True, True])
-        alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": string.ascii_lowercase}
-        for exam in catalog:
+            for stage, (row, (kind, cpm, length)) in enumerate(zip(rows, plan, strict=True), 1):
+                with self.subTest(lang=lang, stage=stage):
+                    self.assertEqual(row["id"], f"exam:{lang.lower()}-{kind}")
+                    self.assertEqual((row["stage"], row["minimumCpm"], row["minimumLength"], row["errorLimit"]),
+                                     (stage, cpm, length, 5))
+                    self.assertEqual(row["exactLength"], kind not in ("punctuation", "numbers", "symbols"))
+                    self.assertFalse(row["supplemental"])
+                    self.assertIn(row["artStage"], range(1, 8))
+                    if kind.startswith(("letters", "short-")):
+                        self.assertIn("Shorts", row["title"])
+                    elif kind.startswith("normal-"):
+                        self.assertIn("Normal", row["title"])
+
+    def test_independent_grading_on_each_layout(self):
+        for exam in self.library["typing"]["exams"]:
             with self.subTest(exam=exam["id"]):
                 state = self.start(exam["id"], cycles=5, infinite=True, level=2, seconds=1)
                 self.assertTrue(state["isExam"] and state["examTimed"])
@@ -69,46 +96,19 @@ class TypingExams(ExamFixture):
                 self.assertEqual((state["key"], state["modifier"], state.get("finger")), ("", "", None))
                 sample = state["after"]
                 self.assertEqual(state["progressTotal"], len(sample))
-                self.assertEqual((state["minimumLength"], exam["minimumLength"]), (600, 600))
+                for field in ("minimumLength", "minimumCpm", "errorLimit"):
+                    self.assertEqual(state[field], exam[field])
                 self.assertGreaterEqual(len(sample), state["minimumLength"])
                 self.assertEqual(state["examTimeLimitSeconds"], len(sample) * 60 / exam["minimumCpm"])
                 self.assertEqual(state["examRemainingSeconds"], state["timeLimit"])
                 self.assertEqual(state["examErrorsRemaining"], exam["errorLimit"])
                 self.assertEqual((state["examHintLimit"], state["requiredAccuracy"]), (0, 0))
-                if exam["language"] in alphabets:
-                    lang = exam["language"].lower()
-                    supported = {" ", "\n"}
-                    for row in self.library["keyboard"]:
-                        for cap in row:
-                            supported.update(cap[k] for k in (lang, lang + "Shift") if len(cap[k]) == 1)
-                    self.assertLessEqual(set(sample), supported)
-                    if exam["stage"] in (1, 6):
-                        self.assertIn("Короткие слова", exam["title"])
-                        self.assertEqual(set(sample), set(alphabets[exam["language"]] + " "))
-                        words = sample.split(" ")
-                        self.assertTrue(all(2 <= len(word) <= 5 for word in words))
-                        self.assertEqual(len(words), len(set(words)))
-                        self.assertLessEqual(len(sample), 605)
-                    if exam["stage"] == 2:
-                        self.assertTrue(any(c.isupper() for c in sample))
-                        self.assertTrue(all(c.isalpha() or c == " " for c in sample))
-                    if exam["stage"] == 7:
-                        words = sample.split()
-                        self.assertTrue(all(word.istitle() and word.isalpha() for word in words))
-                        self.assertEqual(len(words), len(set(words)))
-                        self.assertEqual(set("".join(words).lower()), set(alphabets[exam["language"]]))
-                    if 3 <= exam["stage"] <= 5:
-                        self.assertTrue(any(c in string.punctuation for c in sample))
-                    if exam["stage"] == 3:
-                        self.assertFalse(any(c.isdigit() for c in sample))
-                    if exam["stage"] in (4, 5):
-                        self.assertTrue(any(c.isdigit() for c in sample))
-                    if exam["stage"] == 4:
-                        self.assertRegex(sample, r"\b[0-9]{2}[:][0-9]{2}\b")
-                        self.assertRegex(sample, r"\b[0-9]{2}[./][0-9]{2}\b")
-                    if exam["stage"] == 5:
-                        self.assertIn("№" if exam["language"] == "RU" else "#", sample)
-                        self.assertGreaterEqual(len(set(sample) & set("%+*-=/()[]{}<>_&@")), 6)
+                lang = exam["language"].lower()
+                supported = {" ", "\n"}
+                for row in self.library["keyboard"]:
+                    for cap in row:
+                        supported.update(cap[k] for k in (lang, lang + "Shift") if len(cap[k]) == 1)
+                self.assertLessEqual(set(sample), supported)
                 end = self.type_rest(state)
                 self.assertTrue(end["examPassed"])
                 self.assertEqual((end["progressDone"], end["errors"]), (len(sample), 0))
@@ -123,23 +123,32 @@ class TypingExams(ExamFixture):
                 vocabulary = {frozenset(re.findall(r"[^\W\d_]+", text.lower())) for text in samples}
                 # Shuffling the same words, or changing the figures inside the same exercises, is insufficient.
                 self.assertEqual(len(vocabulary), len(samples))
-                if exam["stage"] in (1, 6):
-                    letter_set = set(samples[0])
-                    for text in samples:
-                        words = text.split(" ")
-                        self.assertEqual(set(text), letter_set)
-                        self.assertTrue(all(2 <= len(word) <= 5 and word.islower() for word in words))
-                        self.assertEqual(len(words), len(set(words)))
+                if not exam["exactLength"]:
+                    continue
+                alphabet = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя" if language == "RU" else string.ascii_lowercase
+                for text in samples:
+                    self.assertEqual(len(text), exam["minimumLength"])
+                    self.assertEqual(set(text.lower()), set(alphabet + " "))
+                    words = text.split(" ")
+                    self.assertTrue(all(word.isalpha() for word in words))
+                    self.assertEqual(len(words), len(set(words)))
+                    if "-caps-" in exam["id"]:
+                        self.assertTrue(all(word.istitle() for word in words))
+                    else:
+                        low, high = (5, 10) if "-normal-" in exam["id"] else (2, 5)
+                        self.assertTrue(all(low <= len(word) <= high and word.islower() for word in words))
+                        if low == 5:
+                            self.assertTrue(any(len(word) > 5 for word in words))
 
-    def test_supplemental_exams_allow_five_misses_and_observe_the_120_cpm_deadline(self):
+    def test_word_exams_allow_five_misses_and_observe_their_deadlines(self):
         for language in ("ru", "en"):
-            for kind in ("short", "caps"):
-                mode = f"exam:{language}-{kind}-120"
+            for kind, cpm in (("normal", 100), ("short", 120), ("caps", 120)):
+                mode = f"exam:{language}-{kind}-{cpm}"
                 for failure in ("", "time", "errors"):
                     with self.subTest(mode=mode, failure=failure):
                         state = self.start(mode, verifyExamClock=True)
                         target = state["progressTotal"]
-                        self.assertEqual(state["examTimeLimitSeconds"], target / 2)
+                        self.assertEqual(state["examTimeLimitSeconds"], target * 60 / cpm)
                         state = self.type_next(state)
                         for miss in range(1, 7 if failure == "errors" else 6):
                             for wrong in ("!", "1"):
@@ -198,8 +207,8 @@ class TypingExams(ExamFixture):
             report = self.engine.call("typing-history-result", sourceId=attempt["sourceId"])["state"]
             self.assertEqual((report["mode"], report["isExam"], report["examPassed"]), (mode, True, success))
             self.assertEqual(report["progressDone"], attempt["count"])
-            self.assertGreaterEqual(report["progressTotal"], 600)
-            self.assertEqual((report["minimumCpm"], report["errorLimit"], report["examErrorsRemaining"]), (75, 7, 0))
+            self.assertEqual((report["progressTotal"], report["minimumLength"]), (300, 300))
+            self.assertEqual((report["minimumCpm"], report["errorLimit"], report["examErrorsRemaining"]), (80, 5, 0))
             self.assertEqual(report["examFailureReason"], "" if success else "errors")
             self.assertEqual((report["errors"], report["accuracyLabel"]), (attempt["errors"], attempt["accuracyLabel"]))
 
@@ -262,6 +271,34 @@ class TypingExams(ExamFixture):
             self.assertEqual((state["examFailureReason"], state["examRemainingSeconds"]), ("time", 0))
         self.assertEqual([row["sourceId"] for row in self.engine.call("library")["typingHistory"]], [begun["id"]])
 
+    def test_prior_timed_report_retains_original_length_and_limits_after_upgrade(self):
+        # The second old exam differs only in length. Its speed alone must not qualify it.
+        old = {"exam:en-letters": (75, 7), "exam:en-short-120": (120, 5)}
+        attempts = {mode: self.type_rest(self.start(mode))["id"] for mode in old}
+        self.engine.close()
+        profile = Path(self.directory) / "TouchTypingStudio-QA" / "progress.xml"
+        xml = ET.parse(profile)
+        for record in xml.findall("./Results/TypingResult"):
+            cpm, limit = old[record.findtext("Task")]
+            record.find("Count").text = record.find("ExamTargetLength").text = "600"
+            record.find("ExamMinimumCpm").text = str(cpm)
+            record.find("ExamErrorLimit").text = str(limit)
+        for key in xml.findall("./TypingExamResults/TypingExamProgress/Mode"):
+            key.text = key.text.split("/")[0]
+        xml.write(profile, encoding="utf-8", xml_declaration=True)
+        self.open_engine()
+        cards = self.exams()
+        for mode, (cpm, limit) in old.items():
+            with self.subTest(mode=mode):
+                history = self.engine.call("typing-history-result", sourceId=attempts[mode])["state"]
+                self.assertTrue(history["examPassed"])
+                self.assertEqual((history["minimumLength"], history["progressTotal"]), (600, 600))
+                self.assertEqual((history["minimumCpm"], history["errorLimit"]), (cpm, limit))
+                self.assertEqual(history["examTimeLimitSeconds"], 600 * 60 / cpm)
+                card = cards[mode]
+                self.assertEqual((card["attempts"], card["passed"], card["bestCpm"], card["lastCpm"]),
+                                 (0, False, None, None))
+
     def test_prior_same_id_report_retains_accuracy_rule_after_upgrade(self):
         state = self.type_rest(self.start("exam:en-letters"))
         self.engine.close()
@@ -270,12 +307,13 @@ class TypingExams(ExamFixture):
         record = next(row for row in xml.findall("./Results/TypingResult") if row.findtext("PracticeAttemptId") == state["id"])
         for name in ("ExamMinimumCpm", "ExamErrorLimit", "ExamTargetLength", "ExamFailureReason"):
             record.remove(record.find(name))
+        xml.find("./TypingExamResults/TypingExamProgress/Mode").text = state["mode"]
         xml.write(profile, encoding="utf-8", xml_declaration=True)
         self.open_engine()
         history = self.engine.call("typing-history-result", sourceId=state["id"])["state"]
         self.assertTrue(history["examPassed"] and not history["examTimed"])
         self.assertEqual(history["requiredAccuracy"], 90)
-        self.assertEqual(self.exams()["exam:en-letters"]["attempts"], 1)
+        self.assertEqual(self.exams()["exam:en-letters"]["attempts"], 0)
 
     def test_mixed_layout_pause_and_early_exit_preserve_ordinary_draft(self):
         ordinary = self.start("English")

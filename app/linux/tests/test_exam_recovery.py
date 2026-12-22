@@ -93,9 +93,9 @@ class ExamRecovery(ExamFixture):
                 state = self.type_next(state)
             self.assertEqual(state["paceDelta"], count)
             self.change_clock(20)
-            self.assertEqual(self.engine.call("typing-pause")["paceDelta"], count - 26)
+            self.assertEqual(self.engine.call("typing-pause")["paceDelta"], count - 18)
             self.change_clock(120)
-            self.assertEqual(self.engine.call("typing-resume")["paceDelta"], count - 26)
+            self.assertEqual(self.engine.call("typing-resume")["paceDelta"], count - 18)
             self.change_clock(120 + state["timeLimit"])
             result = self.engine.call("typing-result")["state"]
             self.assertEqual(result["examFailureReason"], "time")
@@ -109,7 +109,7 @@ class ExamRecovery(ExamFixture):
     def test_legacy_record_survives_later_failure_without_overwriting_best(self):
         mode = "exam:en-letters"
         state = self.type_next(self.start(mode))
-        self.change_clock(240)
+        self.change_clock(120)
         while not state["finished"]:
             state = self.type_next(state)
         self.assertTrue(state["examPassed"])
@@ -132,4 +132,4 @@ class ExamRecovery(ExamFixture):
         row = self.exams()[mode]
         self.assertEqual((row["passed"], row["bestCpm"], row["lastPassed"], row["lastErrors"],
                           row["lastReason"], row["lastDone"], row["attempts"]),
-                         (True, best, False, 8, "errors", 8, 2))
+                         (True, best, False, 6, "errors", 6, 2))

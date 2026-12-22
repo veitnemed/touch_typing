@@ -2584,7 +2584,7 @@ window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
 }
 .arcade-window .progress-page.compact-height .terminal-heading { font-size: 27px; margin-bottom: 0; }
 
-/* Seven quiet stops along the exam coast. */
+/* Typing exam cards. */
 .arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {
   min-width: 0; min-height: 0; padding: 11px 12px; border-radius: 10px;
   background: linear-gradient(140deg, #292139, #191723); border-color: #675773;

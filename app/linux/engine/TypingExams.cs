@@ -7,13 +7,27 @@ namespace TouchTypingStudio;
 
 internal sealed record TypingExam(string Id, string Language, int Stage, string Title,
     string Description, int RequiredAccuracy, int MinimumCpm = 0, int ErrorLimit = 0,
-    TypingExamWordSet WordSet = TypingExamWordSet.None)
+    int MinimumLength = 0, ExamMaterial Material = ExamMaterial.Note)
 {
-    internal const int MinimumLength = 600;
+    internal bool ExactLength => Material is ExamMaterial.Short or ExamMaterial.Normal or ExamMaterial.Capitalized;
+    internal int ArtStage => Material switch
+    {
+        ExamMaterial.Short => Stage == 1 ? 1 : 6,
+        ExamMaterial.Capitalized => 7,
+        ExamMaterial.Punctuation => 3,
+        ExamMaterial.Numbers => 4,
+        ExamMaterial.Symbols => 5,
+        _ => 2
+    };
+
+    // Existing replay IDs remain valid. A different target gets its own marks, even
+    // when an older exam had the same name and speed but required 600 characters.
+    internal string ProgressKey => Timed && Stage > 0 ? $"{Id}/{MinimumCpm}/{MinimumLength}/{ErrorLimit}" : Id;
+    internal string DisplayTitle => Timed ? $"{Title} · {MinimumCpm}" : Title;
     internal bool Timed => MinimumCpm != 0;
 
     internal string Draw(Random random) => Timed
-        ? TypingExamMaterial.Draw(random, Stage, Language == "RU", MinimumLength, WordSet)
+        ? TypingExamMaterial.Draw(random, Material, Language == "RU", MinimumLength)
         : TypingMaterial.ExamNote(random, Language);
 
     internal double TimeBudget(int length) => 60d * length / MinimumCpm;
@@ -40,7 +54,7 @@ internal sealed record TypingExam(string Id, string Language, int Stage, string 
     internal string NextText(StudioProfile profile, Random random)
     {
         string selected = Draw(random);
-        var progress = profile.TypingExamResults.Find(row => row.Mode == Id);
+        var progress = profile.TypingExamResults.Find(row => row.Mode == ProgressKey);
         if (!Timed || string.IsNullOrEmpty(progress?.RecentPhrases)) return selected;
         var recent = (progress.RecentPhrases + " " + progress.PreviousPhrases).Split(' ').ToHashSet();
         double Repetition(string text)
@@ -69,17 +83,18 @@ internal sealed record TypingExam(string Id, string Language, int Stage, string 
         if (progress?.Last != null) return (progress.Last, progress.BestCpm);
         // Earlier profiles kept timed attempts in the rolling 500-result list.
         var history = profile.Results.Where(r => r.IsExam && r.Task == Id && r.ExamMinimumCpm == MinimumCpm &&
-            r.ExamTargetLength > 0 && (r.Qualified || r.ExamFailed)).ToArray();
+            (ExactLength ? r.ExamTargetLength == MinimumLength : r.ExamTargetLength >= MinimumLength) &&
+            r.ExamErrorLimit == ErrorLimit && (r.Qualified || r.ExamFailed)).ToArray();
         return (history.Length == 0 ? null : Summary(history[^1]),
             history.Where(r => r.Qualified).Select(r => r.Speed).DefaultIfEmpty().Max());
     }
 
     internal void Record(StudioProfile profile, TypingResult result, string material)
     {
-        var progress = profile.TypingExamResults.Find(row => row.Mode == Id);
+        var progress = profile.TypingExamResults.Find(row => row.Mode == ProgressKey);
         if (progress == null)
         {
-            progress = new TypingExamProgress { Mode = Id };
+            progress = new TypingExamProgress { Mode = ProgressKey };
             profile.TypingExamResults.Add(progress);
         }
         progress.Attempts++;
@@ -94,39 +109,72 @@ internal sealed record TypingExam(string Id, string Language, int Stage, string 
 
 internal static class TypingExams
 {
-    private static readonly TypingExam[] All =
+    private static IEnumerable<TypingExam> Course(string language)
+    {
+        string prefix = $"exam:{language.ToLowerInvariant()}-";
+        int stage = 0;
+        TypingExam Level(string id, string title, string description, int speed, int length, ExamMaterial material,
+                         int legacyAccuracy = 0) =>
+            new(prefix + id, language, ++stage, title, description, legacyAccuracy, speed, 5, length, material);
+
+        for (int step = 0; step <= 6; step++)
+        {
+            int speed = 80 + 20 * step;
+            int length = 300 + 50 * step;
+            if (step % 2 == 0)
+                yield return Level(step == 0 ? "letters" : $"short-{speed}", "Shorts",
+                    "Слова из 2–5 строчных букв через пробел.", speed, length, ExamMaterial.Short, step == 0 ? 90 : 0);
+            else
+                yield return Level($"normal-{speed}", "Normal",
+                    "Слова из 5–10 строчных букв через пробел.", speed, length, ExamMaterial.Normal);
+
+            if (speed == 200) break;
+            int capsSpeed = speed * 3 / 4;
+            yield return Level($"caps-{capsSpeed}", "Заглавные буквы", "Начинайте каждое слово с заглавной буквы.",
+                capsSpeed, length, ExamMaterial.Capitalized);
+
+            switch (step)
+            {
+                case 2:
+                    yield return Level("punctuation", "Буквы и пунктуация", "Сохраните знаки в репликах и перечислениях.",
+                        80, length, ExamMaterial.Punctuation, 93);
+                    break;
+                case 3:
+                    yield return Level("numbers", "Числа в тексте", "Наберите даты, время, диапазоны, номера и суммы.",
+                        90, length, ExamMaterial.Numbers, 94);
+                    break;
+                case 4:
+                    yield return Level("symbols", "Буквы и спецсимволы", "Наберите формулы и метки со скобками, процентами и другими знаками.",
+                        100, length, ExamMaterial.Symbols, 95);
+                    break;
+            }
+        }
+    }
+
+    private static readonly TypingExam[] All = [.. Course("RU"), .. Course("EN")];
+
+    // Keep retired tasks available for old history, review tickets and replays only.
+    private static readonly TypingExam[] Legacy =
     [
-        new("exam:ru-letters", "RU", 1, "Короткие слова", "Наберите слова из 2–5 строчных букв через пробел.", 90, 75, 7),
-        new("exam:ru-words", "RU", 2, "Слова и регистр", "Наберите фразы и имена с заглавной буквы. Знаков препинания пока нет.", 92, 90, 7),
-        new("exam:ru-punctuation", "RU", 3, "Буквы и пунктуация", "Сохраните знаки в репликах, перечислениях и коротких заметках.", 93, 110, 5),
-        new("exam:ru-numbers", "RU", 4, "Числа в тексте", "Перепечатайте даты, время, диапазоны, номера и суммы внутри сообщений.", 94, 130, 5),
-        new("exam:ru-symbols", "RU", 5, "Буквы и спецсимволы", "Наберите формулы, метки и рабочие записи со скобками, процентами и знаком номера.", 95, 150, 3),
-        new("exam:ru-short-120", "RU", 6, "Короткие слова · 120", "Наберите короткие строчные слова из 2–5 букв.", 0, 120, 5, TypingExamWordSet.Short),
-        new("exam:ru-caps-120", "RU", 7, "Заглавные буквы · 120", "Начинайте каждое слово с заглавной буквы.", 0, 120, 5, TypingExamWordSet.Capitalized),
-        new("exam:ru-note", "RU", 6, "Рабочая заметка", "Наберите записку из двух строк, сохранив регистр, числа и оформление.", 96),
-        new("exam:en-letters", "EN", 1, "Короткие слова", "Наберите слова из 2–5 строчных букв через пробел.", 90, 75, 7),
-        new("exam:en-words", "EN", 2, "Слова и регистр", "Наберите фразы и имена с заглавной буквы. Знаков препинания пока нет.", 92, 90, 7),
-        new("exam:en-punctuation", "EN", 3, "Буквы и пунктуация", "Сохраните апострофы и другие знаки в репликах, перечислениях и заметках.", 93, 110, 5),
-        new("exam:en-numbers", "EN", 4, "Числа в тексте", "Перепечатайте даты, время, диапазоны, номера и суммы внутри сообщений.", 94, 130, 5),
-        new("exam:en-symbols", "EN", 5, "Буквы и спецсимволы", "Наберите формулы, метки и рабочие записи с адресами, скобками и операторами.", 95, 150, 3),
-        new("exam:en-short-120", "EN", 6, "Короткие слова · 120", "Наберите короткие строчные слова из 2–5 букв.", 0, 120, 5, TypingExamWordSet.Short),
-        new("exam:en-caps-120", "EN", 7, "Заглавные буквы · 120", "Начинайте каждое слово с заглавной буквы.", 0, 120, 5, TypingExamWordSet.Capitalized),
-        new("exam:en-note", "EN", 6, "Рабочая заметка", "Перепечатайте две связанные строки с именами, числами и спецсимволами.", 96),
-        new("exam:mixed-note", "RU+EN", 6, "Смена раскладки", "Переключайтесь между русским и английским при вводе имён файлов и рабочих сообщений.", 96)
+        new("exam:ru-words", "RU", 0, "Слова и регистр", "Наберите фразы и имена с заглавной буквы.", 92, 90, 7, 600, ExamMaterial.Phrases),
+        new("exam:en-words", "EN", 0, "Слова и регистр", "Наберите фразы и имена с заглавной буквы.", 92, 90, 7, 600, ExamMaterial.Phrases),
+        new("exam:ru-note", "RU", 0, "Рабочая заметка", "Наберите записку из двух строк, сохранив регистр, числа и оформление.", 96),
+        new("exam:en-note", "EN", 0, "Рабочая заметка", "Перепечатайте две связанные строки с именами, числами и спецсимволами.", 96),
+        new("exam:mixed-note", "RU+EN", 0, "Смена раскладки", "Переключайтесь между русским и английским при вводе имён файлов и рабочих сообщений.", 96)
     ];
 
-    private static readonly Dictionary<string, TypingExam> ById = All.ToDictionary(exam => exam.Id, StringComparer.Ordinal);
+    private static readonly Dictionary<string, TypingExam> ById = All.Concat(Legacy).ToDictionary(exam => exam.Id, StringComparer.Ordinal);
 
     internal static TypingExam Find(string mode) => mode == null ? null : ById.GetValueOrDefault(mode);
 
-    internal static object Catalog(StudioProfile profile) => All.Where(exam => exam.Timed).Select(exam =>
+    internal static object Catalog(StudioProfile profile) => All.Select(exam =>
     {
-        var progress = profile.TypingExamResults.Find(row => row.Mode == exam.Id);
+        var progress = profile.TypingExamResults.Find(row => row.Mode == exam.ProgressKey);
         var (last, best) = exam.History(profile, progress);
         return new { exam.Id, exam.Language, exam.Stage, exam.Title, exam.Description, requiredAccuracy = 0,
-            exam.MinimumCpm, exam.ErrorLimit, minimumLength = TypingExam.MinimumLength,
+            exam.MinimumCpm, exam.ErrorLimit, exam.MinimumLength, exam.ExactLength, exam.ArtStage,
             lastCpm = last?.Cpm, bestCpm = best > 0 ? best : (int?)null, lastErrors = last?.Errors,
             lastPassed = last?.Passed, lastReason = last?.Reason, lastDone = last?.Done, lastTotal = last?.Total,
-            supplemental = exam.WordSet != TypingExamWordSet.None, attempts = progress?.Attempts ?? 0, passed = progress?.Passed == true };
+            supplemental = false, attempts = progress?.Attempts ?? 0, passed = progress?.Passed == true };
     }).ToArray();
 }

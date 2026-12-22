@@ -153,7 +153,8 @@ class ArcadeCatalog(TypingCycles):
         assert self.course_languages.get_mapped() and self.typing_catalog_tabs["EN"].get_active()
         yield from self.choose(self.typing_rows["exam:en-letters"])
         assert self.typing_hero.has_css_class("exam-theme") and self.workout == "typing"
-        assert "75 зн/мин" in self.typing_detail.get_label()
+        target = 80 if self.typing_exams["exam:en-letters"].get("exactLength") else 75
+        assert f"{target} зн/мин" in self.typing_detail.get_label()
         assert self.typing_timer.get_label() == self.clock_text(self.state["examRemainingSeconds"])
         yield from self.landmark(f"arcade-exam-active-{width}")
         yield from self.type_words(self.state["progressTotal"])

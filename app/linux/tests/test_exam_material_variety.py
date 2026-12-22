@@ -44,12 +44,12 @@ class ExamMaterialVariety(unittest.TestCase):
             layout = language.lower()
             supported = {cap[key] for row in self.library["keyboard"] for cap in row
                          for key in (layout, layout + "Shift") if len(cap[key]) == 1} | {" "}
-            for kind in ("words", "punctuation", "numbers", "symbols"):
+            for kind, minimum in (("words", 600), ("punctuation", 400), ("numbers", 450), ("symbols", 500)):
                 for seed in range(1, 49):
                     with self.subTest(language=language, kind=kind, seed=seed):
                         text = self.sample(language, kind, seed)
-                        self.assertGreaterEqual(len(text), 600)
-                        self.assertLess(len(text), 750)
+                        self.assertGreaterEqual(len(text), minimum)
+                        self.assertLess(len(text), minimum + 150)
                         self.assertLessEqual(set(text), supported)
                         self.assertNotRegex(text, r"\{[a-zA-Z]+\}")
                         if kind == "words":

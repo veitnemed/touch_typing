@@ -324,7 +324,11 @@ namespace TouchTypingStudio
                 var scene = examReview ? DeskSceneKind.TypingExamCatalog : state.B("isExam") ? DeskSceneKind.TypingExam :
                     !code.Exists ? DeskSceneKind.Text :
                     code.S("syntax") == "shell" ? DeskSceneKind.Git : DeskSceneKind.Code;
-                if (state.B("isExam") || examReview) wallpaper.SetExamProgress(library.D("typing").Items("exams").Count(item => item.S("language") == state.S("wantedLayout") && item.B("passed")), true);
+                if (state.B("isExam") || examReview)
+                {
+                    var exams = library.D("typing").Items("exams").Where(item => item.S("language") == state.S("wantedLayout")).ToArray();
+                    wallpaper.SetExamProgress(exams.Count(item => item.B("passed")), exams.Length, started: true);
+                }
                 wallpaper.SetScene(scene, true);
             }
         }

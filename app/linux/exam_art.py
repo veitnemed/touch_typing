@@ -27,7 +27,7 @@ class ExamArt(ReferenceCanvas):
         self.set_valign(Gtk.Align.CENTER)
 
     def do_measure(self, orientation, _constraint):
-        return (78, 128, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (70, 70, -1, -1)
+        return (78, 96, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (50, 50, -1, -1)
 
     def draw(self, _widget, cr, width, height):
         # Preserve the vignette's proportions when a narrow card lends it less width.

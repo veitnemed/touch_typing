@@ -166,11 +166,6 @@ namespace TouchTypingStudio
                 content.Children.Clear();
                 string section = typingCatalogSection;
                 bool practice = section == "free", exams = section == "exams";
-                if (exams)
-                {
-                    int passed = library.D("typing").Items("exams").Count(item => item.S("language") == typingCourseLanguage && item.B("passed"));
-                    wallpaper.SetExamProgress(passed, epilogue: passed == 7);
-                }
                 wallpaper.SetScene(exams ? DeskSceneKind.TypingExamCatalog : DeskSceneKind.None);
                 wallpaper.SetMotion(exams && TypingSceneMotionEnabled);
                 title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;

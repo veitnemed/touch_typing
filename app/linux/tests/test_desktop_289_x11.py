@@ -137,7 +137,11 @@ class DesktopWindow(NativeMixed):
         yield from self.activate(self.typing_rows[exam])
         assert self.state["isExam"] and self.state["mode"] == exam
         assert self.state["minimumCpm"] == 120 and self.state["errorLimit"] == 5
-        assert self.state["progressTotal"] >= 600 and self.state["waitingForInput"]
+        assert self.state["waitingForInput"]
+        if self.typing_exams[exam].get("exactLength"):
+            assert self.state["progressTotal"] == (400 if "-short-" in exam else 500)
+        else:
+            assert self.state["progressTotal"] >= 600
         yield from self.chord("Esc")
         yield from self.chord("Esc")
         assert self.workout is None
