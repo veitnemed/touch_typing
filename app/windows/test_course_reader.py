@@ -44,6 +44,33 @@ def frame(root, name):
         info = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 24, 0, 0, 0, 0, 0, 0)
         assert g.GetDIBits(mem, bitmap, 0, height, buf, info, 0) == height
         raw = buf.raw
+        # A hosted desktop can be narrower than the requested Tk client.
+        # Move this same window, verify its origin and the common columns,
+        # then retain only pixels from inside the guest's visible desktop.
+        if width > root.winfo_screenwidth():
+            u.GetParent.restype = C.c_void_p
+            outer = C.c_void_p(u.GetParent(h))
+            def move(x):
+                assert u.SetWindowPos(outer, None, x, 0, 0, 0, 0x0015)
+                root.update()
+                assert root.winfo_rootx() == x and root.winfo_rooty() == 0
+                assert (root.winfo_width(), root.winfo_height()) == (width,height)
+            move(-220)
+            g.SelectObject(mem,bitmap)
+            assert u.PrintWindow(h, mem, 3)
+            g.SelectObject(mem,old)
+            assert g.GetDIBits(mem, bitmap, 0, height, buf, info, 0) == height
+            other = buf.raw
+            move(0)
+            offset = (width//2)*3
+            rows = []
+            for y in range(0,len(raw),stride):
+                cut = y+offset
+                assert raw[cut-15:cut+15]==other[cut-15:cut+15], (name,y//stride)
+                rows.append(raw[y:cut]+other[cut:y+stride])
+            raw=b"".join(rows)
+            assert any(raw[(width-32)*3:width*3])
+
         rgb = bytearray(height * (width * 3 + 1))
         for y in range(height):
             start = y * (width * 3 + 1) + 1
@@ -120,6 +147,11 @@ def run():
     assert len(app.steps) == 110 and not app.progress.passed
     # Tk defaults to the desktop size plus the non-client frame. PrintWindow
     # captures an oversized client even on the 1024px hosted desktop.
+    if os.environ.get("READER_VIEWPORT")=="1":
+        root.withdraw()
+        root.overrideredirect(True)
+        root.deiconify()
+        root.update()
     root.maxsize(1920, 1200)
     for width, height in ((1140, 710), (720, 600)):
         root.geometry(f"{width}x{height}+0+0")
@@ -171,6 +203,9 @@ def run():
                         w.invoke()
                         root.update()
         print("Rendered and scrolled", width, len(app.steps), flush=True)
+    if os.environ.get("READER_VIEWPORT")=="1":
+        app.close()
+        return
     app.show(0)
     root.update()
     for i, step in enumerate(app.steps):
@@ -271,6 +306,8 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as temp:
             os.environ["NABIRASHKA_DEV_PROFILE"] = temp
             run()
+        if os.environ.get("READER_VIEWPORT")=="1":
+            sys.exit(0)
         with tempfile.TemporaryDirectory() as temp:
             os.environ["NABIRASHKA_DEV_PROFILE"] = temp
             old = Path(temp) / "old"

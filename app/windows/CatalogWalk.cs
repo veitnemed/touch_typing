@@ -491,6 +491,8 @@ internal static partial class LiveUiSmoke
         { "code-new", "LCtrl+N" }, { "code-open", "LCtrl+O" }, { "code-quick-open", "LCtrl+P" },
         { "code-palette", "LCtrl+LShift+P" }, { "code-help", "F1" }, { "code-rename", "F2" },
         { "code-find-next", "F3" }, { "code-chord", "LCtrl+K" }, { "code-open-folder", "LCtrl+K LCtrl+O" },
+        { "code-sidebar", "RCtrl+RAlt+B" }, { "terminal-open", "RCtrl+RAlt+T" },
+        { "modifiers-pair", "RCtrl+LShift" }, { "chord-alt-j", "LCtrl+LAlt+J" },
         { "code-panel", "LCtrl+J" }, { "code-symbol", "RCtrl+T" },
         { "tab-new", "RCtrl+T" }, { "tab-close", "RCtrl+W" }, { "tab-next", "RCtrl+Tab" },
         { "tab-prev", "RCtrl+RShift+Tab" }, { "tab-cycle", "RCtrl+T RCtrl+RShift+Tab" },
@@ -515,6 +517,9 @@ internal static partial class LiveUiSmoke
     // Only known non-system gestures. A randomized preset can reach a real
     // desktop shortcut on any step; never synthesize it, skip it or reshuffle.
     private static readonly Dictionary<string, string> WalkPresetPrompts = new Dictionary<string, string> {
+        { "Переключить правую боковую панель", "code-sidebar" },
+        { "Открыть учебный терминал", "terminal-open" },
+        { "Отработать сочетание с J", "chord-alt-j" },
         { "Создать новую вкладку с файлом", "code-new" }, { "Открыть файл с диска", "code-open" },
         { "Быстро перейти к файлу", "code-quick-open" }, { "Открыть палитру команд", "code-palette" },
         { "Открыть палитру клавишей F1", "code-help" }, { "Переименовать символ", "code-rename" },
@@ -678,6 +683,10 @@ internal static partial class LiveUiSmoke
 
     private static void WalkKeys()
     {
+        // Load both input languages in the disposable session before testing
+        // Win+Space, as the typing panel does. Within each round use only
+        // the guest OS shortcut and verify the resulting character.
+        WalkLayout(true);
         WalkLayout(false);
         Chord("Alt+6");
         WalkClick("ShortcutPresets");
@@ -755,8 +764,8 @@ internal static partial class LiveUiSmoke
                 Check(walkOnly.SetEquals(walkCases) && walkFailed == 0,
                     "diagnostic routes, unmatched=" + string.Join(",", walkOnly.Except(walkCases).ToArray()));
             SendMessage(trainer, 0x50, IntPtr.Zero, initial);
-            RequestClose();
-            UntilExit();
+            if (group=="keys") CheckOrdinaryHotkeyClose();
+            else {RequestClose(); UntilExit();}
             Check(app.ExitCode == 0, "clean WPF exit");
             WalkRecord(group, walkOnly == null ? "run-finished" : "diagnostic-finished", walkCases.Count + " routes");
             return 0;
