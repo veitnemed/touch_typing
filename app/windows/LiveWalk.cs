@@ -378,7 +378,7 @@ internal static partial class LiveUiSmoke
             string part=Environment.GetEnvironmentVariable("WALK_PART");
             if((part=="files"?profile:part=="edit"?"code":part)!=group)continue;
             var lessons = Enumerable.Range(1,10).Select(n=>"field-"+group+"-"+n.ToString("00")).ToList();
-            if(group=="story")lessons=new List<string>{"chapter-1","chapter-2","chapter-3","chapter-4","chapter-5"};
+            if(group=="story")lessons=new List<string>{"archive","chapter-1","chapter-2","chapter-3","chapter-4","chapter-5"};
             if(group=="code")
             {
                 lessons[0]="night-express";

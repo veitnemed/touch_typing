@@ -661,7 +661,7 @@ internal static partial class LiveUiSmoke
                     int size = 1;
                     var keys = gesture.Split(' ').SelectMany(WalkStroke).ToArray();
                     Send(Enumerable.Range(0, size).SelectMany(i => keys).ToArray());
-                    Wait(370);
+                    Wait(gesture.Contains("Alt+") ? 370 : 55);
                     position += size;
                     Until(delegate { return position == limit ? Exists("ShortcutChoose") :
                         WalkPosition("ShortcutCount") == position; }, route + " advance to " + position);

@@ -386,17 +386,40 @@ jobs:
     # uses the actual GTK package on Ubuntu and verifies the cross-built ZIP.
     if: github.event_name == 'workflow_dispatch' && inputs.windows_ui
     needs: build
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         include:
+          - {suite: keys, proof: keys}
+          - {suite: typing1, proof: typing1}
+          - {suite: typing2, proof: typing2}
           - {suite: story-windows, proof: story-windows}
+          - {suite: basics-windows, proof: basics-windows}
+          - {suite: basics-ubuntu, proof: basics-ubuntu}
+          - {suite: terminal-windows, proof: terminal-windows}
+          - {suite: terminal-ubuntu, proof: terminal-ubuntu}
+          - {suite: files-windows, proof: files-windows}
+          - {suite: files-ubuntu, proof: files-ubuntu}
+          - {suite: workday-windows, proof: workday-windows}
+          - {suite: workday-ubuntu, proof: workday-ubuntu}
+          - {suite: chrome-windows, proof: chrome-windows}
+          - {suite: chrome-ubuntu, proof: chrome-ubuntu}
+          - {suite: circle-windows, proof: circle-windows}
+          - {suite: circle-ubuntu, proof: circle-ubuntu}
+          - {suite: code-windows, proof: code-windows}
+          - {suite: code-ubuntu, proof: code-ubuntu}
+          - {suite: edit-windows, proof: edit-windows}
+          - {suite: edit-ubuntu, proof: edit-ubuntu}
     env:
       WINDOWS_SUITE: ${{ matrix.suite }}
       LIVE_ONLY: ${{ matrix.only }}
-      PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
+      PRODUCT_SHA: 175a30fed77e0c956fabe4d2bf48ee2633fcda61
+      OBSERVER_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -407,22 +430,27 @@ jobs:
           dotnet-version: '10.0.x'
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.build.outputs.archive_artifact }}
+          name: desktop-archives-1
+          run-id: 51034113470
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/desktop-archives
       - name: Verify Windows package and run the selected WPF checks
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $artifacts = Join-Path $env:RUNNER_TEMP 'desktop-archives'
-          if ((git rev-parse HEAD).Trim() -ne $env:PRODUCT_SHA -or
+          if ((git rev-parse HEAD).Trim() -ne $env:OBSERVER_SHA -or
               (Get-Content (Join-Path $artifacts 'SOURCE-SHA.txt') -Raw).Trim() -ne $env:PRODUCT_SHA) {
-            throw 'The packaged source does not match the verifier commit'
+            throw 'Unexpected verifier or product commit'
           }
           $version = (python run.py --version).Trim()
           $versionCore = ($version -split '-', 2)[0]
           if ((Get-Content (Join-Path $artifacts 'VERSION') -Raw).Trim() -ne $version) { throw 'Packaged version mismatch' }
           $name = "touch-typing-v$version-windows-x64.zip"
           $archive = Join-Path $artifacts $name
+          $digest = (Get-FileHash $archive -Algorithm SHA256).Hash
+          if ($digest -ne '8443f135941cd53f55f3790f81506d121126094a9962625291bbada62dd2a739') { throw 'Unexpected release archive' }
+          Write-Host "VERIFIED ZIP $digest SOURCE $env:PRODUCT_SHA OBSERVER $env:OBSERVER_SHA"
           $checksum = Get-Content (Join-Path $artifacts 'SHA256SUMS.txt') | Where-Object { ($_ -split '\s+')[1] -eq $name }
           if (-not $checksum -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
             throw 'The WPF package does not match the verified build'
@@ -467,12 +495,12 @@ jobs:
             $env:NABIRASHKA_QA_NO_HANDOFF = '1'
             $env:TOUCH_TYPING_QA_LEGACY_LIVE = $null
             $output = Join-Path $proof $env:WINDOWS_SUITE
-            if ($env:WINDOWS_SUITE -match '^(story|basics|files|chrome|workday|circle|code|edit)-(windows|ubuntu)$') {
+            if ($env:WINDOWS_SUITE -match '^(story|basics|terminal|files|chrome|workday|circle|code|edit)-(windows|ubuntu)$') {
               $env:WALK_PART = $Matches[1]
               $env:NABIRASHKA_LIVE_WALK = $Matches[2]
               & ./app/windows/Test-SelectionTraining.ps1 -Application $app -OutputDirectory $output
             } else {
-              $env:NABIRASHKA_WALK_ONLY = 'ShortcutTrain-code-sidebar,ShortcutTrain-chord-alt-j,ShortcutTrain-terminal-open'
+              $env:NABIRASHKA_WALK_ONLY = $null
               $env:NABIRASHKA_CATALOG_WALK = '1'
               $env:NABIRASHKA_WALK_GROUP = $env:WINDOWS_SUITE
               & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory $output
