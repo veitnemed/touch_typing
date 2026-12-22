@@ -118,9 +118,13 @@ def run():
     )
     root, app = launch()
     assert len(app.steps) == 110 and not app.progress.passed
+    # Tk defaults to the desktop size plus the non-client frame. PrintWindow
+    # captures an oversized client even on the 1024px hosted desktop.
+    root.maxsize(1920, 1200)
     for width, height in ((1140, 710), (720, 600)):
         root.geometry(f"{width}x{height}+0+0")
         root.update()
+        assert (root.winfo_width(), root.winfo_height()) == (width, height)
         app.catalog()
         frame(root, "catalog")
         for i, step in enumerate(app.steps):
@@ -135,6 +139,15 @@ def run():
             assert app.scroll.yview()[1] > 0.995
             if i + 1 in (1, 4, 6, 11, 31, 72, 106, 110):
                 frame(root, f"{i+1:03}-end")
+            if i == 3:
+                bar = next(w for w in app.input.master.winfo_children() if isinstance(w, ttk.Scrollbar))
+                assert not bar.winfo_ismapped()
+                app.input.insert("1.0", "123\n" * 15)
+                root.update()
+                assert bar.winfo_ismapped()
+                app.input.delete("1.0", "end")
+                root.update()
+                assert not bar.winfo_ismapped()
             if step["kind"] == "code":
                 assert app.editor.winfo_height() > 60
             if step["kind"] == "theory":

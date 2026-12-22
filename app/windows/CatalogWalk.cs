@@ -16,6 +16,36 @@ internal static partial class LiveUiSmoke
     private static string walkLog;
     private static int walkFailed;
     private static readonly List<string> walkCases = new List<string>();
+    private static readonly HashSet<string> walkDeclared = new HashSet<string>(StringComparer.Ordinal);
+    private static HashSet<string> walkOnly;
+
+    // Explicit diagnostic list, never inferred from today's results. The alias
+    // is the exact set of open-only routes from run 51023257826. No key strokes
+    // are parsed from this environment value.
+    private static HashSet<string> WalkFilter()
+    {
+        string raw = Environment.GetEnvironmentVariable("NABIRASHKA_WALK_ONLY");
+        if (string.IsNullOrEmpty(raw)) return null;
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string token in raw.Split(',').Select(value => value.Trim()))
+        {
+            if (token == "@open39")
+            {
+                foreach (string preset in new[] { "vscode", "desktop", "terminal", "taskbar", "navigation" })
+                    selected.Add("ShortcutPresetStart-" + preset);
+                foreach (string command in new[] {
+                    "code-sidebar", "chord-alt-j", "window-down", "window-left", "window-right", "window-layout",
+                    "window-switch", "super-left", "layout-forward", "layout-back", "ctrl-right", "ctrl-left",
+                    "shift-left", "shift-right", "alt-left", "alt-right", "modifiers-pair", "window-close",
+                    "window-max", "window-full", "terminal-open", "screenshot", "screenshot-copy", "reboot" })
+                    selected.Add("ShortcutTrain-" + command);
+                foreach (char digit in "1234567890") selected.Add("ShortcutTrain-dock-" + digit);
+            }
+            else if (Regex.IsMatch(token, @"^[A-Za-z0-9:/-]+$")) selected.Add(token);
+            else throw new ArgumentException("Expected a comma-separated list of exact catalog routes");
+        }
+        return selected;
+    }
 
     private static void WalkRecord(string route, string stage, string detail)
     {
@@ -29,12 +59,20 @@ internal static partial class LiveUiSmoke
         var events = File.ReadAllLines(walkLog).Skip(1).Select(line => line.Split('\t')).ToArray();
         var counts = events.GroupBy(row => row[1]).Select(g => g.Key + "=" + g.Select(r => r[0]).Distinct().Count()).ToList();
         counts.Insert(0, "attempted=" + walkCases.Count);
+        if (walkOnly != null)
+        {
+            counts.Insert(0, "scope=diagnostic");
+            counts.Add("selected=" + walkOnly.Count);
+            counts.Add("not-attempted=" + string.Join(",", walkOnly.Except(walkCases).ToArray()));
+        }
         File.WriteAllLines(Path.Combine(evidenceDirectory, "coverage.txt"), counts.ToArray());
         Console.WriteLine("CATALOG " + string.Join(" ", counts));
     }
 
     private static void WalkCase(string route, Action run)
     {
+        if (!walkDeclared.Add(route)) throw new InvalidOperationException("Duplicate catalog route " + route);
+        if (walkOnly != null && !walkOnly.Contains(route)) return;
         if (walkCases.Contains(route)) throw new InvalidOperationException("Duplicate route " + route);
         walkCases.Add(route);
         WalkRecord(route, "start", "PID " + app.Id);
@@ -446,6 +484,9 @@ internal static partial class LiveUiSmoke
     // Never dispatch arbitrary strings from a screen as shortcuts. System
     // actions such as launching pinned apps are opened but not injected.
     private static readonly Dictionary<string, string> WalkGestures = new Dictionary<string, string> {
+        { "ctrl-left", "LCtrl" }, { "ctrl-right", "RCtrl" },
+        { "shift-left", "LShift" }, { "shift-right", "RShift" },
+        { "alt-left", "LAlt" }, { "alt-right", "RAlt" }, { "window-full", "F11" },
         { "edit-paste", "RCtrl+V" }, { "edit-cut", "RCtrl+X" }, { "edit-undo", "RCtrl+Z" },
         { "code-new", "LCtrl+N" }, { "code-open", "LCtrl+O" }, { "code-quick-open", "LCtrl+P" },
         { "code-palette", "LCtrl+LShift+P" }, { "code-help", "F1" }, { "code-rename", "F2" },
@@ -471,6 +512,23 @@ internal static partial class LiveUiSmoke
         { "Обновить страницу", "browser-reload" }
     };
 
+    // Only known non-system gestures. A randomized preset can reach a real
+    // desktop shortcut on any step; never synthesize it, skip it or reshuffle.
+    private static readonly Dictionary<string, string> WalkPresetPrompts = new Dictionary<string, string> {
+        { "Создать новую вкладку с файлом", "code-new" }, { "Открыть файл с диска", "code-open" },
+        { "Быстро перейти к файлу", "code-quick-open" }, { "Открыть палитру команд", "code-palette" },
+        { "Открыть палитру клавишей F1", "code-help" }, { "Переименовать символ", "code-rename" },
+        { "Найти следующее совпадение в тексте", "code-find-next" }, { "Начать двухшаговую команду", "code-chord" },
+        { "Открыть папку проекта", "code-open-folder" }, { "Показать или скрыть нижнюю панель", "code-panel" },
+        { "Перейти к символу в проекте", "code-symbol" }, { "Полноэкранный режим", "window-full" },
+        { "Скопировать из терминала", "terminal-copy" }, { "Вставить в терминал", "terminal-paste" },
+        { "Вырезать выделение", "terminal-cut" }, { "Перенести строку", "terminal-transfer" },
+        { "Скопировать правым Ctrl", "terminal-right-copy" }, { "Вставить правым Ctrl", "terminal-right-paste" },
+        { "Вырезать правым Ctrl", "terminal-right-cut" }, { "Стрелка вверх", "key-up" },
+        { "Стрелка вниз", "key-down" }, { "Стрелка влево", "key-left" }, { "Стрелка вправо", "key-right" },
+        { "Пробел", "key-space" }, { "Клавиша J", "key-j" }, { "Клавиша T", "key-t" }
+    };
+
     private static string WalkPresetGesture(string id)
     {
         if (id == "browser") return WalkGestures[WalkBrowser[Name("ShortcutInstruction")]];
@@ -478,7 +536,53 @@ internal static partial class LiveUiSmoke
         if (id == "editing" && new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(shown))
             return shown;
         if (id == "digits" && Regex.IsMatch(shown, "^[0-9]$")) return shown;
+        if (id != "digits" && id != "editing")
+        {
+            string command;
+            return WalkPresetPrompts.TryGetValue(Name("ShortcutInstruction"), out command) ? WalkGestures[command] : null;
+        }
         throw new InvalidOperationException("Unexpected preset prompt " + id + " " + shown);
+    }
+
+    private static void WalkShortcutBack(string route, int position, string reason)
+    {
+        WalkRecord(route, position == 0 ? "open-only" : "partial",
+            Name("ShortcutCount") + " " + reason + " | " + Name("ShortcutInstruction") + " | " + Name("ShortcutTape"));
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseBack"); }, "pause " + route);
+        Invoke("PracticePauseBack");
+        Until(delegate { return Exists(route) && !Exists("ShortcutCount"); }, "return " + route);
+    }
+
+    // The task compares the actual letters from the same physical key across
+    // a system layout switch. Never request an HKL in place of the shortcut.
+    private static bool WalkLanguageCommand(string route, int position)
+    {
+        int before = NativeLanguage(walkThread);
+        Check((before == 0x409 || before == 0x419) && Name("ShortcutTape").StartsWith("A ") &&
+            Name("ShortcutTape").Contains("⊞ + Пробел"), "physical A and Windows layout prompt");
+        Key("A");
+        Until(delegate { return Name("ShortcutTape").StartsWith("⊞ + Пробел") &&
+            WalkPosition("ShortcutCount") == position; }, "first A registered before OS switch");
+        Chord("LSuper+Space");
+        Wait(850);
+        int after = NativeLanguage(walkThread);
+        Check(GetForegroundWindow() == trainer && !Visible("PracticePauseTitle") &&
+            WalkPosition("ShortcutCount") == position, "language switch retains focus and progress");
+        if (before == after && position == 0)
+        {
+            WalkRecord(route, "unconfirmed", "Win+Space did not change HKL " + before.ToString("X4"));
+            WalkShortcutBack(route, position, "no OS language switch observed");
+            return false;
+        }
+        Check(after == (before == 0x409 ? 0x419 : 0x409), "actual alternate HKL");
+        Key("A");
+        Until(delegate { return position == 9 ? Exists("ShortcutChoose") :
+            WalkPosition("ShortcutCount") == position + 1; }, "opposite letter accepted after OS switch");
+        WalkRecord(route, "os-switch-input", (before == 0x409 ? "a to ф" : "ф to a") +
+            " accepted at " + (position + 1));
+        if (position == 0) WalkRecord(route, "input", "A, Win+Space, A");
+        return true;
     }
 
     private static void WalkShortcut(string id, bool preset, bool ru)
@@ -495,9 +599,10 @@ internal static partial class LiveUiSmoke
             Check(!string.IsNullOrWhiteSpace(task) && (preset || caption.StartsWith(task + " · ")) &&
                 WalkPosition("ShortcutCount") == 0, "correct command at zero " + route);
             string gesture = null;
+            bool language = id == "layout-forward" || id == "layout-back";
             if (preset)
             {
-                if (id == "editing" || id == "digits" || id == "browser") gesture = WalkPresetGesture(id);
+                gesture = WalkPresetGesture(id);
             }
             else if (id == "edit-copy")
             {
@@ -505,16 +610,19 @@ internal static partial class LiveUiSmoke
                 gesture = "RCtrl+C";
             }
             else if (id.StartsWith("symbol-"))
+            {
                 gesture = WalkKey((char)int.Parse(id.Split('-')[2], CultureInfo.InvariantCulture), ru);
+                // In shortcut practice the default keyboard assigns D6 to the
+                // left index finger, so both EN ^ and RU : need right Shift.
+                if (gesture == "LShift+6") gesture = "RShift+6";
+            }
             else if (id.StartsWith("digit-") || id.StartsWith("digits-"))
                 gesture = string.Join(" ", id.Split('-')[1].Select(c => c.ToString()).ToArray());
             else WalkGestures.TryGetValue(id, out gesture);
-            if (gesture == null)
+            if (gesture == null && !language)
             {
-                WalkRecord(route, "open-only", "no synthetic response for this command or randomized preset");
-                Key("Esc");
-                Until(delegate { return Visible("PracticePauseBack"); }, "pause " + route);
-                Invoke("PracticePauseBack");
+                WalkShortcutBack(route, 0, "not on the safe input list");
+                return;
             }
             else
             {
@@ -523,7 +631,28 @@ internal static partial class LiveUiSmoke
                 while (position < limit)
                 {
                     Check(Name("ShortcutCount") == position + "/" + limit, "shortcut series " + route + " at " + position);
+                    if (language)
+                    {
+                        if (!WalkLanguageCommand(route, position)) return;
+                        position++;
+                        continue;
+                    }
                     if (preset) gesture = WalkPresetGesture(id);
+                    if (gesture == null)
+                    {
+                        WalkShortcutBack(route, position, "preset reached a command outside the safe input list");
+                        return;
+                    }
+                    if (id.StartsWith("shift-") && position > 0)
+                    {
+                        // Break up isolated Shift taps with real pause/resume.
+                        // Five successive taps can invoke Windows Sticky Keys.
+                        Key("Esc");
+                        Until(delegate { return Visible("PracticePauseTitle"); }, "pause isolated Shift exercise");
+                        Key("Space");
+                        Until(delegate { return !Visible("PracticePauseTitle"); }, "resume isolated Shift exercise");
+                        Check(WalkPosition("ShortcutCount") == position, "pause preserved Shift position");
+                    }
                     int size = preset || position == 0 ? 1 : Math.Min(3, limit - position);
                     var keys = gesture.Split(' ').SelectMany(WalkStroke).ToArray();
                     Send(Enumerable.Range(0, size).SelectMany(i => keys).ToArray());
@@ -594,6 +723,8 @@ internal static partial class LiveUiSmoke
         IntPtr initial = IntPtr.Zero;
         try
         {
+            walkOnly = WalkFilter();
+            if (walkOnly != null) WalkRecord(group, "diagnostic-selection", string.Join(",", walkOnly.OrderBy(s => s).ToArray()));
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) throw new InvalidOperationException("DPI context");
             var launch = new ProcessStartInfo(executable) {
                 WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false
@@ -617,12 +748,17 @@ internal static partial class LiveUiSmoke
             if (group == "" || group == "typing2") WalkTypingGroup(true);
             if (group == "" || group == "keys") WalkKeys();
             int expected = group == "typing1" ? 87 : group == "typing2" ? 81 : group == "keys" ? 150 : 318;
-            Check(walkCases.Count == expected && walkFailed == 0, "complete catalog walk " + expected);
+            Check(walkDeclared.Count == expected, "enumerated all routes " + expected);
+            if (walkOnly == null)
+                Check(walkCases.Count == expected && walkFailed == 0, "complete catalog walk " + expected);
+            else
+                Check(walkOnly.SetEquals(walkCases) && walkFailed == 0,
+                    "diagnostic routes, unmatched=" + string.Join(",", walkOnly.Except(walkCases).ToArray()));
             SendMessage(trainer, 0x50, IntPtr.Zero, initial);
             RequestClose();
             UntilExit();
             Check(app.ExitCode == 0, "clean WPF exit");
-            WalkRecord(group, "run-finished", expected + " routes");
+            WalkRecord(group, walkOnly == null ? "run-finished" : "diagnostic-finished", walkCases.Count + " routes");
             return 0;
         }
         catch (Exception error)

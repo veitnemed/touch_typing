@@ -9,6 +9,66 @@ using System.Windows.Automation;
 
 internal static partial class LiveUiSmoke
 {
+    private static void WriteSearch(string text)
+    {
+        if (text.Length>160 || text.Contains("\n")) throw new Exception("Unexpected text input");
+        uint pid;
+        uint thread=GetWindowThreadProcessId(trainer,out pid);
+        if(pid!=app.Id || GetForegroundWindow()!=trainer) throw new Exception("No focused trainer");
+        bool russian=false;
+        try
+        {
+            const string letters="ёйцукенгшщзхъфывапролджэячсмитьбю";
+            const string keys="§QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.";
+            foreach(char c in text)
+            {
+                int index=letters.IndexOf(char.ToLowerInvariant(c));
+                if(russian!=(index>=0))
+                {
+                    russian=!russian;
+                    SetNativeLessonLayout(thread,russian?"00000419":"00000409",russian?0x0419:0x0409);
+                }
+                if(index>=0) Chord((char.IsUpper(c)?"LShift+":"")+(index==0?"`":keys[index].ToString()));
+                else Send(Character(c));
+            }
+        }
+        finally {if(russian) SetNativeLessonLayout(thread,"00000409",0x0409);}
+    }
+
+    private static void BasicLine(string progress)
+    {
+        string line="";
+        if(SelectionVisible("SelectionEntryCue"))
+        {
+            var cue=Name("SelectionEntryCue").Split('·');
+            line=cue[0].Contains("клавишей Tab")?cue[1].Trim():cue[0].Trim();
+            line=line.Replace("Наберите ","").Replace(" и нажмите Enter","");
+        }
+        else
+        {
+            // Observe the example without credit. Exit demo and enter it ourselves.
+            Key("F7");
+            Until(delegate{return SelectionVisible("SelectionDemoSkip");},"demonstration");
+            var watch=Stopwatch.StartNew();
+            while(SelectionVisible("SelectionDemoSkip") && watch.Elapsed.TotalSeconds<32)
+            {
+                if(SelectionMatches("SelectionDemoKeys",node=>node.Current.Name.Trim()=="Enter"))
+                {
+                    string summary=Find("FieldScene").Current.HelpText;
+                    int end=summary.LastIndexOf(". ",StringComparison.Ordinal);
+                    if(end>=0 && end+2<summary.Length)line=summary.Substring(end+2);
+                }
+                Wait(100);
+            }
+            if(SelectionVisible("SelectionDemoSkip"))Key("F7");
+            Key("LShift");
+            Until(delegate{return SelectionMatches("SelectionProgress",n=>n.Current.Name==progress);},"demo did not credit task");
+        }
+        if(line.Length==0 || line.Length>180 || line.Contains("\n"))throw new Exception("No complete example");
+        Console.WriteLine("BASIC "+progress+" "+line);
+        EnterCharacters(line);ExpectTerminalLine(line);Key("Enter");
+    }
+
     private static void GuidedAction(string lesson, string hint, string task)
     {
         if (lesson == "selection-tabs")
@@ -27,7 +87,7 @@ internal static partial class LiveUiSmoke
         if (hint.StartsWith("Введите имя файла ")) {Chord("LCtrl+A");EnterCharacters(hint.Substring("Введите имя файла ".Length));Key("Enter");return;}
         if (hint.StartsWith("Введите «") || hint.StartsWith("Ctrl+A — выделите запрос"))
         {
-            Chord("LCtrl+A"); EnterCharacters(hint.Split('«')[1].Split('»')[0]);return;
+            Chord("LCtrl+A"); WriteSearch(hint.Split('«')[1].Split('»')[0]);return;
         }
         if (hint.StartsWith("Ctrl+L — выделить адрес") || hint.StartsWith("Ctrl+L — выделить строку"))
         {
@@ -37,7 +97,7 @@ internal static partial class LiveUiSmoke
         if (hint.StartsWith("Введите "))
         {
             string term = hint.Substring(8).Split(' ')[0].Trim('«','»');
-            Chord("LCtrl+A"); EnterCharacters(term);
+            Chord("LCtrl+A"); WriteSearch(term);
             if (!hint.Contains("«")) Key(hint.Contains("перейдите к ссылке") ? "Tab" : "Enter");
             return;
         }
@@ -56,7 +116,7 @@ internal static partial class LiveUiSmoke
         }
         if (hint.StartsWith("Ctrl+F — найти «"))
         {
-            Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(hint.Split('«')[1].Split('»')[0]); return;
+            Chord("LCtrl+F"); Chord("LCtrl+A"); WriteSearch(hint.Split('«')[1].Split('»')[0]); return;
         }
         if (hint.StartsWith("Ctrl+L — введите путь"))
         {
@@ -78,6 +138,74 @@ internal static partial class LiveUiSmoke
         if (key=="Alt+F4" || key=="Ctrl+Esc") throw new Exception("Out of scope");
         Chord(key.Replace("Ctrl+","LCtrl+").Replace("Shift+","LShift+").Replace("Alt+","LAlt+"));
     }
+
+    // Follow the on-screen F7 explanation, then enter each gesture through
+    // the foreground trainer. The example itself never increments progress.
+    private static void FollowExample(string progress)
+    {
+        Key("F7");
+        Until(delegate{return SelectionVisible("SelectionDemoSkip");},"F7 guidance");
+        var moves=new List<string>();
+        var titles=new Queue<string>();
+        string prior="";
+        var watch=Stopwatch.StartNew();
+        while (SelectionVisible("SelectionDemoSkip") && watch.Elapsed.TotalSeconds<42)
+        {
+            try
+            {
+                string action=Name("SelectionDemoAction");
+                if(SelectionVisible("SelectionDemoKeys"))
+                {
+                    string keys=Name("SelectionDemoKeys");
+                    if(keys.Length>0 && prior!=action+"|"+keys) {moves.Add(keys);
+                        if(keys.StartsWith("Alt + Tab") || keys.StartsWith("Alt + Shift + Tab"))
+                        {
+                            var target=Regex.Match(action,"«([^»]+)»");
+                            titles.Enqueue(target.Groups[1].Value);
+                        }
+                        prior=action+"|"+keys;}
+                }
+            }
+            catch(ElementNotAvailableException) {}
+            Wait(120);
+        }
+        if(SelectionVisible("SelectionDemoSkip"))throw new Exception("F7 still running");
+        Key("LShift");
+        Until(delegate{return SelectionMatches("SelectionProgress",n=>n.Current.Name==progress);},"same score before own actions");
+        Console.WriteLine("GUIDE "+progress+" "+string.Join(" -> ",moves));
+        foreach(string move in moves)
+        {
+            var split=move.Split('×');
+            int count=split.Length>1?int.Parse(split[1].Trim()):1;
+            if(count<1 || count>80)throw new Exception("Unexpected repeat");
+            string key=split[0].Trim().Replace(" + ","+").Replace("↑","Up").Replace("↓","Down").Replace("←","Left").Replace("→","Right");
+            if (key=="Alt+Tab" || key=="Alt+Shift+Tab")
+            {
+                string title=titles.Dequeue();
+                if(title=="")throw new Exception("Cannot identify internal window");
+                int step=0;
+                while(!Find("FieldScene").Current.HelpText.StartsWith(title) && !Name("FieldScene").Contains(". "+title+"."))
+                {
+                    if(++step>12)throw new Exception("Internal window not reached: "+title);
+                    Chord("LCtrl+LAlt+PageDown");
+                }
+                continue;
+            }
+            if (key=="Alt+F4" || key=="Ctrl+Esc" || key.Contains("Super"))
+                throw new Exception("External switch not sent: "+key);
+            if(Regex.IsMatch(key,@"^(?:(?:Ctrl|Shift|Alt)\+)+(?:[A-Z0-9]|Tab|Space|Enter|Backspace|Up|Down|Left|Right|Home|End|PageDown|PageUp|/|-)$|^(?:F[1-9]|F10|F12|Enter|Esc|Space|Tab|Up|Down|Left|Right|Home|End|Delete|Backspace|PageDown|PageUp)$"))
+            {
+                for(int i=0;i<count;i++) Chord(key.Replace("Ctrl+","LCtrl+").Replace("Shift+","LShift+").Replace("Alt+","LAlt+"));
+            }
+            else if(!key.Contains("+")) WriteSearch(move);
+            else throw new Exception("No safe mapping for "+move);
+        }
+        Wait(350);
+        if(SelectionMatches("SelectionProgress",n=>n.Current.Name.Split('·')[0]==progress.Split('·')[0]) &&
+           !SelectionVisible("FieldResult") && !SelectionVisible("LivePracticeOutcomeStatus") && !SelectionExists("SelectionResult") && !SelectionVisible("SelectionEditor"))
+            throw new Exception("No change in score after input: "+Name("SelectionTask")+" "+Find("FieldScene").Current.HelpText);
+    }
+
 
     private static void VisitMission(string profile, string group, string lesson)
     {
@@ -123,7 +251,7 @@ internal static partial class LiveUiSmoke
         string previous="";
         int repeated=0;
         var timer=Stopwatch.StartNew();
-        for (int step=0; step<600 && timer.Elapsed.TotalSeconds < (group=="story"?620:150); step++)
+        for (int step=0; step<600 && timer.Elapsed.TotalSeconds < (group=="story"?760:420); step++)
         {
             if(group=="story" && SelectionVisible("LivePracticeOutcomeStatus"))
             {
@@ -144,6 +272,34 @@ internal static partial class LiveUiSmoke
             }
             if (!SelectionVisible("SelectionProgress")) { Wait(150); continue; }
             string progress=Name("SelectionProgress");
+            if(group=="basics")
+            {
+                if(previous==progress.Split('·')[0])throw new Exception("Basic task did not advance: "+Name("SelectionTask"));
+                previous=progress.Split('·')[0];
+                BasicLine(progress); Wait(240);continue;
+            }
+            if (lesson=="night-express")
+            {
+                int solved=int.Parse(progress.Split('/')[0]);
+                if(solved>=7)
+                {
+                    Check(Find("SelectionEditor").Current.HelpText.Contains(";invoice="),"invoice");
+                    Console.WriteLine("COMPLETE "+profile+" "+lesson+" invoice");
+                    CaptureReferenceFrame("invoice");Key("Esc");return;
+                }
+                if(solved>0)
+                    ExpressCopy(new[]{"","2","3","4","2","3","4"}[solved],
+                        new[]{"","417","071","82","432","115","92"}[solved],solved==2?2:solved==5?1:0);
+                Chord("LCtrl+Enter");
+                Until(delegate{return SelectionMatches("SelectionProgress",n=>!n.Current.Name.StartsWith(solved+" /")) ||
+                    SelectionMatches("SelectionEditor",n=>n.Current.HelpText.Contains(";invoice="));},"Next shipment");
+                continue;
+            }
+            if (group==profile || group=="workday" || group=="circle" || group=="chrome" ||
+                (group=="code" && lesson!="selection-tabs") || (group=="story" && !Find("FieldScene").Current.ItemStatus.StartsWith("cursor:")))
+            {
+                FollowExample(progress);continue;
+            }
             if (!SelectionVisible("SelectionHint") && lesson!="selection-tabs") Key("F1");
             string hint = SelectionVisible("SelectionHint") ? Name("SelectionHint") : "";
             if (lesson!="selection-tabs" && hint.Length==0)
@@ -175,15 +331,16 @@ internal static partial class LiveUiSmoke
         SetThreadDpiAwarenessContext(new IntPtr(-4));
         foreach(string group in new[]{"story","basics","terminal",profile,"chrome","workday","circle","code"})
         {
-            if((group=="story")!=(Environment.GetEnvironmentVariable("WALK_PART")=="story"))continue;
-            if (Environment.GetEnvironmentVariable("WALK_PART")=="terminal" ? (group!="basics" && group!="terminal") : (group=="basics" || group=="terminal")) continue;
+            string part=Environment.GetEnvironmentVariable("WALK_PART");
+            if((part=="files"?profile:part=="edit"?"code":part)!=group)continue;
             var lessons = Enumerable.Range(1,10).Select(n=>"field-"+group+"-"+n.ToString("00")).ToList();
-            if(group=="story")lessons=new List<string>{"archive","chapter-1","chapter-2","chapter-3","chapter-4","chapter-5"};
+            if(group=="story")lessons=new List<string>{"chapter-1","chapter-2","chapter-3","chapter-4","chapter-5"};
             if(group=="code")
             {
                 lessons[0]="night-express";
                 lessons.AddRange(new[]{"field-code-11","selection-tabs","run-cells","definitions","comments","diagnostics","quick-open"});
             }
+            if (group=="code") lessons=lessons.Where(x=>(part=="edit")!=x.StartsWith("field-")).ToList();
             foreach(string lesson in lessons)
             {
                 try
@@ -203,6 +360,7 @@ internal static partial class LiveUiSmoke
                     if(group=="story")
                     {
                         if(lesson!="archive") {Until(delegate{return SelectionVisible("SerialPage");},"story page"); Key("Esc");}
+                        if(app!=null && !app.HasExited) {app.CloseMainWindow();app.WaitForExit(5000);}
                         continue;
                     }
                     Until(delegate {return SelectionExists("LiveSingle") || SelectionVisible("HomeClass-code");},"return");

@@ -619,9 +619,16 @@ class Reader:
                 undo=True,
             )
             bar = ttk.Scrollbar(box, command=field.yview)
-            bar.pack(side="right", fill="y")
-            field.configure(yscrollcommand=bar.set)
             field.pack(fill="both", expand=True)
+
+            def scroll_editor(first, last):
+                bar.set(first, last)
+                if float(first) <= 0 and float(last) >= 1:
+                    bar.pack_forget()
+                elif not bar.winfo_manager():
+                    bar.pack(side="right", fill="y", before=field)
+
+            field.configure(yscrollcommand=scroll_editor)
             field.bind("<FocusIn>", lambda e: (box.config(highlightbackground=BLUE), self.reveal(field)))
             field.bind("<FocusOut>", lambda e: box.config(highlightbackground="#bcc5ce"))
             field.bind("<Tab>", lambda e: (self.check.focus_set(), "break")[1])

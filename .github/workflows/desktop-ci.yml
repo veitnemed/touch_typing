@@ -390,14 +390,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: book-windows, proof: book-windows}
-          - {suite: term-windows, proof: term-windows}
-          - {suite: term-ubuntu, proof: term-ubuntu}
-          - {suite: typing1, proof: typing1}
-          - {suite: typing2, proof: typing2}
           - {suite: keys, proof: keys}
-          - {suite: live-windows, proof: live-windows}
-          - {suite: live-ubuntu, proof: live-ubuntu}
+          - {suite: story-windows, proof: story-windows}
+          - {suite: basics-windows, proof: basics-windows}
+          - {suite: basics-ubuntu, proof: basics-ubuntu}
+          - {suite: files-windows, proof: files-windows}
+          - {suite: files-ubuntu, proof: files-ubuntu}
+          - {suite: chrome-windows, proof: chrome-windows}
+          - {suite: chrome-ubuntu, proof: chrome-ubuntu}
+          - {suite: workday-windows, proof: workday-windows}
+          - {suite: workday-ubuntu, proof: workday-ubuntu}
+          - {suite: circle-windows, proof: circle-windows}
+          - {suite: circle-ubuntu, proof: circle-ubuntu}
+          - {suite: edit-windows, proof: edit-windows}
+          - {suite: edit-ubuntu, proof: edit-ubuntu}
+          - {suite: code-windows, proof: code-windows}
+          - {suite: code-ubuntu, proof: code-ubuntu}
     env:
       WINDOWS_SUITE: ${{ matrix.suite }}
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -467,12 +475,12 @@ jobs:
             $env:NABIRASHKA_QA_NO_HANDOFF = '1'
             $env:TOUCH_TYPING_QA_LEGACY_LIVE = $null
             $output = Join-Path $proof $env:WINDOWS_SUITE
-            if ($env:WINDOWS_SUITE -match '^(live|term|book)-') {
-              if ($env:WINDOWS_SUITE.StartsWith('book-')) { $env:WALK_PART = 'story' }
-              if ($env:WINDOWS_SUITE.StartsWith('term-')) { $env:WALK_PART = 'terminal' }
-              $env:NABIRASHKA_LIVE_WALK = $env:WINDOWS_SUITE.Substring(5)
+            if ($env:WINDOWS_SUITE -match '^(story|basics|files|chrome|workday|circle|code|edit)-(windows|ubuntu)$') {
+              $env:WALK_PART = $Matches[1]
+              $env:NABIRASHKA_LIVE_WALK = $Matches[2]
               & ./app/windows/Test-SelectionTraining.ps1 -Application $app -OutputDirectory $output
             } else {
+              $env:NABIRASHKA_WALK_ONLY = '@open39,ShortcutTrain-symbol-EN-94,ShortcutTrain-symbol-RU-58'
               $env:NABIRASHKA_CATALOG_WALK = '1'
               $env:NABIRASHKA_WALK_GROUP = $env:WINDOWS_SUITE
               & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory $output
