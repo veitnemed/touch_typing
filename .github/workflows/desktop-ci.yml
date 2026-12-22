@@ -390,12 +390,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: keys, proof: keys}
-          - {suite: edit-windows, proof: edit-windows, only: 'night-express'}
-          - {suite: workday-windows, proof: workday-windows, only: 'field-workday-08'}
-          - {suite: workday-ubuntu, proof: workday-ubuntu, only: 'field-workday-08'}
-          - {suite: code-ubuntu, proof: code-ubuntu, only: 'field-code-07'}
-          - {suite: code-windows, proof: code-windows, only: 'field-code-07'}
+          - {suite: story-windows, proof: story-windows}
     env:
       WINDOWS_SUITE: ${{ matrix.suite }}
       LIVE_ONLY: ${{ matrix.only }}

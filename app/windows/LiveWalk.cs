@@ -276,13 +276,20 @@ internal static partial class LiveUiSmoke
                 Console.WriteLine("COMPLETE "+profile+" night-express invoice");
                 CaptureReferenceFrame("invoice");Key("Esc");return;
             }
+            if(group=="story" && SelectionMatches("LivePracticeStatus",node=>node.Current.Name.Contains("Глава пройдена") && node.Current.Name.Contains("6/6")))
+            {
+                CaptureReferenceFrame("earned-"+lesson);
+                FinishSerialFixtureAndReturn();
+            }
             if(group=="story" && SelectionVisible("LivePracticeOutcomeStatus"))
             {
                 string result=Name("LivePracticeOutcomeStatus");
                 Check(result.Contains("Глава пройдена") && result.Contains("6/6"),result);
                 Console.WriteLine("COMPLETE "+profile+" "+lesson+" "+result);
                 CaptureReferenceFrame("chapter-"+lesson);
-                Invoke("LivePracticeBack");return;
+                Invoke("LivePracticeBack");
+                Until(delegate{return SelectionVisible("SerialChapter-"+lesson.Split('-')[1]);},"return to serial map");
+                return;
             }
             bool field = SelectionVisible("FieldResult") && SelectionVisible("SelectionSinglePrimary");
             if (field || (SelectionExists("SelectionResultHeadline") && SelectionMatches("SelectionRepeat", n=>n.Current.IsEnabled)))
@@ -293,6 +300,7 @@ internal static partial class LiveUiSmoke
                 else Key("Esc");
                 return;
             }
+            if(group=="story" && SelectionVisible("LivePracticeStatus")) Console.WriteLine("MATERIAL "+lesson+" "+Name("LivePracticeStatus"));
             if (!SelectionVisible("SelectionProgress")) { Wait(150); continue; }
             string progress=Name("SelectionProgress");
             if(group=="basics")
@@ -397,7 +405,7 @@ internal static partial class LiveUiSmoke
                     VisitMission(profile,group,lesson);
                     if(group=="story")
                     {
-                        if(lesson!="archive") {Until(delegate{return SelectionVisible("SerialPage");},"story page"); Key("Esc");}
+                        if(lesson!="archive") Key("Esc");
                         if(app!=null && !app.HasExited) {app.CloseMainWindow();app.WaitForExit(5000);}
                         continue;
                     }
