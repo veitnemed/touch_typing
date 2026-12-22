@@ -141,7 +141,7 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
             course = bundle / "course"
             subprocess.run([str(course / "python/python.exe"), "-IB", "-X", "utf8",
                             str(ROOT / "app/windows/test_course_reader.py"), str(course)],
-                           check=True, timeout=150)
+                           check=True, timeout=480)
         failed = []
         for script, proof, options in checks:
             test_env = os.environ | {"TOUCH_TYPING_QA_LEGACY_LIVE": "0"}

@@ -34,6 +34,11 @@ import sys
 from app import check
 
 bundle, proof = map(Path, sys.argv[1:])
+for width, height in ((1140, 710), (720, 600)):
+    os.environ.update(COURSE_QA_WIDTH=str(width), COURSE_QA_HEIGHT=str(height))
+    check.check_gtk(bundle, proof / str(width), ("capture_reader",), str(width))
+os.environ.pop("COURSE_QA_WIDTH")
+os.environ.pop("COURSE_QA_HEIGHT")
 for scale in ("compact", "100", "125"):
     os.environ["TT_COURSE_SCALE"] = scale
     check.check_gtk(bundle, proof / scale, ("test_course_route_x11",), scale)

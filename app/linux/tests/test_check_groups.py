@@ -41,7 +41,7 @@ class WindowsCheckGroups(unittest.TestCase):
         self.runner.assert_any_call(
             [str(course / "python/python.exe"), "-IB", "-X", "utf8",
              str(check.ROOT / "app/windows/test_course_reader.py"), str(course)],
-            check=True, timeout=150)
+            check=True, timeout=480)
         self.assertCountEqual(editor + desktop, all_scripts)
         self.assertFalse(set(editor).intersection(desktop))
 

@@ -1,4 +1,9 @@
 """Windows desktop reader. Only course_runner may execute a submission."""
+
+import builtins
+import io
+import keyword
+import tokenize
 import os
 from pathlib import Path
 import random
@@ -13,47 +18,244 @@ sys.path.insert(0, str(BASE))
 from course_data import CourseProgress, MAX_CODE, grade_answer, load_course
 from course_runner import run_code
 
+PAPER, INK, DARK = "#ffffff", "#222222", "#222222"
+EDGE, CODE, BLUE, GREEN = "#dce0e3", "#f2f3f5", "#346bcb", "#348c3c"
+
 
 class Reader:
     def __init__(self, root):
         self.root = root
         root.title("Набирашка · От словаря к dataclass")
-        root.geometry("940x710")
-        root.minsize(640, 480)
+        self.scale = max(1, round(root.winfo_fpixels("1i") / 96, 2))
+        px = self.px
+        root.geometry(
+            f"{min(px(1140),root.winfo_screenwidth()-32)}x{min(px(710),root.winfo_screenheight()-100)}"
+        )
+        root.minsize(
+            min(px(640), root.winfo_screenwidth() - 32), min(px(480), root.winfo_screenheight() - 100)
+        )
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.job = self.editor = self.timer = None
         self.progress = CourseProgress()
         if self.progress.error:
             raise ValueError(self.progress.error)
-        self.steps, lessons = [], []
-        self.offsets = []
+        self.steps, self.lessons, self.groups, self.offsets = [], [], {}, []
         for mi, module in enumerate(load_course()["modules"], 1):
+            self.groups[len(self.lessons)] = f"{mi}  {module['title']}"
             for li, lesson in enumerate(module["lessons"], 1):
-                lessons.append(f"{mi}.{li}  {lesson['title']}")
+                self.lessons.append(f"{mi}.{li}  {lesson['title']}")
                 self.offsets.append(len(self.steps))
                 self.steps.extend(lesson["steps"])
-        bar = ttk.Frame(root, padding=8)
-        bar.pack(fill="x")
-        self.lesson = ttk.Combobox(bar, state="readonly", values=lessons, width=25)
-        self.lesson.pack(fill="x", expand=True, side="left")
-        self.lesson.bind("<<ComboboxSelected>>", lambda e: self.show(self.offsets[self.lesson.current()]))
-        self.step = ttk.Combobox(bar, state="readonly", width=19)
-        self.step.pack(side="left", padx=8)
-        self.step.bind("<<ComboboxSelected>>", lambda e: self.show(self.offsets[self.lesson.current()] + self.step.current()))
-        self.count = ttk.Label(bar)
-        self.count.pack(side="left")
-        self.commands = ttk.Frame(root, padding=8)
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure(
+            "Vertical.TScrollbar",
+            arrowsize=px(12),
+            troughcolor=PAPER,
+            background="#c4c9cc",
+            borderwidth=0,
+            relief="flat",
+        )
+        style.configure(
+            "TButton",
+            font=self.font(15),
+            foreground=INK,
+            background=PAPER,
+            bordercolor=EDGE,
+            lightcolor=PAPER,
+            darkcolor=PAPER,
+            padding=(px(11), px(7)),
+        )
+        style.map("TButton", background=[("active", CODE)], bordercolor=[("focus", BLUE)])
+        style.configure(
+            "Go.TButton",
+            foreground=PAPER,
+            background=GREEN,
+            bordercolor=GREEN,
+            darkcolor=GREEN,
+            lightcolor=GREEN,
+            padding=(px(18), px(7)),
+        )
+        style.map("Go.TButton", background=[("active", "#267331")], bordercolor=[("focus", BLUE)])
+        self.bar = tk.Frame(root, bg=DARK, height=px(50))
+        self.bar.pack(fill="x")
+        self.bar.pack_propagate(False)
+        self.link(self.bar, "› NABIRASHKA_", self.catalog, 20, True).pack(side="left", padx=px(16))
+        self.track = tk.Frame(self.bar, bg=DARK)
+        self.track.pack(side="left", padx=px(12))
+        self.side, self.menu = self.scroller(root, DARK)
+        self.side.configure(width=px(234))
+        self.side.pack_propagate(False)
+        self.main = tk.Frame(root, bg=PAPER)
+        self.main.pack(fill="both", expand=True)
+        self.head = tk.Frame(self.main, bg=PAPER)
+        self.head.pack(fill="x")
+        self.commands = tk.Frame(self.main, bg=PAPER, padx=px(14), pady=px(7))
         self.commands.pack(side="bottom", fill="x")
-        self.status = ttk.Label(root, anchor="w", padding=(10, 4), wraplength=590)
-        self.status.pack(side="bottom", fill="x")
-        self.body = ttk.Frame(root)
-        self.body.pack(fill="both", expand=True)
+        self.rule(self.main, "bottom")
+        self.viewport, self.doc = self.scroller(self.main, PAPER)
+        self.viewport.pack(fill="both", expand=True)
+        self.scroll = self.doc.master
+        self.compact = None
+        root.bind("<Configure>", self.layout)
+        root.bind_all("<MouseWheel>", self.wheel)
         root.bind("<Control-Return>", lambda e: self.submit())
         root.bind("<Control-Shift-Return>", lambda e: self.submit(False))
         root.bind("<Alt-Left>", lambda e: self.show(self.index - 1))
         root.bind("<Alt-Right>", lambda e: self.show(self.index + 1))
-        self.show(next((i for i, s in enumerate(self.steps) if s["id"] == self.progress.current), 0))
+        root.bind("<Control-m>", lambda e: self.catalog())
+        for key, delta in (("Prior", -1), ("Next", 1)):
+            root.bind("<" + key + ">", lambda e, n=delta: self.page(e, n))
+        self.index = next((i for i, s in enumerate(self.steps) if s["id"] == self.progress.current), 0)
+        self.item = self.steps[self.index]
+        self.in_catalog = False
+        self.show(self.index)
+
+    def font(self, size=16, bold=False, mono=False):
+        return ("Consolas" if mono else "Segoe UI", -self.px(size), "bold" if bold else "normal")
+
+    def px(self, value):
+        return round(self.scale * value)
+
+    def rule(self, parent, side="top"):
+        tk.Frame(parent, height=1, bg=EDGE).pack(side=side, fill="x")
+
+    def scroller(self, parent, color):
+        frame = tk.Frame(parent, bg=color)
+        canvas = tk.Canvas(frame, width=1, height=1, highlightthickness=0, bg=color)
+        bar = ttk.Scrollbar(frame, command=canvas.yview)
+
+        def adjust(first, last):
+            bar.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                bar.pack_forget()
+            elif not bar.winfo_manager():
+                bar.pack(side="right", fill="y", before=canvas)
+
+        canvas.config(yscrollcommand=adjust)
+        canvas.pack(fill="both", expand=True)
+        content = tk.Frame(canvas, bg=color)
+        slot = canvas.create_window(0, 0, anchor="n", window=content)
+
+        def resize(e):
+            width = e.width if color == DARK else min(self.px(840), max(1, e.width - self.px(48)))
+            canvas.coords(slot, e.width // 2, 0)
+            canvas.itemconfigure(slot, width=width)
+
+        canvas.bind("<Configure>", resize)
+        content.bind(
+            "<Configure>", lambda e: canvas.config(scrollregion=(0, 0, canvas.winfo_width(), e.height))
+        )
+        return frame, content
+
+    def wheel(self, event):
+        if isinstance(event.widget, ttk.Combobox):
+            return
+        canvas = self.menu.master if str(event.widget).startswith(str(self.side) + ".") else self.scroll
+        height = max(1, canvas.winfo_height())
+        fraction = canvas.yview()
+        if fraction:
+            amount = event.delta / 120 if sys.platform == "win32" else event.delta
+            canvas.yview_moveto(fraction[0] - amount * self.px(64) * (fraction[1] - fraction[0]) / height)
+
+    def page(self, event, delta):
+        if event.widget not in (self.input, self.editor):
+            self.scroll.yview_scroll(delta, "pages")
+
+    def reveal(self, widget, canvas=None):
+        if not widget.winfo_exists():
+            return
+        canvas = canvas or self.scroll
+        y = widget.winfo_rooty() - canvas.winfo_rooty()
+        end = y + widget.winfo_height() + self.px(10)
+        height = canvas.winfo_height()
+        if y < 0 or end > height:
+            offset = y - self.px(10) if y < 0 or widget.winfo_height() >= height else end - height
+            first, last = canvas.yview()
+            canvas.yview_moveto(first + offset * (last - first) / max(1, height))
+
+    def link(self, parent, text, command, size=14, bold=False, active=False):
+        bg = "#393939" if active else parent["bg"]
+        w = tk.Label(
+            parent,
+            bg=bg,
+            fg=PAPER if bg != PAPER else INK,
+            anchor="w",
+            font=self.font(size, bold),
+            text=text,
+            takefocus=True,
+            cursor="hand2",
+            padx=self.px(9),
+            pady=self.px(7),
+            highlightthickness=1,
+            highlightcolor="#78ade4",
+            highlightbackground=bg,
+            justify="left",
+        )
+        w.bind("<Configure>", lambda e: w.configure(wraplength=max(1, e.width - self.px(22))))
+        for event in ("<Button-1>", "<Return>", "<space>"):
+            w.bind(event, lambda e: command())
+        w.bind("<Enter>", lambda e: w.config(bg=CODE if bg == PAPER else "#424242"))
+        w.bind("<Leave>", lambda e: w.config(bg=bg))
+        w.bind(
+            "<FocusIn>",
+            lambda e: (
+                self.reveal(w, self.menu.master)
+                if parent == self.menu
+                else self.reveal(w) if parent == self.doc else None
+            ),
+        )
+        return w
+
+    def layout(self, event):
+        if event.widget != self.root:
+            return
+        narrow = event.width < self.px(990)
+        if self.compact != narrow:
+            self.compact = narrow
+            self.refresh()
+
+    @staticmethod
+    def clear(parent):
+        for w in parent.winfo_children():
+            w.destroy()
+
+    def button(self, parent, text, action, side, primary=False):
+        b = ttk.Button(
+            parent, text=text, command=action, width=-1, style="Go.TButton" if primary else "TButton"
+        )
+        b.pack(side=side, padx=self.px(3))
+        return b
+
+    def catalog(self):
+        if self.job or self.in_catalog or not self.save():
+            return
+        self.in_catalog = True
+        self.prepare()
+        self.refresh()
+        self.text("От словаря к dataclass", size=30, bold=True)
+        self.button(self.commands, "Продолжить", lambda: self.show(self.index), "right", True)
+        for i, title in enumerate(self.lessons):
+            if i in self.groups:
+                self.text(self.groups[i], size=20, bold=True)
+            start, end = self.offsets[i], (self.offsets + [len(self.steps)])[i + 1]
+            done = sum(s["id"] in self.progress.passed for s in self.steps[start:end])
+            w = self.link(
+                self.doc, f"›   {title}     ·     {done} / {end-start}", lambda n=start: self.show(n), 16
+            )
+            w.pack(fill="x")
+            self.rule(self.doc)
+        self.scroll.focus_set()
+
+    def prepare(self):
+        self.editor = self.input = None
+        for panel in (self.commands, self.doc):
+            self.clear(panel)
+        self.scroll.yview_moveto(0)
+        self.doc.configure(pady=self.px(28))
+        self.status = tk.Label(self.commands, bg=PAPER, fg=INK, font=self.font(13), wraplength=self.px(145))
+        self.status.pack(side="left")
 
     def save(self):
         if self.timer:
@@ -71,182 +273,362 @@ class Reader:
         return True
 
     def close(self):
-        if not self.save() and not messagebox.askyesno("Набирашка", "Черновик не сохранён. Выйти без сохранения?"):
+        if not self.save() and not messagebox.askyesno(
+            "Набирашка", "Черновик не сохранён. Выйти без сохранения?"
+        ):
             return
         self.pool.shutdown(wait=False)
         self.root.destroy()
 
     def refresh(self):
+        for panel in (self.head, self.track, self.menu):
+            self.clear(panel)
+        self.side.pack_forget()
+        done = sum(s["id"] in self.progress.passed for s in self.steps)
+        if self.in_catalog:
+            return
         lesson = max(i for i, start in enumerate(self.offsets) if start <= self.index)
         start = self.offsets[lesson]
-        stop = (self.offsets + [len(self.steps)])[lesson+1]
-        self.lesson.current(lesson)
-        self.step["values"] = [f"Шаг {i} из {stop-start}" + ("  ✓" if s["id"] in self.progress.passed else "")
-                               for i, s in enumerate(self.steps[start:stop], 1)]
-        self.step.current(self.index - start)
-        self.count.config(text=f"{sum(s['id'] in self.progress.passed for s in self.steps)} / {len(self.steps)}")
+        stop = (self.offsets + [len(self.steps)])[lesson + 1]
+        self.chips = []
+        if not self.compact:
+            self.side.pack(side="left", fill="y", before=self.main)
+            self.link(self.menu, "От словаря к dataclass", self.catalog, 16, True).pack(
+                fill="x", pady=self.px(9)
+            )
+            for i, name in enumerate(self.lessons):
+                if i in self.groups:
+                    label = tk.Label(
+                        self.menu,
+                        text=self.groups[i],
+                        bg=DARK,
+                        fg=PAPER,
+                        font=self.font(14, True),
+                        anchor="w",
+                        justify="left",
+                        wraplength=self.px(195),
+                        padx=self.px(13),
+                    )
+                    label.pack(fill="x", pady=(self.px(17), self.px(6)))
+                row = tk.Frame(self.menu, bg="#67c966" if lesson == i else DARK)
+                row.pack(fill="x")
+                link = self.link(row, name, lambda n=i: self.show(self.offsets[n]), active=i == lesson)
+                link.pack(fill="x", padx=(self.px(4), 0))
+                link.bind("<FocusIn>", lambda e: self.reveal(e.widget, self.menu.master))
+                if lesson == i:
+                    link.after_idle(lambda w=link: self.reveal(w, self.menu.master))
+            for n in range(start, stop):
+                step = self.steps[n]
+                size = self.px(23)
+                c = tk.Canvas(
+                    self.track,
+                    width=size,
+                    height=size,
+                    highlightthickness=1,
+                    highlightbackground=PAPER if n == self.index else DARK,
+                    highlightcolor="#7fbfff",
+                    takefocus=True,
+                    cursor="hand2",
+                    bg=(
+                        "#67c966"
+                        if step["id"] in self.progress.passed
+                        else "#383838" if n == self.index else "#606060"
+                    ),
+                )
+                c.pack(side="left", padx=1)
+                c.create_text(
+                    size / 2 + 1,
+                    size / 2 + 1,
+                    text={"code": "›_", "theory": ""}.get(step["kind"], "?"),
+                    fill=PAPER if n == self.index else "#202020",
+                    font=self.font(14, True),
+                )
+                for event in ("<Button-1>", "<Return>", "<space>"):
+                    c.bind(event, lambda e, n=n: self.show(n))
+                self.chips.append(c)
+        else:
+            strip = tk.Frame(self.head, bg=CODE)
+            strip.pack(fill="x")
+            row = tk.Frame(strip, bg=CODE)
+            row.pack(pady=self.px(3))
+            self.button(row, "‹", lambda: self.show(self.index - 1), "left")
+            tk.Label(
+                row,
+                text=f"Шаг {self.index-start+1} из {stop-start}",
+                bg=CODE,
+                fg=INK,
+                font=self.font(16),
+                padx=self.px(22),
+            ).pack(side="left")
+            self.button(row, "›", lambda: self.show(self.index + 1), "left")
+        line = tk.Frame(self.head, bg=PAPER, padx=self.px(15), pady=self.px(13))
+        line.pack(fill="x")
+        if self.compact:
+            self.button(line, "☰", self.catalog, "left")
+        tk.Label(
+            line, bg=PAPER, fg="#536070", text=f"{done} / {len(self.steps)}", font=self.font(13, mono=True)
+        ).pack(side="right")
+        caption = tk.Label(
+            line, text=self.lessons[lesson], bg=PAPER, fg=INK, font=self.font(17), anchor="w", justify="left"
+        )
+        caption.pack(side="left", fill="x", expand=True)
+        caption.bind("<Configure>", lambda e: caption.configure(wraplength=max(1, e.width - 6)))
+        self.rule(self.head)
 
     def show(self, index):
-        if self.job or not 0 <= index < len(self.steps) or (hasattr(self, "index") and not self.save()):
-            self.refresh()
+        if self.job or not 0 <= index < len(self.steps) or (hasattr(self, "status") and not self.save()):
             return
-        self.editor = None
+        self.in_catalog = False
         self.index = index
         self.item = s = self.steps[index]
         self.progress.current = s["id"]
-        for panel in (self.commands, self.body):
-            for w in panel.winfo_children():
-                w.destroy()
-        self.status.config(text="")
-        self.save()
+        self.prepare()
         self.refresh()
-        self.prev = ttk.Button(self.commands, text="Назад", command=lambda: self.show(index-1))
-        self.prev.pack(side="left")
+        self.save()
+        self.prev = self.button(self.commands, "Назад", lambda: self.show(index - 1), "left")
         if not index:
             self.prev.state(["disabled"])
-        self.next = ttk.Button(self.commands, text="Дальше" if index+1 < len(self.steps) else "Завершить чтение",
-                               command=self.advance)
-        self.next.pack(side="right")
         kind = s["kind"]
-        self.parts = ttk.Panedwindow(self.body, orient="vertical")
-        self.parts.pack(fill="both", expand=True)
-        top = ttk.Frame(self.parts)
-        self.parts.add(top, weight=3)
-        d = self.doc = self.text_area(top, 8, "Segoe UI", 12)
-        d.config(padx=20, pady=10, spacing1=3, spacing3=3)
-        d.tag_configure("title", font=("Segoe UI", 17, "bold"), spacing3=12)
-        d.tag_configure("h", font=("Segoe UI", 14, "bold"), spacing1=9)
-        d.tag_configure("bold", font=("Segoe UI", 12, "bold"))
-        d.tag_configure("code", font=("Consolas", 11), background="#eff3f6")
-        d.tag_configure("feedback", foreground="#124d6c")
-        d.insert("end", s["title"]+"\n", "title")
+        self.next = self.button(
+            self.commands,
+            "Дальше" if index + 1 < len(self.steps) else "К модулям",
+            self.advance,
+            "right",
+            kind == "theory",
+        )
+        self.text(s["title"], size=31 if kind == "theory" else 24, bold=True)
         if kind == "theory":
-            for block in s["blocks"]:
-                self.block(block)
+            for b in s["blocks"]:
+                self.block(b)
         else:
-            self.prose(s["prompt"])
+            self.text(s["prompt"])
             if s.get("snippet"):
-                d.insert("end", s["snippet"]+"\n", "code")
+                self.text(s["snippet"], code=True)
             if kind == "code":
-                self.prose(s["signature"])
+                self.text(s["signature"], size=15)
                 for key, caption in (("sample", "Пример"), ("sample_output", "Вывод")):
                     if s.get(key):
-                        d.insert("end", caption+"\n", "bold")
-                        d.insert("end", s[key]+"\n", "code")
-                self.fold("Подсказка", s["hint"], "")
-                ttk.Button(self.commands, text="К коду", command=lambda: self.editor.focus_set()).pack(side="left", padx=6)
-                ttk.Button(self.commands, text="Запустить", command=lambda: self.submit(False)).pack(side="left")
-            self.check = ttk.Button(self.commands, text="Проверить", command=self.submit)
-            self.check.pack(side="right", padx=6)
+                        self.text(caption, bold=True, size=14)
+                        self.text(s[key], code=True, syntax=key == "sample")
+                self.fold("Подсказка", s["hint"], False)
+                self.button(self.commands, "К коду", self.focus_code, "left")
+                self.button(self.commands, "Запустить", lambda: self.submit(False), "left")
+            self.check = self.button(self.commands, "Проверить", self.submit, "right", True)
             self.answers(s)
-        d.mark_set("response", "end-1c")
-        d.mark_gravity("response", "left")
-        d.mark_set("insert", "1.0")
-        d.config(state="disabled")
-        d.yview_moveto(0)
-        d.focus_set()
+        self.feedback = tk.Frame(self.doc)
+        self.scroll.focus_set()
+        self.scroll.yview_moveto(0)
 
-    def text_area(self, panel, height, font, size):
-        field = tk.Text(panel, height=height, width=1, wrap="word", undo=True,
-                        font=(font, size), relief="flat", background="white", foreground="#202936")
-        bar = ttk.Scrollbar(panel, command=field.yview)
-        field.config(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        field.pack(fill="both", expand=True)
-        field.bind("<Tab>", lambda e: (field.tk_focusNext().focus_set(), "break")[1])
-        return field
+    def focus_code(self):
+        self.editor.focus_set()
+        self.reveal(self.editor)
 
-    def prose(self, text):
-        for piece in re.split(r"(`[^`\n]+`|\*\*.+?\*\*)", text):
-            if piece.startswith("`") and piece.endswith("`"):
-                self.doc.insert("end", piece[1:-1], "code")
-            elif piece.startswith("**") and piece.endswith("**"):
-                self.doc.insert("end", piece[2:-2], "bold")
-            else:
-                self.doc.insert("end", piece)
-        self.doc.insert("end", "\n")
-
-    def fold(self, name, text, style):
-        d = self.doc
-        if style == "code":
-            field = tk.Text(d, height=min(14, text.count("\n")+1), width=1, wrap="char",
-                            font=("Consolas", 11), background="#eff3f6")
-            field.insert("1.0", text)
-            field.configure(state="disabled")
-
-            def select(event):
-                field.tag_add("sel", "1.0", "end-1c")
-                return "break"
-
-            def toggle_code():
-                opened = str(d.window_cget(pos, "window")) != ""
-                if opened:
-                    d.window_configure(pos, window="")
+    def text(self, value, *, size=16, bold=False, code=False, syntax=True, parent=None, center=False):
+        parent = parent or self.doc
+        bg = CODE if code else parent["bg"]
+        d = tk.Text(
+            parent,
+            bg=bg,
+            fg=INK,
+            bd=0,
+            highlightthickness=0,
+            font=self.font(15 if code else size, bold, code),
+            height=1,
+            width=1,
+            wrap="char" if code else "word",
+            takefocus=code,
+            padx=self.px(13 if code else 0),
+            pady=self.px(9 if code else 0),
+            spacing1=self.px(2),
+            spacing2=self.px(5),
+            spacing3=self.px(2),
+            cursor="xterm",
+        )
+        if code:
+            d.insert("1.0", value)
+            if syntax:
+                self.highlight(d)
+        else:
+            d.tag_configure("inline", font=self.font(size, False, True), background=CODE)
+            d.tag_configure("strong", font=self.font(size, True))
+            for piece in re.split(r"(`[^`\n]+`|\*\*[^*\n]+\*\*)", value):
+                if piece.startswith(chr(96)) and piece.endswith(chr(96)) and len(piece) > 1:
+                    d.insert("end", piece[1:-1], "inline")
+                elif piece.startswith("**") and piece.endswith("**") and len(piece) > 4:
+                    d.insert("end", piece[2:-2], "strong")
                 else:
-                    d.window_configure(pos, window=field)
-                button.config(text=("+ " if opened else "− ") + name)
-                d.see(button)
+                    d.insert("end", piece)
+        if center:
+            d.tag_configure("center", justify="center")
+            d.tag_add("center", "1.0", "end")
+        d.config(state="disabled")
+        d.pack(fill="x", pady=(0, self.px(12)))
 
-            field.bind("<Control-a>", select)
-            field.bind("<Tab>", lambda e: (field.tk_focusNext().focus_set(), "break")[1])
-            button = ttk.Button(d, text="+ "+name, command=toggle_code)
-            d.window_create("end", window=button)
-            d.insert("end", "\n")
-            pos = d.index("end-1c")
-            d.window_create("end")
-            d.insert("end", "\n")
-            button.bind("<FocusIn>", lambda e: d.see(button))
-            button.bind("<Tab>", lambda e: (field.focus_set(), "break")[1] if field.winfo_ismapped() else None)
-            d.bind("<Configure>", lambda e: field.config(width=max(10, (e.width-50)//11)), add="+")
-            return
-        tag = "fold" + str(len(d.tag_names()))
+        def fit(e):
+            if getattr(d, "last_width", None) == e.width:
+                return
+            d.last_width = e.width
+            # Include soft wraps, even below the viewport.
+            lines = int(d.tk.call(d, "count", "-update", "-displaylines", "1.0", "end"))
+            d.config(height=max(1, lines))
+            d.yview_moveto(0)
+
+        d.bind("<Configure>", fit)
+
+        def select(e):
+            d.tag_add("sel", "1.0", "end-1c")
+            return "break"
+
+        d.bind("<Control-a>", select)
+        d.bind("<Tab>", lambda e: (d.tk_focusNext().focus_set(), "break")[1])
+        d.bind("<FocusIn>", lambda e: self.reveal(d))
+        d.bind("<MouseWheel>", lambda e: (self.wheel(e), "break")[1])
+        return d
+
+    @staticmethod
+    def highlight(d):
+        colors = {
+            "word": "#8040a0",
+            "function": "#005cb5",
+            "number": "#125eb1",
+            "string": "#177343",
+            "comment": "#6b7179",
+            "op": "#a53149",
+        }
+        for tag, color in colors.items():
+            d.tag_configure(tag, foreground=color)
+            d.tag_remove(tag, "1.0", "end")
+        try:
+            for t in tokenize.generate_tokens(io.StringIO(d.get("1.0", "end-1c")).readline):
+                tag = {
+                    tokenize.NUMBER: "number",
+                    tokenize.STRING: "string",
+                    tokenize.COMMENT: "comment",
+                    tokenize.OP: "op",
+                }.get(t.type)
+                if t.type == tokenize.NAME:
+                    tag = (
+                        "word"
+                        if keyword.iskeyword(t.string)
+                        else "function" if t.string in vars(builtins) else None
+                    )
+                if tag:
+                    d.tag_add(tag, "%d.%d" % t.start, "%d.%d" % t.end)
+        except (tokenize.TokenError, IndentationError, SyntaxError):
+            pass
+
+    def fold(self, title, value, code):
+        button = ttk.Button(self.doc, text="+ " + title)
+        button.pack(anchor="w", pady=(0, self.px(10)))
+        box = tk.Frame(self.doc, bg=PAPER)
+        field = self.text(value, code=code, parent=box)
+
         def toggle():
-            hidden = bool(int(d.tag_cget(tag, "elide")))
-            d.tag_configure(tag, elide=not hidden)
-            button.config(text=("− " if hidden else "+ ")+name)
-            d.see(button)
-        button = ttk.Button(d, text="+ "+name, command=toggle)
-        d.window_create("end", window=button)
-        d.insert("end", "\n")
-        d.tag_configure(tag, elide=True)
-        d.insert("end", text+"\n", (style, tag) if style else (tag,))
-        button.bind("<FocusIn>", lambda e: d.see(button))
+            if box.winfo_manager():
+                box.pack_forget()
+                button.configure(text="+ " + title)
+            else:
+                box.pack(after=button, fill="x")
+                button.configure(text="− " + title)
+
+        button.config(command=toggle)
+        button.bind("<FocusIn>", lambda e: self.reveal(button))
+        if code:
+            button.bind("<Tab>", lambda e: (field.focus_set(), "break")[1] if box.winfo_manager() else None)
 
     def block(self, b):
         kind = b["type"]
-        d = self.doc
         if kind == "reveal" or b.get("fold"):
-            self.fold(b.get("fold") or b.get("label", "Разбор"), b["text"], "code" if kind == "code" else "")
+            self.fold(b.get("fold") or b.get("label", "Разбор"), b["text"], kind == "code")
         elif kind in ("ol", "ul"):
-            for i, text in enumerate(b["items"], 1):
-                self.prose((f"{i}. " if kind == "ol" else "• ")+text)
+            for i, item in enumerate(b["items"], 1):
+                self.text((f"{i}.   " if kind == "ol" else "•   ") + item)
         elif kind == "table":
             if b.get("caption"):
-                self.prose(b["caption"])
-            for row in b["rows"]:
-                for heading, value in zip(b["headers"], row):
-                    self.prose(f"**{heading}**  {value}")
-                d.insert("end","\n")
-        elif kind in ("code", "output"):
-            d.insert("end", ("Вывод\n" if kind == "output" else "")+b["text"]+"\n", "code")
-        elif kind == "h":
-            d.insert("end", b["text"]+"\n", "h")
-        else:
+                self.text(b["caption"], bold=True)
+            grid = tk.Frame(self.doc, bg=EDGE)
+            grid.pack(fill="x", pady=(0, self.px(14)))
+            for col in range(len(b["headers"])):
+                grid.columnconfigure(col, weight=1, uniform="columns")
+            for row, values in enumerate([b["headers"], *b["rows"]]):
+                for col, val in enumerate(values):
+                    cell = tk.Label(
+                        grid,
+                        text=val.replace(chr(96), "").replace("**", ""),
+                        bg=CODE if not row else PAPER,
+                        font=self.font(15, not row),
+                        fg=INK,
+                        justify="left",
+                        anchor="w",
+                        width=1,
+                        padx=self.px(9),
+                        pady=self.px(8),
+                    )
+                    cell.grid(row=row, column=col, sticky="nsew", padx=(1, 0), pady=(1, 0))
+                    cell.bind(
+                        "<Configure>", lambda e: e.widget.config(wraplength=max(1, e.width - self.px(20)))
+                    )
+        elif kind == "note":
+            frame = tk.Frame(
+                self.doc,
+                bg="#f2f5f8",
+                highlightthickness=1,
+                highlightbackground=EDGE,
+                padx=self.px(12),
+                pady=self.px(5),
+            )
+            frame.pack(fill="x", pady=(0, self.px(12)))
             if b.get("label"):
-                d.insert("end", b["label"]+"\n", "bold")
-            self.prose(b["text"])
+                self.text(b["label"], bold=True, parent=frame)
+            self.text(b["text"], parent=frame)
+        elif kind in ("code", "output"):
+            if kind == "output":
+                self.text("Вывод", size=14, bold=True)
+            self.text(b["text"], code=True, syntax=kind == "code")
+        else:
+            self.text(b["text"], size=23 if kind == "h" else 16, bold=kind == "h", center=kind == "h")
 
     def answers(self, s):
         k = s["kind"]
         if k in ("output", "code"):
-            box = ttk.Frame(self.parts, padding=6)
-            self.parts.add(box, weight=2)
-            if k == "code":
-                ttk.Label(box, text="Python    Tab — отступ    Ctrl+Tab — выйти    Ctrl+Enter — проверить").pack(anchor="w")
-            field = self.input = self.text_area(box, 7 if k == "code" else 3, "Consolas", 12)
-            if k == "code":
+            code = k == "code"
+            self.text(
+                (
+                    "Python    ·    Tab — отступ    ·    Ctrl+Tab — выйти    ·    Ctrl+Enter — проверить"
+                    if code
+                    else "Введите вывод программы"
+                ),
+                size=14,
+                bold=True,
+            )
+            box = tk.Frame(self.doc, bg=PAPER, highlightbackground="#bcc5ce", highlightthickness=1)
+            box.pack(fill="x", pady=(0, self.px(10)))
+            field = self.input = tk.Text(
+                box,
+                width=1,
+                height=10 if code else 3,
+                bd=0,
+                highlightthickness=0,
+                font=self.font(16, mono=True),
+                bg=PAPER,
+                fg=INK,
+                padx=self.px(10),
+                pady=self.px(10),
+                wrap="char",
+                spacing3=self.px(3),
+                undo=True,
+            )
+            bar = ttk.Scrollbar(box, command=field.yview)
+            bar.pack(side="right", fill="y")
+            field.configure(yscrollcommand=bar.set)
+            field.pack(fill="both", expand=True)
+            field.bind("<FocusIn>", lambda e: (box.config(highlightbackground=BLUE), self.reveal(field)))
+            field.bind("<FocusOut>", lambda e: box.config(highlightbackground="#bcc5ce"))
+            field.bind("<Tab>", lambda e: (self.check.focus_set(), "break")[1])
+            if code:
                 self.editor = field
                 field.insert("1.0", self.progress.drafts.get(s["id"], s["starter"]))
+                self.highlight(field)
                 field.edit_reset()
                 field.edit_modified(False)
                 field.bind("<Tab>", lambda e: (field.insert("insert", "    "), "break")[1])
@@ -261,22 +643,50 @@ class Reader:
             vals = [p[1] for p in s["pairs"]]
             random.shuffle(vals)
             for left, _ in s["pairs"]:
-                self.prose(left)
+                self.text(left, bold=True)
                 var = tk.StringVar()
                 self.variables.append(var)
-                self.embed(ttk.Combobox(self.doc, values=vals, textvariable=var, state="readonly", width=52))
+                box = ttk.Combobox(
+                    self.doc, values=vals, textvariable=var, state="readonly", font=self.font(15)
+                )
+                box.pack(fill="x", pady=(0, self.px(16)))
+                box.bind("<FocusIn>", lambda e: self.reveal(e.widget))
+                box.bind("<MouseWheel>", lambda e: (self.wheel(e), "break")[1])
         else:
+            self.text(
+                "Выберите один вариант" if k == "single" else "Выберите все подходящие варианты",
+                size=15,
+                bold=True,
+            )
             for i, choice in enumerate(s["choices"]):
                 var = tk.BooleanVar()
                 self.variables.append(var)
-                args = dict(master=self.doc, text=str(i+1), bg="white", takefocus=True)
-                self.embed(tk.Radiobutton(**args, variable=self.pick, value=i) if k == "single"
-                           else tk.Checkbutton(**args, variable=var), choice)
-
-    def embed(self, widget, text=""):
-        self.doc.window_create("end", window=widget)
-        widget.bind("<FocusIn>", lambda e: self.doc.see(widget))
-        self.prose(" "+text)
+                args = dict(
+                    master=self.doc,
+                    text=choice.replace(chr(96), ""),
+                    bg=PAPER,
+                    fg=INK,
+                    anchor="w",
+                    padx=self.px(12),
+                    pady=self.px(9),
+                    selectcolor="#d7f1df",
+                    activebackground=CODE,
+                    font=self.font(16),
+                    highlightthickness=1,
+                    highlightcolor=BLUE,
+                    highlightbackground=EDGE,
+                    takefocus=True,
+                    cursor="hand2",
+                    justify="left",
+                )
+                w = (
+                    tk.Radiobutton(**args, variable=self.pick, value=i)
+                    if k == "single"
+                    else tk.Checkbutton(**args, variable=var)
+                )
+                w.pack(fill="x", pady=(0, self.px(8)))
+                w.bind("<FocusIn>", lambda e: self.reveal(e.widget))
+                w.bind("<Configure>", lambda e: e.widget.config(wraplength=max(1, e.width - self.px(65))))
 
     def modified(self, event):
         if event.widget is self.editor and self.editor.edit_modified():
@@ -284,22 +694,23 @@ class Reader:
             if self.timer:
                 self.root.after_cancel(self.timer)
             self.timer = self.root.after(350, self.save)
+            self.highlight(self.editor)
 
     def advance(self):
         if self.job:
             return
         if self.item["kind"] == "theory":
             self.progress.passed.add(self.item["id"])
-        if self.index == len(self.steps)-1:
-            self.refresh()
-            self.close()
+        if self.index == len(self.steps) - 1:
+            self.save()
+            self.catalog()
         else:
-            self.show(self.index+1)
+            self.show(self.index + 1)
 
     def submit(self, check=True):
         s = self.item
         kind = s["kind"]
-        if self.job or kind == "theory" or not self.save():
+        if self.in_catalog or self.job or kind == "theory" or not self.save():
             return
         if kind == "code":
             code = self.editor.get("1.0", "end-1c")
@@ -340,27 +751,38 @@ class Reader:
                     data["tip"] = check.get("feedback", "")
                     break
         detail = "\n".join(data[k] for k in ("detail", "tip", "comparison", "output") if data.get(k))
-        title = {"accepted": "Верно", "ran": "Вывод программы", "failed": "Пока неверно"}.get(status, "Ошибка запуска или проверки")
-        self.result(status=="accepted", title, detail)
+        title = {"accepted": "Верно", "ran": "Вывод программы", "failed": "Пока неверно"}.get(
+            status, "Ошибка запуска или проверки"
+        )
+        self.result(status == "accepted", title, detail)
 
     def result(self, passed, title, detail):
         if passed:
             self.progress.passed.add(self.item["id"])
             detail = self.item["explanation"]
             self.refresh()
-        d = self.doc
-        d.config(state="normal")
-        d.delete("response", "end")
-        d.insert("end", "\n"+title+"\n"+detail+"\n", "feedback")
-        d.config(state="disabled")
-        d.see("response")
-        self.status.config(text=title)
+        self.clear(self.feedback)
+        neutral = title == "Вывод программы"
+        bg = "#e8f7ec" if passed else CODE if neutral else "#fff1ef"
+        color = GREEN if passed else INK if neutral else "#a42520"
+        self.feedback.config(bg=bg, padx=self.px(14), pady=self.px(10))
+        self.feedback.pack(fill="x")
+        self.text(title, bold=True, parent=self.feedback)
+        if detail:
+            self.text(detail, parent=self.feedback, code=neutral, syntax=False)
+        self.status.config(text=title, fg=color)
         self.save()
+        self.root.update_idletasks()
+        self.reveal(self.feedback)
 
 
 if __name__ == "__main__":
     if sys.platform == "win32" and not os.environ.get("NABIRASHKA_DEV_PROFILE"):
         os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"]
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     try:
         reader = Reader(root)
