@@ -17,7 +17,7 @@ $options = @('/nologo', '/target:exe', '/platform:x64', '/codepage:65001',
     "/reference:$framework/WPF/WindowsBase.dll", "/reference:$framework/System.Xml.dll",
     "/reference:$framework/System.Drawing.dll", "/reference:$framework/System.Windows.Forms.dll",
     "/reference:$framework/System.Web.Extensions.dll",
-    (Join-Path $PSScriptRoot 'LiveUiSmoke.cs'), (Join-Path $PSScriptRoot 'SelectionTrainingSmoke.cs'),
+    (Join-Path $PSScriptRoot 'LiveUiSmoke.cs'), (Join-Path $PSScriptRoot 'SelectionTrainingSmoke.cs'), (Join-Path $PSScriptRoot 'LiveWalk.cs'),
     (Join-Path $PSScriptRoot 'TypingProofClient.cs'))
 & (Join-Path $framework 'csc.exe') @options
 if ($LASTEXITCODE) { throw "Cannot compile selection WPF observer ($LASTEXITCODE)." }

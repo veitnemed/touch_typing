@@ -15,7 +15,7 @@ try{
         "/reference:$framework\WPF\WindowsBase.dll","/reference:$framework\System.Xml.dll",
         "/reference:$framework\System.Drawing.dll","/reference:$framework\System.Management.dll","/reference:$framework\System.Windows.Forms.dll",
         (Join-Path $PSScriptRoot 'LiveUiSmoke.cs'),(Join-Path $PSScriptRoot 'TypingProofClient.cs'),
-        (Join-Path $PSScriptRoot 'OrdinaryWpfLaunchSmoke.cs'))
+        (Join-Path $PSScriptRoot 'OrdinaryWpfLaunchSmoke.cs'), (Join-Path $PSScriptRoot 'CatalogWalk.cs'))
     & (Join-Path $framework 'csc.exe') @options
     if($LASTEXITCODE){throw 'Ordinary Windows launcher observer compilation failed'}
     $releaseVersion=(Get-Item -LiteralPath $exe).VersionInfo

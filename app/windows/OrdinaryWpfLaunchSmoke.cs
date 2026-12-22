@@ -2714,6 +2714,7 @@ internal static partial class LiveUiSmoke
 
     internal static int RunOrdinaryWpfLaunch(string executable, string output)
     {
+        if (Environment.GetEnvironmentVariable("NABIRASHKA_CATALOG_WALK") == "1") return RunCatalogWalk(executable, output);
         bool restoreReducedMotion = false;
         var storyAuditElapsed = Stopwatch.StartNew();
         try

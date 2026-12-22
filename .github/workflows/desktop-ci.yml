@@ -392,6 +392,11 @@ jobs:
         include:
           - {suite: desktop, proof: windows}
           - {suite: editor, proof: editor}
+          - {suite: typing1, proof: typing1}
+          - {suite: typing2, proof: typing2}
+          - {suite: keys, proof: keys}
+          - {suite: live-windows, proof: live-windows}
+          - {suite: live-ubuntu, proof: live-ubuntu}
     env:
       WINDOWS_SUITE: ${{ matrix.suite }}
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -454,6 +459,22 @@ jobs:
           if ($env:WINDOWS_SUITE -eq 'desktop') {
             python -B app/check.py engine $installRoot
             if ($LASTEXITCODE) { throw 'Windows engine regression checks failed' }
+          }
+          if ($env:WINDOWS_SUITE -notin @('desktop','editor')) {
+            $env:NABIRASHKA_DEV_PROFILE = Join-Path $env:RUNNER_TEMP 'disposable-ordinary-profile'
+            $env:NABIRASHKA_UPDATE_OFFLINE = '1'
+            $env:NABIRASHKA_QA_NO_HANDOFF = '1'
+            $env:TOUCH_TYPING_QA_LEGACY_LIVE = $null
+            $output = Join-Path $proof $env:WINDOWS_SUITE
+            if ($env:WINDOWS_SUITE.StartsWith('live-')) {
+              $env:NABIRASHKA_LIVE_WALK = $env:WINDOWS_SUITE.Substring(5)
+              & ./app/windows/Test-SelectionTraining.ps1 -Application $app -OutputDirectory $output
+            } else {
+              $env:NABIRASHKA_CATALOG_WALK = '1'
+              $env:NABIRASHKA_WALK_GROUP = $env:WINDOWS_SUITE
+              & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory $output
+            }
+            exit $LASTEXITCODE
           }
           python -B app/check.py ui $installRoot --output $proof --windows-group $env:WINDOWS_SUITE
           if ($LASTEXITCODE) { throw 'Windows UI and transport checks failed' }

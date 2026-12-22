@@ -3098,6 +3098,8 @@ internal static partial class LiveUiSmoke
 
     internal static int CheckSelectionTraining(string executable, string destination)
     {
+        string walk = Environment.GetEnvironmentVariable("NABIRASHKA_LIVE_WALK");
+        if (!String.IsNullOrEmpty(walk)) return WalkLive(executable, destination, walk);
         var storyAuditElapsed = Stopwatch.StartNew();
         int result = 1; bool? originalCapsLock = null;
         uint inputThread = 0; IntPtr previousLayout = IntPtr.Zero;
