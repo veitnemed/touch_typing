@@ -56,12 +56,21 @@ class ExamEvents(DesktopWindow):
                 self.capture_widget_png(out / f"exam-events-{language}-{percent}.png")
         # On a compact display, keyboard focus must reveal the final exam.
         yield from self.shrink_to_compact()
+        viewport = self.typing_origin_scroller.get_child()
+
+        def visible(card):
+            placed, bounds = card.compute_bounds(viewport)
+            return (placed and card.has_focus() and 0 <= bounds.get_y()
+                    and bounds.get_y() + bounds.get_height() <= viewport.get_height())
+
         assert cards[-1].grab_focus()
-        def last_card_visible():
-            placed, bounds = cards[-1].compute_bounds(self.window)
-            return placed and bounds.get_y() + bounds.get_height() <= self.window.get_height()
-        yield from self.until(last_card_visible)
-        self.inside(cards[-1])
+        # Wait for the periodic reflow too. A four-column layout may briefly
+        # fit the old row and then put it out of view when it becomes three.
+        yield from self.until(lambda: cards[-1].get_parent().query_child(cards[-1])[1] >= 5)
+        for card in (cards[-1], cards[0], cards[-1]):
+            assert card.grab_focus()
+            yield from self.until(lambda: visible(card))
+            self.inside(card)
         modes = [e["id"] for e in self.typing_exams.values()]
         assert len(modes) == 32
         for mode in modes:

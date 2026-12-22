@@ -34,7 +34,7 @@ from selection_live import MissionMark, SelectionLive, course_progress, make_cat
 from express_view import ExpressView
 from practice_input import PracticeInput
 from practice_widgets import (ControlPopover, ReferenceCanvas, ReferenceGlyph, SECTION_SHORTCUTS,
-                              display_chord, dropdown, inside_widget, pause_panel, result_stat, section_destination)
+                              display_chord, dropdown, inside_widget, pause_panel, result_stat, reveal_setting, section_destination)
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
@@ -1228,8 +1228,6 @@ class Studio(Gtk.Application):
                 self.dictionary_controls[layout][0].grab_focus()
 
     def build_settings(self):
-        from practice_widgets import reveal_setting
-
         self.page.add_css_class("studio-settings")
         content = box(Gtk.Orientation.VERTICAL, 14)
         content.set_halign(Gtk.Align.CENTER)
@@ -2002,7 +2000,6 @@ class Studio(Gtk.Application):
     def refresh_checks(self):
         if self.check_widgets is None:
             return
-        from practice_widgets import reveal_setting
         group, control, status = self.check_widgets
         status.set_label(self.check_message)
         status.set_visible(bool(self.check_message))
@@ -4891,6 +4888,9 @@ class Studio(Gtk.Application):
         conditions = self.typing_exam_requirements(item)
         record, last = self.typing_exam_history(item)
         control = button("", lambda: self.start_typing_card(None, item["id"]), "exam-tile", "training-card")
+        # GTK can queue the focus scroll before the grid has moved the card
+        # into its new row. Recheck the allocated bounds on the next frames.
+        control.connect("notify::has-focus", lambda card, _: reveal_setting(card) if card.has_focus() else None)
         number = text(f'{item["stage"]:02d} / {total:02d}', "exam-step")
         status_label = text(status, "exam-status")
         status_label.add_css_class("passed" if item["passed"] else "retry" if item["attempts"] else "upcoming")
@@ -5223,6 +5223,8 @@ class Studio(Gtk.Application):
             entry[3] = columns
             if restore_focus:
                 focus.grab_focus()
+                if focus.has_css_class("exam-tile"):
+                    reveal_setting(focus)
 
     def make_python_level_picker(self, mode, name):
         picker = bind_name(dropdown(PYTHON_LEVELS), "Сложность · " + name)
