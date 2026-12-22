@@ -14,11 +14,6 @@ class BilingualPause(NativeMixed):
             bounds.append((rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()))
         return bounds
 
-    def enter_next_key(self):
-        done = self.state["progressDone"]
-        yield from self.chord(self.state["key"])
-        assert self.state["progressDone"] == done + 1
-
     def do_activate(self):
         self.window_size = (960, 600)
         super().do_activate()
@@ -48,8 +43,8 @@ class BilingualPause(NativeMixed):
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")
         assert self.workout == "typing" and self.state["wantedLayout"] == "EN"
-        while self.state["wantedLayout"] == "EN":
-            yield from self.enter_next_key()
+        yield from self.type_to_layout_change(140)
+        assert self.state["wantedLayout"] == "RU"
         done = self.state["progressDone"]
         assert self.typing_layout_hint.get_mapped() and self.typing_layout_hint.has_css_class("switch-needed")
         yield from self.landmark("bilingual-switch")
@@ -88,7 +83,7 @@ class BilingualPause(NativeMixed):
         assert (self.state["progressDone"], self.state["errors"]) == (done, 1)
         yield from self.landmark("bilingual-layout-ready")
         assert self.geometry(*surfaces) == warning_geometry, "Switching from the orange notice shifted the lesson"
-        yield from self.enter_next_key()
+        yield from self.type_guided_character()
         yield from self.chord("F8")
         assert self.paused and self.practice_pause_layer.get_mapped() and not self.practice_content.get_sensitive()
         assert self.window.get_focus() is self.practice_resume
@@ -110,7 +105,7 @@ class BilingualPause(NativeMixed):
         yield from QA.chord(self, "Space")
         assert not self.paused and not self.practice_pause_layer.get_mapped()
         assert self.window.get_focus() is self.typing_hero
-        yield from self.enter_next_key()
+        yield from self.type_guided_character()
         yield from self.landmark("bilingual-active-dark")
         if hasattr(self, "practice_restart"):
             origin = self.typing_origin

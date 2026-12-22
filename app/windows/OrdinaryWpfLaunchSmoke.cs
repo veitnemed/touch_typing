@@ -664,12 +664,9 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(thread, "00000419", 0x0419);
             CaptureReferenceFrame("ordinary-wpf-paint-mixed-russian");
             char glyph = Name("TypingTape")[0];
-            const string ru = "йцукенгшщзхъфывапролджэячсмитьбюё";
-            const string en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
-            int index = ru.IndexOf(glyph);
-            Check(index >= 0, "mixed paint exercise has a Russian key");
+            Check(RussianLetters.IndexOf(char.ToLowerInvariant(glyph)) >= 0, "mixed paint exercise has a Russian key");
             int previousCount = int.Parse(Regex.Match(across, @"Следов: (\d+)").Groups[1].Value);
-            Send(Character(en[index]));
+            Send(RussianCharacter(glyph));
             Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: " + (previousCount + 1) + " "),
                 "Russian typing continues adding to the same paint canvas");
             Invoke("TypingPaintToggle");
@@ -1144,7 +1141,7 @@ internal static partial class LiveUiSmoke
         ExpectTypingTheme("EN");
     }
 
-    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting, bool hasTypingThemes, bool hasThemeTransitions)
+    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting, bool hasTypingThemes, bool hasThemeTransitions, bool sentencePractice)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -1219,16 +1216,18 @@ internal static partial class LiveUiSmoke
             }
             else Invoke("TypingDuration-3");
             string tape = Name("TypingTape");
-            Check((tape[0] + tape.Substring(2)).Split(' ')[0].Length > 2,
-                "Enter launches a word rather than a two-key letter group");
-            for (int i = 0; i < 60 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
+            string opening = tape.Remove(1, 1);
+            if (sentencePractice)
+                Check(Regex.IsMatch(opening, @"^[A-Z][^.]+\. [А-ЯЁ]"), "an English sentence leads into a capitalized Russian sentence");
+            else Check(opening.Split(' ')[0].Length > 2, "the older practice starts with a word");
+            for (int i = 0; i < 120 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
             {
                 char expected = Name("TypingTape")[0];
                 int before = int.Parse(Name("TypingCount").Split('/')[0]);
                 Send(Character(expected));
                 Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == before + 1; }, "accepted English key");
             }
-            Check(Name("TypingLayoutCue").EndsWith("RU"), "the next Russian word requests a real switch");
+            Check(Name("TypingLayoutCue").EndsWith("RU"), "the Russian passage requests a real switch");
             if (hasThemeTransitions)
             {
                 ExpectTypingTheme("RU");
@@ -1247,12 +1246,10 @@ internal static partial class LiveUiSmoke
             Key("Space");
             Until(delegate { return !Visible("PracticePauseTitle") && Find("TypingTape").Current.IsEnabled; }, "space resumes the same task");
             char target = Name("TypingTape")[0];
-            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
-            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
-            int index = russian.IndexOf(target);
-            Check(index >= 0, "a Russian letter follows the switch prompt");
+            Check(RussianLetters.IndexOf(char.ToLowerInvariant(target)) >= 0 && (!sentencePractice || char.IsUpper(target)),
+                "a Russian letter follows the switch prompt");
             var fieldBeforeMistake = Find("TypingTape").Current.BoundingRectangle;
-            Send(Character(english[index]));
+            Send(RussianCharacter(target));
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
             bool timedPanel = Visible("TypingRecoveryTitle") && Name("TypingRecoveryTitle") == "Пауза после ошибки";
@@ -1307,21 +1304,21 @@ internal static partial class LiveUiSmoke
                 Key("Space");
                 Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");
             }
-            Send(Character(english[index]));
+            Send(RussianCharacter(target));
             Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
             Check(!Visible("TypingErrorPause") && !Visible("TypingRecoveryReady"), "input continues after the recovery pause");
             if (hasThemeTransitions)
             {
-                for (int i = 0; i < 60 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
+                for (int i = 0; i < 120 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
                 {
                     char next = Name("TypingTape")[0];
-                    int physical = russian.IndexOf(next);
-                    Check(physical >= 0 || next == ' ', "the active Russian word remains fully typeable during the transition");
+                    Check(RussianLetters.IndexOf(char.ToLowerInvariant(next)) >= 0 || " .,".Contains(next),
+                        "the active Russian text stays typeable during the transition");
                     int before = int.Parse(Name("TypingCount").Split('/')[0]);
-                    Send(Character(physical >= 0 ? english[physical] : next));
+                    Send(RussianCharacter(next));
                     Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == before + 1; }, "accepted Russian key");
                 }
-                Check(Name("TypingLayoutCue").EndsWith("EN"), "the following English word requests a second layout switch");
+                Check(Name("TypingLayoutCue").EndsWith("EN"), "the following English passage requests a second layout switch");
                 ExpectTypingTheme("EN");
                 CaptureTypingPalette("ordinary-wpf-theme-bilingual-dark", false, true);
                 var afterSecondFlip = Find("TypingTape").Current.BoundingRectangle;
@@ -2862,7 +2859,8 @@ internal static partial class LiveUiSmoke
             if (hasTrueType) CheckTrueTypeLesson(hasPhysicalKeyProgress);
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
-            CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
+            CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0),
+                applicationVersion >= new Version(3, 4, 13));
             if (applicationVersion >= new Version(2, 7, 3))
                 CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
             if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9));

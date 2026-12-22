@@ -186,7 +186,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.true_type_buttons["Bilingual"])
-        yield from self.chord(self.state["key"])
+        yield from self.type_guided_character()
         yield from self.chord("1")
         assert self.state["trueTypeInput"] == "1"
         assert x.XkbLockGroup(ptr, DEV, 2)

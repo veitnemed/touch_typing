@@ -49,7 +49,7 @@ class TypingTheme(NativeMixed):
         initial = self.state["wantedLayout"]
         for _ in range(500):
             yield from self.os_layout(self.state["wantedLayout"])
-            yield from self.chord(self.state["key"])
+            yield from self.type_guided_character()
             self.theme(False)
             if self.state["wantedLayout"] != initial:
                 break

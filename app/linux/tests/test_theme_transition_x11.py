@@ -112,11 +112,11 @@ class ThemeTransition(NativeMixed):
         first_layout = self.state["wantedLayout"]
         yield from self.os_layout(first_layout)
         for _ in range(500):
-            yield from self.chord(self.state["key"])
+            yield from self.type_guided_character()
             assert not self.theme_crossfade.tick_id and not self.window.has_css_class("reference-light")
             if self.state["wantedLayout"] != first_layout:
                 yield from self.os_layout(self.state["wantedLayout"])
-                yield from self.chord(self.state["key"])
+                yield from self.type_guided_character()
                 break
         else:
             raise AssertionError("Mixed exercise did not switch language")

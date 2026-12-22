@@ -208,6 +208,22 @@ class NativeMixed(TypingCycles):
         print("Typing aids", name, width, height, round(self.ui_scale.factor, 3), edges, flush=True)
         return edges
 
+    def type_guided_character(self):
+        # Plain text uses the displayed key and its sided Shift, not expectedKeys.
+        before = self.state
+        key = "+".join(filter(None, (before["modifier"], before["key"])))
+        assert before["key"], before["expected"]
+        yield from self.chord(key)
+        assert self.state["progressDone"] == before["progressDone"] + 1, (key, before["expected"], self.last_event)
+
+    def type_to_layout_change(self, bound):
+        initial = self.state["wantedLayout"]
+        for _ in range(bound):
+            yield from self.type_guided_character()
+            if self.state["wantedLayout"] != initial:
+                return
+        raise AssertionError(("No layout change", initial, bound))
+
     def type_unit(self):
         s = self.state
         value = s["expected"]

@@ -122,9 +122,9 @@ internal static partial class LiveUiSmoke
             string batch = shown.Substring(0, Math.Min(10, Math.Min(target - start, shown.Length)));
             if (curatedTyping)
             {
-                const string russian = "ёйцукенгшщзхъфывапролджэячсмитьбю";
                 bool ru = Name("TypingLayoutCue").EndsWith("RU");
-                batch = new string(batch.TakeWhile(glyph => glyph == ' ' || (russian.IndexOf(glyph) >= 0) == ru).ToArray());
+                batch = new string(batch.TakeWhile(glyph => !char.IsLetter(glyph) ||
+                    (RussianLetters.IndexOf(char.ToLowerInvariant(glyph)) >= 0) == ru).ToArray());
                 Check(batch.Length > 0, "visible text matches the requested keyboard layout");
                 SendCuratedTyping(batch);
             }
@@ -144,13 +144,7 @@ internal static partial class LiveUiSmoke
         uint thread = GetWindowThreadProcessId(trainer, out pid);
         int language = ru ? 0x0419 : 0x0409;
         if (NativeLanguage(thread) != language) SetNativeLessonLayout(thread, ru ? "00000419" : "00000409", language);
-        const string russian = "ёйцукенгшщзхъфывапролджэячсмитьбю";
-        const string english = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
-        Send(text.SelectMany(glyph =>
-        {
-            int mapped = russian.IndexOf(glyph);
-            return Character(mapped >= 0 ? english[mapped] : glyph);
-        }).ToArray());
+        Send(text.SelectMany(glyph => ru ? RussianCharacter(glyph) : Character(glyph)).ToArray());
     }
     private static void ReturnToTypingCards()
     {

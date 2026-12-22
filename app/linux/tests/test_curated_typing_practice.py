@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+from statistics import mean
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -100,6 +101,75 @@ class CuratedTypingPractice(unittest.TestCase):
                         if mode == "BilingualSymbols":
                             self.assertTrue(any(c in "[]{}#@" for c in text))
                     self.assertGreaterEqual(len(variants), 3)
+
+    def test_bilingual_cycles_alternate_independent_sentences_of_increasing_length(self):
+        for mode in ("Bilingual", "BilingualDigits"):
+            for layout in ("EN", "RU"):
+                previous_length = 0
+                for level in range(3):
+                    with self.subTest(mode=mode, layout=layout, level=level):
+                        # TrueType exposes the whole cycle, including the final sentence.
+                        sizes, variants, partners = [], set(), {}
+                        for seed in range(16):
+                            state = self.start(mode, layout=layout, level=level, seed=seed, trueType=True)
+                            text = state["after"]
+                            self.assertEqual(len(text), state["progressTotal"])
+                            self.assertTrue(350 <= len(text) <= 550)
+                            self.assertTrue(text.endswith("."))
+                            sentences = text[:-1].split(". ")
+                            self.assertEqual(len(sentences) % 2, 0)
+                            numbers = []
+                            for i, sentence in enumerate(sentences):
+                                ru = (layout == "RU") == (i % 2 == 0)
+                                self.assertTrue(sentence and sentence[0].isupper() and sentence == sentence.strip())
+                                self.assertRegex(sentence, CYRILLIC if ru else LATIN)
+                                self.assertNotRegex(sentence, LATIN if ru else CYRILLIC)
+                                self.assertGreaterEqual(len(sentence.split()), 2)
+                                self.assertNotIn(".", sentence)
+                                self.assertEqual(sentence.count(","), int(mode == "BilingualDigits" or level == 2))
+                                if mode == "BilingualDigits":
+                                    self.assertIn(", ", sentence)
+                                    digits = re.findall(r"\d+", sentence)
+                                    self.assertEqual(len(digits), 1)
+                                    self.assertEqual(len(digits[0]), level + 1)
+                                    numbers.append(digits[0])
+                                else:
+                                    self.assertNotRegex(sentence, r"\d")
+                                sizes.append(len(sentence))
+                            for a, b in zip(numbers[::2], numbers[1::2], strict=True):
+                                self.assertNotEqual(a, b)
+                            # Vary the actual material, not just its numbers or ordering.
+                            templates = [re.sub(r"\d+", "#", s) for s in sentences]
+                            variants.add(frozenset(templates))
+                            for first, second in zip(templates[::2], templates[1::2], strict=True):
+                                partners.setdefault(first, set()).add(second)
+                        self.assertGreaterEqual(len(variants), 10)
+                        self.assertTrue(any(len(choices) > 1 for choices in partners.values()))
+                        average = mean(sizes)
+                        self.assertGreater(average, previous_length)
+                        previous_length = average
+
+    def test_bilingual_input_switches_only_between_sentences(self):
+        for mode in ("Bilingual", "BilingualDigits"):
+            for layout, other in (("EN", "RU"), ("RU", "EN")):
+                for level in range(3):
+                    with self.subTest(mode=mode, layout=layout, level=level):
+                        state = self.start(mode, layout=layout, level=level)
+                        first, second = state["after"].split(". ", 1)
+                        self.assertTrue(second.rstrip().endswith("."))
+                        for char in first + ". ":
+                            self.assertFalse(state["wrongLayout"])
+                            state = self.engine.call("typing-key", text=char, layout=layout)
+                        self.assertTrue(state["wrongLayout"])
+                        self.assertEqual(state["wantedLayout"], other)
+                        blocked = self.engine.call("typing-key", text=second[0], layout=layout)
+                        self.assertEqual((blocked["progressDone"], blocked["errors"]), (len(first) + 2, 0))
+                        state = self.engine.call("typing-state", layout=other)
+                        for char in second:
+                            self.assertFalse(state["wrongLayout"])
+                            state = self.engine.call("typing-key", text=char, layout=other)
+                        self.assertEqual((state["progressDone"], state["errors"]), (len(first) + 2 + len(second), 0))
+                        self.assertEqual((state["wantedLayout"], state["wrongLayout"]), (layout, True))
 
     def test_switch_required_for_layout_specific_symbols_but_not_digits(self):
         state = self.start("BilingualSymbols")

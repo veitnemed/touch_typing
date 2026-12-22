@@ -63,29 +63,31 @@ class CourseModes(unittest.TestCase):
                     cards = {item["id"]: item["title"] for item in lib["typing"]["modes"]}
                     self.assertEqual(cards[mode], "Смена раскладки")
                     self.assertNotIn(mode, [item["id"] for item in lib["typing"]["actionModes"]])
-                    key_map = {cap[self.layout.lower()]: cap[other.lower()]
-                               for row in lib["keyboard"] for cap in row}
                     basic = self.start(mode)
-                    a, b, c, d = basic["after"].split()
-                    self.assertEqual([b, d], ["".join(key_map[k] for k in pair) for pair in (a, c)])
+                    first, second = basic["after"].split(". ", 1)
+                    self.assertTrue(first[0].isupper() and second[0].isupper())
                     self.assertEqual((basic["wantedLayout"], basic["wrongLayout"]), (self.layout, False))
-                    for _ in a:
+                    for _ in first + ".":
+                        self.assertEqual(basic["wantedLayout"], self.layout)
                         basic = self.advance(basic)
                     self.assertEqual(basic["after"][0], " ")
                     early = self.engine.call("typing-key", text=" ", layout=other)
                     self.assertEqual((early["progressDone"], early["wantedLayout"], early["wrongLayout"], early["errors"]),
-                                     (len(a) + 1, other, False, 0))
+                                     (len(first) + 2, other, False, 0))
 
-                    words = self.start(mode, level=1, infinite=True)
-                    word_prompt = words["after"]
-                    self.assertTrue(all(word.islower() for word in word_prompt.split()))
-                    for i in range(len(word_prompt)):
-                        words = self.advance(words)
-                    self.assertFalse(words["finished"])
-                    self.assertEqual((words["wantedLayout"], words["progressDone"]), (self.layout, len(word_prompt)))
-                    self.assertNotEqual(words["after"], word_prompt)
+                    endless = self.start(mode, level=1, infinite=True)
+                    prompt = endless["after"]
+                    self.assertTrue(prompt[0].isupper() and prompt.rstrip().endswith("."))
+                    for _ in prompt:
+                        endless = self.advance(endless)
+                    self.assertFalse(endless["finished"])
+                    self.assertEqual((endless["wantedLayout"], endless["progressDone"]), (self.layout, len(prompt)))
+                    self.assertNotEqual(endless["after"], prompt)
 
                     run = self.start(mode, level=2)
+                    # The preceding endless run earns credit at 60 typed characters.
+                    endless_xp = 20 if len(prompt) >= 60 else 0
+                    self.assertEqual(self.engine.call("journey-state")["xp"], endless_xp)
                     self.assertTrue(run["after"][0].isupper())
                     while run["wantedLayout"] == self.layout:
                         run = self.advance(run)
@@ -115,7 +117,7 @@ class CourseModes(unittest.TestCase):
                     records = self.engine.call("typing-records", level=2, cycles=1, layout=other)
                     self.assertEqual(records[mode]["band"], "green")
                     self.assertNotIn(mode, self.engine.call("typing-records", level=1, cycles=1, layout=other))
-                    self.assertEqual(self.engine.call("journey-state")["xp"], 20)
+                    self.assertEqual(self.engine.call("journey-state")["xp"], endless_xp + 20)
                 finally:
                     self.engine.close()
 

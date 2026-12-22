@@ -1,8 +1,10 @@
 """Verify the curated Practice catalog and the new workouts with native input."""
 import os
+import re
 from pathlib import Path
 import subprocess
 
+from app_update import newer, package_version
 from test_typing_mixed_native import NativeMixed
 from test_preview2_native import QA
 
@@ -106,6 +108,35 @@ class PracticeCatalogWindow(NativeMixed):
         self.typing_level.set_selected(0)
         assert self.python_level_pickers[manual].get_selected() == 0
 
+    def check_sentences(self, mode, level):
+        assert self.typing_rows[mode].grab_focus()
+        self.typing_level.set_selected(level)
+        label = ("короткие предложения", "предложения средней длины", "длинные предложения")[level]
+        assert label in self.typing_summary.get_label()
+        yield from self.start_card(mode)
+        assert self.state["bilingual"] and self.state["level"] == level
+        assert self.state["code"] is None and self.typing_tape_frame.get_mapped()
+        assert self.state["wantedLayout"] == "EN"
+        first, second = self.state["after"].split(". ", 1)
+        second = second.rstrip()
+        assert second.endswith(".")
+        for phrase, letters in ((first, "a-zA-Z"), (second[:-1], "а-яА-ЯёЁ")):
+            assert phrase[0].isupper() and len(phrase.split()) > 1, phrase
+            assert re.fullmatch(f"[{letters}0-9 ,]+", phrase), phrase
+            if mode == "BilingualDigits":
+                assert ", " in phrase and re.search("[0-9]", phrase), phrase
+            else:
+                assert not re.search("[0-9]", phrase), phrase
+        yield from self.type_to_layout_change(140)
+        assert self.state["progressDone"] == len(first) + 2
+        assert self.state["after"].startswith(second) and self.state["wantedLayout"] == "RU"
+        assert self.typing_layout_hint.get_mapped() and self.typing_layout_hint.has_css_class("switch-needed")
+        yield from self.os_layout("RU")
+        yield from self.type_guided_character()
+        assert self.state["errors"] == 0 and not self.paused and not self.window.has_css_class("reference-light")
+        yield from self.return_from_card(mode)
+        yield from self.os_layout("EN")
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
@@ -182,6 +213,10 @@ class PracticeCatalogWindow(NativeMixed):
             yield from self.return_from_card(mode)
 
         for mode in ("CodeMixed", "Bilingual", "BilingualDigits", "BilingualSymbols"):
+            if mode in ("Bilingual", "BilingualDigits") and newer(package_version(), "3.4.12"):
+                for level in range(3):
+                    yield from self.check_sentences(mode, level)
+                continue
             yield from self.start_card(mode)
             assert self.state["bilingual"]
             if mode == "CodeMixed":

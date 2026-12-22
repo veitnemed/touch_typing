@@ -60,14 +60,10 @@ internal static partial class LiveUiSmoke
     {
         // Use the keyboard positions, not Unicode injection or clipboard text.
         // At Windows HKL 0409/0419 the same positions yield different glyphs.
-        const string lower = "ёйцукенгшщзхъфывапролджэячсмитьбю";
-        const string scans = "`QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.";
         const string signsRu = ")!\"№;%:?*(", signsEn = ")!@#$%^&*(";
-        int letter = lower.IndexOf(char.ToLowerInvariant(glyph));
         int sign = (ru ? signsRu : signsEn).IndexOf(glyph);
-        if (letter >= 0) Chord((char.IsUpper(glyph) ? "Shift+" : "") + scans[letter]);
-        else if (sign >= 0) Chord("Shift+" + sign.ToString(CultureInfo.InvariantCulture));
-        else Send(Character(glyph));
+        if (sign >= 0) Chord("Shift+" + sign.ToString(CultureInfo.InvariantCulture));
+        else Send(ru ? RussianCharacter(glyph) : Character(glyph));
     }
     private static void MixedStep(uint thread, string atom, string group)
     {
@@ -169,9 +165,16 @@ internal static partial class LiveUiSmoke
         MixedLandmark("wpf-mixed-text-only");
     }
 
-    private static void CheckCuratedMixedModes(uint thread)
+    private static void CheckCuratedMixedModes(uint thread, bool sentencePractice)
     {
         MixedChoose("BilingualDigits");
+        if (sentencePractice)
+        {
+            string opening = Name("TypingTape").Remove(1, 1);
+            string sentence = opening.Split('.')[0];
+            Check(char.IsUpper(sentence[0]) && sentence.Contains(",") && sentence.Any(char.IsDigit) && opening.Contains(". "),
+                "the first mixed numbers sentence includes a capital, a comma, a number and a period");
+        }
         for (int step = 0; step < 80 && !char.IsDigit(MixedAtom()[0]); step++)
             MixedStep(thread, MixedAtom(), Name("TypingLayoutCue").EndsWith("RU") ? "RU" : "EN");
         int digit;
@@ -298,7 +301,7 @@ internal static partial class LiveUiSmoke
 
             if (dedicatedShortcuts) CheckTextOnlyMixedPractice(thread);
             else CheckLegacyTypingChords(thread);
-            if (curatedPractice) CheckCuratedMixedModes(thread);
+            if (curatedPractice) CheckCuratedMixedModes(thread, version >= new Version(3, 4, 13));
             else CheckLegacyNumberEntry(thread);
             MixedLayout(thread,false);
             if (dedicatedShortcuts) CheckDedicatedSystemShortcut();

@@ -8,7 +8,6 @@ internal static class BilingualPractice
     internal const string Mode = "Bilingual", Title = "Смена раскладки";
     internal const string DigitsMode = "BilingualDigits", DigitsTitle = "RU / EN · цифры";
     internal const string SymbolsMode = "BilingualSymbols", SymbolsTitle = "RU / EN · спецсимволы";
-    private const string LeftLetters = "qwertasdfgzxcvb", RightLetters = "yuiophjklnm";
 
     private static readonly (string En, string Ru)[] Words = [
         ("desk", "стол"), ("book", "книга"), ("window", "окно"), ("lamp", "лампа"), ("river", "река"),
@@ -25,67 +24,111 @@ internal static class BilingualPractice
 
     internal static bool IsMode(string mode) => mode is Mode or DigitsMode or SymbolsMode;
 
-    internal static Func<Random, string>[] Blocks(string mode, int level, string firstLayout)
+    // The languages have separate topics. Shuffle the second deck on each
+    // launch so that practising either starting layout gives new combinations.
+    private readonly record struct Sentence(string Start, string Detail, string Ending)
     {
-        string Pair(string en, string ru) => firstLayout == "RU" ? ru + " " + en : en + " " + ru;
-        if (mode == DigitsMode) return DigitBlocks(level, Pair);
-        if (mode == SymbolsMode) return SymbolBlocks(level, Pair);
-        if (level == 0)
-        {
-            string Keys(Random r)
-            {
-                int length = r.Next(2, 5);
-                bool firstLeft = r.Next(2) == 0;
-                string en = string.Concat(Enumerable.Range(0, length).Select(i => {
-                    var bank = (i % 2 == 0) == firstLeft ? LeftLetters : RightLetters;
-                    return bank[r.Next(bank.Length)];
-                }));
-                return Pair(en, string.Concat(en.Select(c => TypingKeyboard.Hint(c, Layout.English).Cap.Russian)));
-            }
-            return [r => Keys(r) + " " + Keys(r)];
-        }
-        if (level == 1)
-            return Words.Select(word => (Func<Random, string>)(r => {
-                var other = Words[r.Next(Words.Length - 1)];
-                if (other == word) other = Words[^1];
-                return Pair(word.En, word.Ru) + " " + Pair(other.En, other.Ru);
-            })).ToArray();
-        return TypingPassageTheme.All.Select(scene => (Func<Random, string>)(r => {
-            var line = scene.Instructions(r);
-            int frame = r.Next(3);
-            string ru = frame switch {
-                0 => TypingPassageTheme.Capital(line[0]),
-                1 => TypingPassageTheme.Capital(line[3]) + " " + line[0],
-                _ => "Не забудь " + line[2] };
-            string en = frame switch {
-                0 => TypingPassageTheme.Capital(line[1]),
-                1 => TypingPassageTheme.Capital(line[4]) + ", " + line[1],
-                _ => "Remember to " + line[1] };
-            return Pair(en + ".", ru + ".");
-        })).ToArray();
+        internal string At(int level) => Start + (level >= 1 ? Detail : "") + (level >= 2 ? Ending : "") + ".";
     }
 
-    private static Func<Random, string>[] DigitBlocks(int level, Func<string, string, string> pair)
+    private static readonly Sentence[] Russian =
+    [
+        new("Зацвела сирень", " у нашего подъезда", ", и во дворе запахло весной"),
+        new("Кот уснул", " на тёплом подоконнике", ", пока за окном шумел дождь"),
+        new("Лодка качнулась", " на высокой волне", ", но вёсла остались внутри"),
+        new("Зажглись фонари", " вдоль старой аллеи", ", и прохожие раскрыли зонты"),
+        new("Мама печёт пирог", " с яблоками и корицей", ", а я накрываю на стол"),
+        new("Снег растаял", " на южном склоне холма", ", где уже показалась трава"),
+        new("Курьер привёз посылку", " в соседний дом", ", поэтому пришлось идти за ней"),
+        new("Дед чинит часы", " у окна в мастерской", ", пока я сортирую винтики"),
+        new("Закончился урок", " в музыкальной школе", ", и мы пошли гулять в парк"),
+        new("Над рекой висит туман", " с раннего утра", ", хотя на берегу уже тепло"),
+        new("Лена открыла книгу", " на нужной странице", ", чтобы прочитать нам сказку"),
+        new("Ёж свернулся клубком", " под кустом смородины", ", когда услышал шаги"),
+        new("Ветер стих", " перед самым закатом", ", и над полем поднялись ласточки"),
+        new("Автобус свернул", " к городскому рынку", ", где нас уже ждали друзья"),
+        new("Лыжня петляет", " между высокими елями", ", а потом выходит к озеру"),
+        new("В саду тихо", " даже в конце рабочего дня", ", когда весь город спешит домой")
+    ];
+
+    private static readonly Sentence[] English =
+    [
+        new("The team won", " the opening match", ", so the fans stayed to celebrate"),
+        new("A kite rose", " above the red roofs", ", and its tail caught the light"),
+        new("The dog waited", " beside the front gate", ", hoping for a walk"),
+        new("A dancer bowed", " at the edge of the stage", ", and the audience stood up"),
+        new("The lift stopped", " on the top floor", ", where a guide welcomed us"),
+        new("Our tent stood", " near a rocky cliff", ", but the beach was easy to reach"),
+        new("The camera clicked", " just before sunset", ", catching a fox in the grass"),
+        new("A plane landed", " on the island runway", ", bringing fresh supplies"),
+        new("The chef smiled", " at the new menu", ", which featured a local dish"),
+        new("We found a fossil", " in a piece of chalk", ", so we took it to the museum"),
+        new("The door opened", " at the back of the theatre", ", and the actors stepped out"),
+        new("A bell rang", " across the town square", ", calling everyone to the fair"),
+        new("The tide turned", " shortly after midnight", ", leaving shells on the sand"),
+        new("Our robot moved", " along the blue line", ", but it missed the final turn"),
+        new("A cyclist waved", " from the stone bridge", ", then vanished around the bend"),
+        new("The potter worked", " on a new set of bowls", ", using clay from a nearby quarry")
+    ];
+
+    // Numbers label places and objects. This keeps both sentences grammatical
+    // for any number of digits without changing the endings of Russian nouns.
+    private static readonly Sentence[] RussianNumbers =
+    [
+        new("Открой файл {0}, проверь заголовок", " на первой странице", " и отправь мне копию"),
+        new("Вот дом {0}, нам сюда", " за свежим хлебом", " и булочками с маком"),
+        new("Найди поезд {0}, он уже прибыл", " на дальнюю платформу", " под стеклянной крышей"),
+        new("Возьми ключ {0}, он на полке", " у входа в мастерскую", " рядом с синей коробкой"),
+        new("Ищи стенд {0}, я уже там", " возле прохода", " с программой выставки в руках"),
+        new("Набери номер {0}, я подожду", " у стойки охраны", " возле главного входа"),
+        new("Бери билет {0}, он твой", " по итогам жеребьёвки", " среди участников конкурса"),
+        new("Проверь заказ {0}, там ошибка", " в названии улицы", " и номере квартиры"),
+        new("Открой шкаф {0}, там форма", " для новой команды", " и запасные мячи для игры"),
+        new("Найди зал {0}, там выставка", " работ местных художников", " и учеников нашей школы"),
+        new("Выбери урок {0}, начни с него", " утреннюю тренировку", " перед первой встречей"),
+        new("Запиши код {0}, он понадобится", " при входе в архив", " после обеденного перерыва")
+    ];
+
+    private static readonly Sentence[] EnglishNumbers =
+    [
+        new("At gate {0}, turn left", " towards the cafe", " with the striped awning"),
+        new("On page {0}, draw a line", " below the last word", " in the second paragraph"),
+        new("For route {0}, follow the signs", " along the canal", " until you reach the mill"),
+        new("In box {0}, we found a map", " of the old coast", " with a harbour marked in red"),
+        new("At stop {0}, we got off", " beside a small park", " to watch the morning parade"),
+        new("At marker {0}, we paused", " for a quick snack", " before the next climb"),
+        new("On day {0}, we set up camp", " near the waterfall", " and cooked over an open fire"),
+        new("At table {0}, we ordered tea", " with honey and lemon", " while we waited for lunch"),
+        new("Near exit {0}, the driver slowed", " for a sharp corner", " beside the petrol station"),
+        new("In cabin {0}, we heard a noise", " behind the wall", " as the ship left the dock"),
+        new("On channel {0}, the news starts", " just before noon", " with a brief weather report"),
+        new("For sample {0}, use a brush", " with a soft tip", " to remove the last bits of dust")
+    ];
+
+    internal static Func<Random, string>[] Blocks(string mode, int level, string firstLayout, Random random)
     {
-        if (level < 2)
-            return Words.Select(word => (Func<Random, string>)(r => {
-                int first = level == 0 ? r.Next(10) : r.Next(10, 1000);
-                int second = level == 0 ? r.Next(10) : r.Next(10, 1000);
-                return pair($"{word.En} {first}", $"{word.Ru} {first}") + " " + pair($"{second} left", $"{second} осталось");
-            })).ToArray();
-        return
-        [
-            r => { int n = r.Next(20, 900); string time = TypingPassageTheme.Clock(r);
-                return pair($"Route {n} leaves at {time}.", $"Маршрут {n} отправится в {time}."); },
-            r => { int n = r.Next(100, 999), room = r.Next(20, 299);
-                return pair($"Booking {n} is for room {room}.", $"Бронь {n} оформлена на зал {room}."); },
-            r => { string date = TypingPassageTheme.Date(r); int n = r.Next(2, 35);
-                return pair($"By {date} we need {n} copies.", $"К {date} нужны копии в количестве {n} штук."); },
-            r => { int shelf = r.Next(2, 20), box = r.Next(20, 899);
-                return pair($"Put box {box} on shelf {shelf}.", $"Ящик {box} положи на полку {shelf}."); },
-            r => { int n = r.Next(4, 99); string time = TypingPassageTheme.Clock(r);
-                return pair($"Gate {n} closes at {time}.", $"Выход {n} закроется в {time}."); }
-        ];
+        bool ruFirst = firstLayout == "RU";
+        if (mode == SymbolsMode)
+            return SymbolBlocks(level, (en, ru) => ruFirst ? ru + " " + en : en + " " + ru);
+
+        bool digits = mode == DigitsMode;
+        var ru = digits ? RussianNumbers : Russian;
+        var en = digits ? EnglishNumbers : English;
+        var first = ruFirst ? ru : en;
+        var second = (ruFirst ? en : ru).ToArray();
+        random.Shuffle(second);
+        return first.Select((sentence, i) => (Func<Random, string>)(r =>
+        {
+            string left = sentence.At(level);
+            string right = second[i].At(level);
+            if (!digits) return left + " " + right;
+            int min = level == 0 ? 1 : level == 1 ? 10 : 100;
+            int a = r.Next(min, min * 10);
+            int b = r.Next(min, min * 10 - 1);
+            if (b >= a) b++;
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, left, a) + " " +
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, right, b);
+        })).ToArray();
     }
 
     private static Func<Random, string>[] SymbolBlocks(int level, Func<string, string, string> pair)

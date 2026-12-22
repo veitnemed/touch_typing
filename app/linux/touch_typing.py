@@ -4563,6 +4563,9 @@ class Studio(Gtk.Application):
                 size = "  ·  команды Git целыми строками"
             elif index < 5 and standard:
                 size = "  ·  350–550 знаков в цикле"
+            if mode in ("Bilingual", "BilingualDigits"):
+                lengths = ("короткие предложения", "предложения средней длины", "длинные предложения")
+                size += "  ·  " + lengths[self.typing_level.get_selected()]
             start = "  ·  F5 — начать" if mode.startswith("set:") else ""
             self.typing_summary.set_label(f"{title}  ·  {caption}  ·  {timer}" + size + start)
         self.typing_pick.connect("notify::selected", summarize)
@@ -5402,6 +5405,9 @@ class Studio(Gtk.Application):
                 lesson = self.typing_lessons[mode]
                 note = (f'{lesson["specimen"]}. Пройдено подходов: {lesson["completedRounds"]} '
                         f'из {lesson["roundCount"]}. {note}')
+            elif mode in ("Bilingual", "BilingualDigits"):
+                extra = " Набирайте также числа и запятые." if mode == "BilingualDigits" else ""
+                note = f"После точки и пробела меняйте раскладку для следующего предложения.{extra} {note}"
             if record.get("legacy"):
                 note += " Из прежней версии, параметры не записаны."
             control.set_tooltip_text(name + ". " + note)

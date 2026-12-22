@@ -47,14 +47,14 @@ class LayoutSwitchWindow(NativeMixed):
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")
         assert self.workout == "typing" and self.state["wantedLayout"] == "EN"
-        while self.state["wantedLayout"] == "EN":
-            yield from self.chord(self.state["key"])
+        yield from self.type_to_layout_change(140)
+        assert self.state["wantedLayout"] == "RU"
         position = self.state["progressDone"], self.state["errors"]
         yield from self.switch(popup=True)
         assert not self.paused, "Opening the system layout chooser paused bilingual typing"
         yield from self.wait_for(lambda: self.layout == "RU", "Layout indicator still shows EN")
         assert (self.state["progressDone"], self.state["errors"]) == position
-        yield from self.chord(self.state["key"])
+        yield from self.type_guided_character()
         assert self.state["progressDone"] == position[0] + 1
 
         yield from self.chord("Esc")

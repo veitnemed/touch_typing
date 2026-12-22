@@ -628,7 +628,8 @@ namespace TouchTypingStudio
                     (index == 5 ? "Бесконечная печать" : cycleOptions[index]) + "  ·  " +
                     new[] { "без таймера", "1 мин", "3 мин", "5 мин", "10 мин" }[Math.Max(0, typingTime.SelectedIndex)] +
                     volumeNote +
-                    (mode == "Bilingual" ? "  ·  " + new[] { "буквы", "слова", "фразы" }[Math.Max(0, typingLevel.SelectedIndex)] : "");
+                    (mode == "Bilingual" || mode == "BilingualDigits" ? "  ·  " +
+                        new[] { "короткие предложения", "предложения средней длины", "длинные предложения" }[Math.Max(0, typingLevel.SelectedIndex)] : "");
             };
             typingSelect.SelectionChanged += delegate { describe(); };
             typingLevel.SelectionChanged += delegate { describe(); };
@@ -764,7 +765,10 @@ namespace TouchTypingStudio
                 row.Seconds.Text = hasTime ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "";
                 row.Seconds.Visibility = hasTime ? Visibility.Visible : Visibility.Collapsed;
                 row.Separator.Visibility = known && hasTime ? Visibility.Visible : Visibility.Collapsed;
-                string note = row.Name + "." + (known ? " Лучшая точность: " + row.Accuracy.Text + "." : "") +
+                string guidance = row.Mode == "Bilingual" || row.Mode == "BilingualDigits"
+                    ? " После точки и пробела меняйте раскладку для следующего предложения." : "";
+                if (row.Mode == "BilingualDigits") guidance += " Набирайте также числа и запятые.";
+                string note = row.Name + "." + guidance + (known ? " Лучшая точность: " + row.Accuracy.Text + "." : "") +
                     (hasTime ? " Активное время этой попытки: " + row.Seconds.Text + "." : "") +
                     (!known && !hasTime ? " Нет завершённых сопоставимых попыток." : "") +
                     (record.B("legacy") ? " Из прежней версии, параметры не записаны." : "") +

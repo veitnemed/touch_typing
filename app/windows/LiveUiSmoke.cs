@@ -2843,6 +2843,17 @@ internal static partial class LiveUiSmoke
             throw new ArgumentException("Unknown physical key " + token);
         }).ToArray();
     }
+    // Scan positions on the standard Russian Windows layout, including Shift
+    // for capitals on non-letter US keys and the shared period/comma key.
+    private const string RussianLetters = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+    private static Stroke[] RussianCharacter(char glyph)
+    {
+        const string keys = "`QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.";
+        int letter = RussianLetters.IndexOf(char.ToLowerInvariant(glyph));
+        if (letter < 0) return Character(glyph == '.' ? '/' : glyph == ',' ? '?' : glyph);
+        var strokes = Parse((char.IsUpper(glyph) ? "Shift+" : "") + keys[letter]);
+        return strokes.Select(stroke => stroke.Down()).Concat(strokes.Reverse().Select(stroke => stroke.Up())).ToArray();
+    }
     private static Stroke[] Character(char value)
     {
         if (value == '\n') return Parse("Enter").SelectMany(stroke => new[] { stroke.Down(), stroke.Up() }).ToArray();

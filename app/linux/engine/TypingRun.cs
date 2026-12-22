@@ -225,11 +225,11 @@ internal sealed partial class TypingRun
             case BilingualPractice.DigitsMode:
             case BilingualPractice.SymbolsMode:
                 (title, source) = mode switch {
-                    BilingualPractice.DigitsMode => (BilingualPractice.DigitsTitle, "Переключайте раскладку между словами, числами и временем."),
+                    BilingualPractice.DigitsMode => (BilingualPractice.DigitsTitle, "Меняйте раскладку после каждого предложения. Набирайте числа, запятые и точки."),
                     BilingualPractice.SymbolsMode => (BilingualPractice.SymbolsTitle, "Печатайте знаки обеих раскладок в названиях, метках и адресах."),
-                    _ => (BilingualPractice.Title, "Печатайте по образцу, переключая раскладку клавиатуры.")
+                    _ => (BilingualPractice.Title, "Начинайте каждое предложение с заглавной буквы. После точки и пробела меняйте раскладку.")
                 };
-                material = BilingualPractice.Blocks(mode, level, layout);
+                material = BilingualPractice.Blocks(mode, level, layout, random);
                 rotateLaunch = wholeRotation = true;
                 break;
             case "Digits":
