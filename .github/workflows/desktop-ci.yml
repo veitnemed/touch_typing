@@ -390,8 +390,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: desktop, proof: windows}
-          - {suite: editor, proof: editor}
+          - {suite: book-windows, proof: book-windows}
+          - {suite: term-windows, proof: term-windows}
+          - {suite: term-ubuntu, proof: term-ubuntu}
           - {suite: typing1, proof: typing1}
           - {suite: typing2, proof: typing2}
           - {suite: keys, proof: keys}
@@ -466,7 +467,9 @@ jobs:
             $env:NABIRASHKA_QA_NO_HANDOFF = '1'
             $env:TOUCH_TYPING_QA_LEGACY_LIVE = $null
             $output = Join-Path $proof $env:WINDOWS_SUITE
-            if ($env:WINDOWS_SUITE.StartsWith('live-')) {
+            if ($env:WINDOWS_SUITE -match '^(live|term|book)-') {
+              if ($env:WINDOWS_SUITE.StartsWith('book-')) { $env:WALK_PART = 'story' }
+              if ($env:WINDOWS_SUITE.StartsWith('term-')) { $env:WALK_PART = 'terminal' }
               $env:NABIRASHKA_LIVE_WALK = $env:WINDOWS_SUITE.Substring(5)
               & ./app/windows/Test-SelectionTraining.ps1 -Application $app -OutputDirectory $output
             } else {

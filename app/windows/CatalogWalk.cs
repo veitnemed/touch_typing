@@ -53,8 +53,13 @@ internal static partial class LiveUiSmoke
             if (walkFailed >= 8) throw;
             // Do not retry a failed input. Return via the application's own
             // pause menu, and continue only from a known catalog surface.
-            if (!Visible("PracticePauseBack") && Visible("PracticePause")) Invoke("PracticePause");
-            if (Visible("PracticePauseBack")) Invoke("PracticePauseBack");
+            if (Exists("TypingChoose")) Invoke("TypingChoose");
+            else if (Exists("ShortcutChoose")) Invoke("ShortcutChoose");
+            else
+            {
+                if (!Visible("PracticePauseBack") && Visible("PracticePause")) Invoke("PracticePause");
+                if (Visible("PracticePauseBack")) Invoke("PracticePauseBack");
+            }
             Until(delegate { return Exists("TypingCatalog-lessons") || Exists("ShortcutGroups"); }, "recover menu");
         }
         finally { WalkSummary(); }
@@ -67,22 +72,55 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(walkThread, russian ? "00000419" : "00000409", language);
     }
 
-    // WPF brings focused controls into view. Fall back to the existing scroll
-    // helper on views whose scroll owner handles explicit scrolling only.
+    // Offscreen can be false even when a ScrollViewer clips the entire row.
+    private static bool WalkInView(AutomationElement node, System.Windows.Rect viewport)
+    {
+        var box = node.Current.BoundingRectangle;
+        return !node.Current.IsOffscreen && !box.IsEmpty && box.Width > 0 && box.Height > 0 &&
+            box.Top >= viewport.Top - 1 && box.Bottom <= viewport.Bottom + 1 &&
+            box.Left >= viewport.Left - 1 && box.Right <= viewport.Right + 1;
+    }
+
     private static void WalkReveal(string id)
     {
         Until(delegate { return Exists(id); }, "public control " + id);
-        if (!Visible(id))
-        {
-            Find(id).SetFocus();
-            Wait(110);
-            if (!Visible(id)) RevealTypingCatalogItem(id);
-        }
         var node = Find(id);
-        var box = node.Current.BoundingRectangle;
-        Check(node.Current.IsEnabled && !node.Current.IsOffscreen && !box.IsEmpty &&
-            box.Width > 0 && box.Height > 0 && window.Current.BoundingRectangle.IntersectsWith(box),
-            "visible and enabled " + id);
+        var outer = window.Current.BoundingRectangle;
+        double header = 53 * GetDpiForWindow(trainer) / 96.0;
+        var viewport = new System.Windows.Rect(outer.Left, outer.Top + header, outer.Width, outer.Height - header);
+        if (!WalkInView(node, viewport))
+        {
+            node.SetFocus();
+            Wait(130);
+            node = Find(id);
+        }
+        if (!WalkInView(node, viewport))
+        {
+            var host = window.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.IsScrollPatternAvailableProperty, true))
+                .Cast<AutomationElement>().Where(element => element.Current.ProcessId == app.Id &&
+                    ((ScrollPattern)element.GetCurrentPattern(ScrollPattern.Pattern)).Current.VerticallyScrollable)
+                .OrderByDescending(element => element.Current.BoundingRectangle.Height).FirstOrDefault();
+            if (host != null)
+            {
+                viewport = System.Windows.Rect.Intersect(outer, host.Current.BoundingRectangle);
+                var scroll = (ScrollPattern)host.GetCurrentPattern(ScrollPattern.Pattern);
+                for (int pass = 0; pass < 5 && !WalkInView(node, viewport); pass++)
+                {
+                    var box = node.Current.BoundingRectangle;
+                    double view = scroll.Current.VerticalViewSize;
+                    if (view <= 0 || view >= 100 || box.IsEmpty || viewport.IsEmpty) break;
+                    double extent = viewport.Height * (100 / view - 1);
+                    double delta = (box.Top + box.Bottom - viewport.Top - viewport.Bottom) / 2;
+                    double target = Math.Max(0, Math.Min(100, scroll.Current.VerticalScrollPercent + 100 * delta / extent));
+                    scroll.SetScrollPercent(ScrollPattern.NoScroll, target);
+                    Wait(130);
+                    node = Find(id);
+                }
+            }
+        }
+        Check(node.Current.IsEnabled && WalkInView(node, viewport),
+            "visible and enabled " + id + " bounds=" + node.Current.BoundingRectangle + " viewport=" + viewport);
     }
 
     private static void WalkClick(string id)
@@ -137,12 +175,123 @@ internal static partial class LiveUiSmoke
             (ru ? "RU " : "EN ") + key + " U+" + ((int)glyph).ToString("X4") + " " + Name("TypingCount"));
     }
 
+    private static Stroke[] WalkStroke(string chord)
+    {
+        var parts = Parse(chord);
+        return parts.Select(k => k.Down()).Concat(parts.Reverse().Select(k => k.Up())).ToArray();
+    }
+
+    private static string WalkVisibleText(bool code)
+    {
+        if (!code)
+        {
+            // FocusTape UIA separates the current character from the next
+            // 90 with a single extra space. Preserve actual spaces on both sides.
+            string text = Name("TypingTape");
+            if (text.Length < 2 || text[1] != ' ') throw new InvalidOperationException("Broken typing ribbon");
+            return text.Remove(1, 1);
+        }
+        var frame = Find("CodePracticeTape").Current;
+        Match column = Regex.Match(frame.ItemStatus, @"столбец (\d+)");
+        if (!column.Success) throw new InvalidOperationException("Missing code caret " + frame.ItemStatus);
+        string line = frame.HelpText.Split('\n')[0].TrimEnd('\r');
+        int offset = int.Parse(column.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
+        string remaining = line.Substring(offset) + "\n";
+        // Re-read after Enter: assistance may insert indentation. Type closing
+        // delimiters explicitly, never accept guesses or insert clipboard text.
+        return remaining;
+    }
+
+    private static string walkSwitch;
+
+    private static void WalkRound(string route, string mode, bool coding, bool exam)
+    {
+        bool assisted = mode == "CodeAssist";
+        bool bilingual = mode == "Bilingual" && route.StartsWith("TypingRow-");
+        int total = int.Parse(Name("TypingCount").Split('/')[1], CultureInfo.InvariantCulture);
+        int position = WalkPosition("TypingCount");
+        int manual = position;
+        int changes = 0;
+        var timer = Stopwatch.StartNew();
+        var observed = new HashSet<char>();
+        while (position < total)
+        {
+            if (timer.Elapsed.TotalSeconds > 120)
+                throw new TimeoutException(route + " progress " + position + "/" + total);
+            string visible = WalkVisibleText(coding);
+            string cue = Name("TypingLayoutCue");
+            bool ru = cue.EndsWith("RU") || (!cue.EndsWith("EN") && NativeLanguage(walkThread) == 0x419);
+            bool sw = bilingual && changes < 2 && NativeLanguage(walkThread) != (ru ? 0x419 : 0x409);
+            if (sw && walkSwitch != null)
+            {
+                string same = Name("TypingCount");
+                Chord(walkSwitch);
+                Until(delegate { return NativeLanguage(walkThread) == (ru ? 0x419 : 0x409) &&
+                    Name("TypingLayoutCue") == "Печатайте в раскладке " + (ru ? "RU" : "EN"); }, "OS changed language and cue");
+                Check(GetForegroundWindow() == trainer && !Visible("PracticePauseTitle") && Name("TypingCount") == same,
+                    "switch does not type a space, lose focus or pause");
+            }
+            else WalkLayout(ru);
+            var burst = new List<Stroke>();
+            int size = 0;
+            foreach (char glyph in visible.Take(Math.Min(sw ? 1 : 40, total - position)))
+            {
+                string key;
+                try { key = WalkKey(glyph, ru); }
+                catch (InvalidOperationException)
+                {
+                    if (size == 0) throw;
+                    break; // new alphabet: wait for the next visible cue
+                }
+                if (glyph == '.' || glyph == ':' || char.IsDigit(glyph)) observed.Add(glyph);
+                burst.AddRange(WalkStroke(key));
+                size++;
+            }
+            if (size == 0) throw new InvalidOperationException("Empty typing batch " + route);
+            int next = position + size;
+            Send(burst.ToArray());
+            manual += size;
+            if (next == total)
+            {
+                Until(delegate { return Exists("PracticeResult") && Exists("TypingChoose"); }, "automatic result " + route, 15000);
+                position = next;
+                break;
+            }
+            Until(delegate { return WalkPosition("TypingCount") >= next; },
+                route + " HKL=" + NativeLanguage(walkThread).ToString("X4") + " advance " + position + " -> " + next, 8000);
+            position = WalkPosition("TypingCount");
+            if (position != next && !(assisted && visible[size - 1] == '\n' && position > next && position < total))
+                throw new InvalidOperationException("Unexpected cursor " + position + " expected " + next);
+            if (sw)
+            {
+                changes++;
+                Check(char.IsLetter(visible[0]) && ru == (changes == 2) && NativeLanguage(walkThread) == (ru ? 0x419 : 0x409),
+                    "RU to EN to RU transition " + changes);
+                WalkRecord(route, walkSwitch == null ? "hkl-input" : "os-switch-input",
+                    (walkSwitch ?? "WM_INPUTLANGCHANGEREQUEST") + " " + (ru ? "RU" : "EN") +
+                    " glyph=" + visible[0] + " " + WalkKey(visible[0], ru) + " accepted at " + position);
+                CaptureReferenceFrame("catalog-switch-" + changes);
+            }
+        }
+        if (bilingual) Check(changes == 2, "two accepted language changes in the running exercise");
+        string summary = Find("PracticeResult").Current.HelpText;
+        Check(summary == "Знаки " + manual + ". Ошибки 0." &&
+              Name("PracticeResult") == (exam ? "Экзамен сдан" : "Результат"),
+              "exact accepted input " + route + " expected=" + manual + " actual=" + summary);
+        WalkRecord(route, "completed", Name("PracticeResult") + " " + summary +
+            " total=" + total + " signs=" + new string(observed.OrderBy(c => c).ToArray()) +
+            " seconds=" + timer.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture));
+        if (mode == "lesson:stamina-ru-17" || mode == "exam:en-numbers" || mode == "Bilingual")
+            CaptureReferenceFrame("completed-" + mode.Replace(":", "-"));
+        Invoke("TypingChoose");
+    }
+
     private static void WalkSwitches(string route)
     {
         int before = WalkPosition("TypingCount");
         foreach (string gesture in new[] { "LSuper+Space", "LAlt+LShift" })
         {
-            WalkLayout(false);
+            WalkLayout(true);
             int prior = NativeLanguage(walkThread);
             Chord(gesture);
             Wait(900);
@@ -152,16 +301,13 @@ internal static partial class LiveUiSmoke
                 WalkPosition("TypingCount") == before, "layout shortcut does not enter a character or pause: " + detail);
             if (prior == after)
             {
-                // Distinguish an unconfigured shell shortcut from a shortcut
-                // swallowed by the app. Only target our own disposable window.
                 FocusProbeWindow();
                 Until(delegate { return Visible("PracticePauseTitle"); }, "focus switch pauses typing");
                 uint owner;
                 uint thread = GetWindowThreadProcessId(focusProbe, out owner);
                 Check(owner == Process.GetCurrentProcess().Id, "owned HKL comparison probe");
                 int baseline = NativeLanguage(thread);
-                var keys = Parse(gesture);
-                SendTo(focusProbe, keys.Select(k => k.Down()).Concat(keys.Reverse().Select(k => k.Up())).ToArray());
+                SendTo(focusProbe, WalkStroke(gesture));
                 Wait(950);
                 int observed = NativeLanguage(thread);
                 Focus();
@@ -170,9 +316,14 @@ internal static partial class LiveUiSmoke
                 Check(observed == baseline, "gesture works in reference window but not in typing: " + gesture);
                 WalkRecord(route + "/" + gesture, "unconfirmed", detail + ", no change in owned reference window either");
             }
-            else WalkRecord(route + "/" + gesture, "os-switch", detail);
+            else
+            {
+                Check(after == 0x409, "expected English after " + detail);
+                if (walkSwitch == null) walkSwitch = gesture;
+                WalkRecord(route + "/" + gesture, "os-switch", detail);
+            }
             Check(WalkPosition("TypingCount") == before, "switch leaves position unchanged");
-            WalkLayout(false);
+            WalkLayout(true);
         }
     }
 
@@ -211,24 +362,11 @@ internal static partial class LiveUiSmoke
             if (mode == "Bilingual" && !alternate) WalkSwitches(route);
             WalkTypingInput(route, coding, ru, 0);
             if (mode == "Bilingual" && !alternate)
-            {
-                var languages = new HashSet<string>();
-                for (int n = 1; n <= 80 && languages.Count < 2; n++)
-                {
-                    string cue = Name("TypingLayoutCue");
-                    if (char.IsLetter(Name("TypingTape")[0]))
-                    {
-                        if (cue.EndsWith("RU")) languages.Add("RU");
-                        if (cue.EndsWith("EN")) languages.Add("EN");
-                    }
-                    WalkTypingInput(route, false, ru, n);
-                }
-                Check(languages.SetEquals(new[] { "RU", "EN" }), "both scripts accepted on one tape");
-            }
+                Check(ru && NativeLanguage(walkThread) == 0x419, "first bilingual character entered with RU active");
             if (mode == "lesson:stamina-en-25" || mode == "lesson:stamina-ru-17" || mode == "GitBasics" ||
                 mode == "Bilingual" || mode == "exam:en-numbers" || mode == "CodeAssist" && level == 2)
                 CaptureReferenceFrame("walk-" + route.Replace(":", "-").Replace("/", "-"));
-            Invoke("PracticeStop");
+            WalkRound(route, mode, coding, exam);
             Until(delegate { return Exists(control) && !Exists("TypingCount"); }, "typing catalog return " + mode, 12000);
         });
     }
@@ -255,7 +393,7 @@ internal static partial class LiveUiSmoke
         }
         foreach (string mode in new[] { "Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
                                         "Bilingual", "BilingualDigits", "BilingualSymbols" })
-            if (mode != "CodeAssist" || !alternate) WalkTyping(mode, false, alternate);
+            if (mode != "CodeAssist" || !alternate) WalkTyping(mode, mode == "Bilingual" && !alternate, alternate);
         if (alternate)
         {
             Check(!Exists("TypingTrueType-CodeAssist"), "completion is separate from True Type");
@@ -325,6 +463,24 @@ internal static partial class LiveUiSmoke
         { "key-space", "Space" }, { "key-j", "J" }, { "key-t", "T" }
     };
 
+    private static readonly Dictionary<string, string> WalkBrowser = new Dictionary<string, string> {
+        { "Открыть вкладку", "tab-new" }, { "Следующая вкладка", "tab-next" },
+        { "Предыдущая вкладка", "tab-prev" }, { "Закрыть вкладку", "tab-close" },
+        { "Открыть вкладку и вернуться", "tab-cycle" }, { "Восстановить закрытую вкладку", "browser-restore-tab" },
+        { "Выделить адрес страницы", "browser-address" }, { "Открыть поиск на странице", "browser-find" },
+        { "Обновить страницу", "browser-reload" }
+    };
+
+    private static string WalkPresetGesture(string id)
+    {
+        if (id == "browser") return WalkGestures[WalkBrowser[Name("ShortcutInstruction")]];
+        string shown = CurrentOrdinaryShortcut();
+        if (id == "editing" && new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(shown))
+            return shown;
+        if (id == "digits" && Regex.IsMatch(shown, "^[0-9]$")) return shown;
+        throw new InvalidOperationException("Unexpected preset prompt " + id + " " + shown);
+    }
+
     private static void WalkShortcut(string id, bool preset, bool ru)
     {
         string route = (preset ? "ShortcutPresetStart-" : "ShortcutTrain-") + id;
@@ -338,51 +494,55 @@ internal static partial class LiveUiSmoke
             WalkRecord(route, "opened", task + " | " + Name("ShortcutTape"));
             Check(!string.IsNullOrWhiteSpace(task) && (preset || caption.StartsWith(task + " · ")) &&
                 WalkPosition("ShortcutCount") == 0, "correct command at zero " + route);
-            if (id == "edit-copy") WalkInterruptedCopy(route);
+            string gesture = null;
+            if (preset)
+            {
+                if (id == "editing" || id == "digits" || id == "browser") gesture = WalkPresetGesture(id);
+            }
+            else if (id == "edit-copy")
+            {
+                WalkInterruptedCopy(route);
+                gesture = "RCtrl+C";
+            }
+            else if (id.StartsWith("symbol-"))
+                gesture = WalkKey((char)int.Parse(id.Split('-')[2], CultureInfo.InvariantCulture), ru);
+            else if (id.StartsWith("digit-") || id.StartsWith("digits-"))
+                gesture = string.Join(" ", id.Split('-')[1].Select(c => c.ToString()).ToArray());
+            else WalkGestures.TryGetValue(id, out gesture);
+            if (gesture == null)
+            {
+                WalkRecord(route, "open-only", "no synthetic response for this command or randomized preset");
+                Key("Esc");
+                Until(delegate { return Visible("PracticePauseBack"); }, "pause " + route);
+                Invoke("PracticePauseBack");
+            }
             else
             {
-                string gesture = null;
-                if (preset)
+                int limit = preset ? 100 : 10;
+                int position = WalkPosition("ShortcutCount");
+                while (position < limit)
                 {
-                    if (id == "editing")
+                    Check(Name("ShortcutCount") == position + "/" + limit, "shortcut series " + route + " at " + position);
+                    if (preset) gesture = WalkPresetGesture(id);
+                    int size = preset || position == 0 ? 1 : Math.Min(3, limit - position);
+                    var keys = gesture.Split(' ').SelectMany(WalkStroke).ToArray();
+                    Send(Enumerable.Range(0, size).SelectMany(i => keys).ToArray());
+                    position += size;
+                    Until(delegate { return position == limit ? Exists("ShortcutChoose") :
+                        WalkPosition("ShortcutCount") == position; }, route + " advance to " + position);
+                    if (position == 1)
                     {
-                        for (int i = 0; i < 100; i++)
-                        {
-                            int done = i;
-                            string shown = CurrentOrdinaryShortcut();
-                            Check(new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(shown) &&
-                                Name("ShortcutCount") == i + "/100", "editing step " + i);
-                            Chord(shown);
-                            Until(delegate { return done == 99 ? Visible("ShortcutChoose") :
-                                WalkPosition("ShortcutCount") == done + 1; }, "editing advance " + done);
-                            if (i == 0) WalkRecord(route, "input", shown);
-                        }
-                        WalkRecord(route, "completed", "100/100 and result");
-                        CaptureReferenceFrame("catalog-editing-result");
-                        Invoke("ShortcutChoose");
-                        Until(delegate { return Exists(route); }, "editing catalog after full run");
-                        return;
+                        WalkRecord(route, "input", gesture + " " + Name("ShortcutCount"));
+                        if (id.EndsWith("-46") || id.EndsWith("-58")) CaptureReferenceFrame("catalog-" + id);
                     }
-                    if (id == "digits" && Regex.IsMatch(CurrentOrdinaryShortcut(), "^[0-9]$"))
-                        gesture = CurrentOrdinaryShortcut();
                 }
-                else if (id.StartsWith("symbol-"))
-                    gesture = WalkKey((char)int.Parse(id.Split('-')[2], CultureInfo.InvariantCulture), ru);
-                else if (id.StartsWith("digit-") || id.StartsWith("digits-"))
-                    gesture = string.Join(" ", id.Split('-')[1].Select(c => c.ToString()).ToArray());
-                else WalkGestures.TryGetValue(id, out gesture);
-                if (!string.IsNullOrEmpty(gesture))
-                {
-                    foreach (string step in gesture.Split(' ')) Chord(step);
-                    Until(delegate { return WalkPosition("ShortcutCount") == 1; }, route + " accepts " + gesture, 3500);
-                    WalkRecord(route, "input", gesture + " " + Name("ShortcutCount"));
-                    if (id.EndsWith("-46") || id.EndsWith("-58")) CaptureReferenceFrame("catalog-" + id);
-                }
-                else WalkRecord(route, "open-only", "no synthetic response for this command or randomized preset");
+                var detail = Find("PracticeResult").Current.HelpText;
+                Check(detail == "Выполнено " + limit + ". Ошибки " + (id == "edit-copy" ? 1 : 0) + ".",
+                    "command result " + route + " " + detail);
+                WalkRecord(route, "completed", detail);
+                if (preset) CaptureReferenceFrame("catalog-" + id + "-result");
+                Invoke("ShortcutChoose");
             }
-            Key("Esc");
-            Until(delegate { return Visible("PracticePauseBack"); }, "pause " + route);
-            Invoke("PracticePauseBack");
             Until(delegate { return Exists(route) && !Exists("ShortcutCount"); }, "return " + route);
         });
     }
