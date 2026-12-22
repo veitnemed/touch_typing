@@ -481,11 +481,16 @@ internal static partial class LiveUiSmoke
         }
     }
 
-    // Never dispatch arbitrary strings from a screen as shortcuts. System
-    // actions such as launching pinned apps are opened but not injected.
+    // Only hardcoded gestures in the matching training exercise of the
+    // foreground EXE in the disposable guest. No action in another window.
     private static readonly Dictionary<string, string> WalkGestures = new Dictionary<string, string> {
         { "ctrl-left", "LCtrl" }, { "ctrl-right", "RCtrl" },
         { "shift-left", "LShift" }, { "shift-right", "RShift" },
+        { "super-left", "LSuper" }, { "window-left", "LSuper+Left" }, { "window-right", "LSuper+Right" },
+        { "window-switch", "RAlt+Tab" }, { "window-close", "RAlt+F4" }, { "window-layout", "LSuper+Space" },
+        { "window-max", "LSuper+Up" }, { "window-down", "LSuper+Down" },
+        { "screenshot", "Print" }, { "screenshot-copy", "Print RCtrl+C" },
+        { "reboot", "training-console" },
         { "alt-left", "LAlt" }, { "alt-right", "RAlt" }, { "window-full", "F11" },
         { "edit-paste", "RCtrl+V" }, { "edit-cut", "RCtrl+X" }, { "edit-undo", "RCtrl+Z" },
         { "code-new", "LCtrl+N" }, { "code-open", "LCtrl+O" }, { "code-quick-open", "LCtrl+P" },
@@ -534,8 +539,33 @@ internal static partial class LiveUiSmoke
         { "Пробел", "key-space" }, { "Клавиша J", "key-j" }, { "Клавиша T", "key-t" }
     };
 
+    private static string OwnedTrainingGesture()
+    {
+        Check(GetForegroundWindow()==trainer && Visible("ShortcutCount") && Visible("ShortcutTape")
+            && !Visible("PracticePauseTitle") && window.Current.ProcessId==app.Id,"owned active training screen");
+        string tape=Name("ShortcutTape").Trim();
+        if(Regex.IsMatch(tape,@"^⊞ \+ [0-9]$"))return "LSuper+"+tape.Last();
+        switch(tape)
+        {
+            case "⊞ + ←": return "LSuper+Left";
+            case "⊞ + →": return "LSuper+Right";
+            case "⊞ + ↑": return "LSuper+Up";
+            case "⊞ + ↓": return "LSuper+Down";
+            case "⊞ + Пробел": return "LSuper+Space";
+            case "⊞": return "LSuper";
+            case "Пр. Alt + Tab": return "RAlt+Tab";
+            case "Пр. Alt + Fn + F4": return "RAlt+F4";
+            case "Fn + F11": return "F11";
+            case "F11 / PrtSc": return "Print";
+            case "F11 / PrtSc  → Ctrl + C": return "Print RCtrl+C";
+            case "reboot": return "training-console";
+            default: throw new Exception("Unsupported trainer gesture "+tape);
+        }
+    }
+
     private static string WalkPresetGesture(string id)
     {
+        if(id=="desktop" || id=="taskbar") return OwnedTrainingGesture();
         if (id == "browser") return WalkGestures[WalkBrowser[Name("ShortcutInstruction")]];
         string shown = CurrentOrdinaryShortcut();
         if (id == "editing" && new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(shown))
@@ -623,6 +653,7 @@ internal static partial class LiveUiSmoke
             }
             else if (id.StartsWith("digit-") || id.StartsWith("digits-"))
                 gesture = string.Join(" ", id.Split('-')[1].Select(c => c.ToString()).ToArray());
+            else if(Regex.IsMatch(id,@"^dock-[0-9]$")) gesture="LSuper+"+id.Last();
             else WalkGestures.TryGetValue(id, out gesture);
             if (gesture == null && !language)
             {
@@ -659,9 +690,26 @@ internal static partial class LiveUiSmoke
                         Check(WalkPosition("ShortcutCount") == position, "pause preserved Shift position");
                     }
                     int size = 1;
-                    var keys = gesture.Split(' ').SelectMany(WalkStroke).ToArray();
-                    Send(Enumerable.Range(0, size).SelectMany(i => keys).ToArray());
-                    Wait(gesture.Contains("Alt+") ? 370 : 55);
+                    Check(gesture==OwnedTrainingGesture(),"match visible trained gesture");
+                    if(gesture=="training-console")
+                    {
+                        Check(id=="reboot" && Name("ShortcutInstruction")=="Ввести команду reboot","in-app simulation");
+                        EnterCharacters("reboot");
+                        Until(delegate{return window.FindFirst(TreeScope.Descendants,new PropertyCondition(
+                            AutomationElement.NameProperty,"$ reboot"))!=null;},"virtual input echo");
+                        Check(OwnedTrainingGesture()=="training-console","still in training");
+                        Key("Enter");
+                    }
+                    else if(gesture=="Print RCtrl+C")
+                    {
+                        Key("Print");
+                        Until(delegate{return Name("ShortcutTape").Contains("Ctrl") && !Name("ShortcutTape").Contains("PrtSc");},"second command");
+                        Check(GetForegroundWindow()==trainer,"owned second step");
+                        Chord(Name("ShortcutTape").Contains("Л.")?"LCtrl+C":"RCtrl+C");
+                    }
+                    else Chord(gesture);
+                    Wait(260);
+                    Check(GetForegroundWindow()==trainer && window.Current.ProcessId==app.Id,"retained trainer focus");
                     position += size;
                     Until(delegate { return position == limit ? Exists("ShortcutChoose") :
                         WalkPosition("ShortcutCount") == position; }, route + " advance to " + position);
