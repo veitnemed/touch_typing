@@ -26,6 +26,8 @@ class Documents(ExamFixture):
                     self.assertEqual(len(re.findall("[a-z_0-9]+[.]jpg", value)), 7)
                 else:
                     ast.parse(value)
+                    self.assertIsNotNone(state["code"])
+                    self.assertFalse(state["code"]["assisted"])
                     self.assertTrue(350 <= len(value) <= 500)
             print(mode, "unique", len(issued))
             self.assertGreaterEqual(len(issued), 65)

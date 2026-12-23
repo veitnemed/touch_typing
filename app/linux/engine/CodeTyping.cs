@@ -29,7 +29,7 @@ internal sealed class CodeAssist(string library = "python")
     internal int Indent { get; private set; }
     private int previousIndent;
 
-    internal static bool IsCode(string mode) => mode is "Project" or Mode or PythonTypingMaterial.MixedMode || GitTypingMaterial.IsMode(mode) ||
+    internal static bool IsCode(string mode) => mode is "Project" or "exam:python-file" or Mode or PythonTypingMaterial.MixedMode || GitTypingMaterial.IsMode(mode) ||
         mode?.StartsWith("project:", StringComparison.Ordinal) == true;
 
     internal static int LineStart(string source, int position) =>

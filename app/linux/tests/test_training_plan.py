@@ -62,4 +62,3 @@ class PlanTest(unittest.TestCase):
                     self.assertEqual(engine.call("mode-options", scope="typing", mode="Project")["level"], 0)
                 finally:
                     engine.close()
-
