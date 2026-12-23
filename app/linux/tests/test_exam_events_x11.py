@@ -42,7 +42,7 @@ class ExamEvents(DesktopWindow):
             yield from self.activate(self.typing_catalog_tabs["exams"])
             for language in ("RU", "EN"):
                 yield from self.activate(self.typing_catalog_tabs[language])
-                exams = sorted((item for item in self.typing_exams.values() if item["language"] == language),
+                exams = sorted((item for item in self.typing_exams.values() if item["language"] == language and not item.get("practical")),
                                key=lambda item: item["stage"])
                 cards = [self.typing_rows[item["id"]] for item in exams]
                 yield from self.until(lambda: all(b.get_mapped() and b.get_width() > 0 for b in cards))
@@ -72,7 +72,9 @@ class ExamEvents(DesktopWindow):
             yield from self.until(lambda: visible(card))
             self.inside(card)
         modes = [e["id"] for e in self.typing_exams.values()]
-        assert len(modes) == 32
+        practical = [m for m in modes if self.typing_exams[m].get("practical")]
+        assert len(modes) - len(practical) == 32
+        assert len(practical) == 6 and len(set(modes)) == 38
         for mode in modes:
             language = self.typing_exams[mode]["language"]
             yield from self.activate(self.typing_catalog_tabs[language])
@@ -89,7 +91,7 @@ class ExamEvents(DesktopWindow):
             yield from self.chord("Esc")
             yield from self.until(lambda: not self.workout and self.typing_section == "exams")
             assert self.exam_levels.get_visible_child_name() == language
-        print("PASS exam events: compact history, visible criteria, both languages, 32 real launches.")
+        print("PASS exam events: compact history, visible criteria, both languages, 32 standard and 6 practical launches.")
 
 
 if __name__ == "__main__":

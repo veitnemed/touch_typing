@@ -33,6 +33,19 @@ class ReviewWindow(TypingCycles):
             yield from ReviewWindow.visible_widgets(child)
             child = child.get_next_sibling()
 
+    def finish_repeat(self):
+        # Reuse the source round's XTest batches. Observe every batch and
+        # send the final key separately so the result transition is visible.
+        stage = self.state["reviewStage"]
+        total = self.state["progressTotal"]
+        assert self.state["progressDone"] == 0
+        print("Review round", stage, "length", total, flush=True)
+        yield from self.type_words(total - 1)
+        assert self.state["progressDone"] == total - 1 and not self.state["errors"]
+        c = self.state["after"][0]
+        yield from self.chord("Space" if c == " " else c.upper())
+        assert not self.workout and self.result_kind == "typing", stage
+
     def exercise(self):
         self.focus_window()
         assert self.mode == "dashboard"
@@ -161,6 +174,7 @@ class ReviewWindow(TypingCycles):
             first_length = self.state["progressTotal"]
             assert self.state["reviewStage"] == 1 and 150 <= first_length <= 200
             assert self.state["progressDone"] == self.state["errors"] == 0 and self.typing_review_source == source
+        print("Review round 1 length", first_length, flush=True)
         seen_tones = set()
         while self.workout == "typing":
             fraction = self.state["progressFraction"]
@@ -168,6 +182,7 @@ class ReviewWindow(TypingCycles):
             if tone not in seen_tones and fraction >= tone * .2 + .03:
                 self.assert_review_tone(tone)
                 seen_tones.add(tone)
+                print("Review tone", tone, self.state["progressDone"], flush=True)
             c = self.state["after"][0]
             yield from self.chord("Space" if c == " " else c.upper())
         assert seen_tones == set(range(5)), seen_tones
@@ -179,9 +194,7 @@ class ReviewWindow(TypingCycles):
         followup = self.state["progressTotal"]
         assert followup == first_length
         yield from self.landmark("review-03-full-length-repeat")
-        while self.workout == "typing":
-            c = self.state["after"][0]
-            yield from self.chord("Space" if c == " " else c.upper())
+        yield from self.finish_repeat()
         assert self.result_kind == "typing" and self.correction_button.get_label().startswith("Раунд 3")
         self.correction_button.grab_focus()
         yield from self.chord("Enter")
@@ -189,9 +202,7 @@ class ReviewWindow(TypingCycles):
         assert self.state["reviewStage"] == 3 and "Этап 3/3" in self.typing_tag.get_label()
         assert self.state["progressTotal"] == first_length
         yield from self.landmark("review-04-final-stage")
-        while self.workout == "typing":
-            c = self.state["after"][0]
-            yield from self.chord("Space" if c == " " else c.upper())
+        yield from self.finish_repeat()
         assert self.correction_button is None
         self.result_default.grab_focus()
         yield from self.chord("Enter")

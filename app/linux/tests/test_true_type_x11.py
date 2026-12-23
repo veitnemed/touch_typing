@@ -44,6 +44,14 @@ class TrueTypeWindow(NativeMixed):
         cards = [self.typing_rows[f"lesson:reading-{language.lower()}-{tier}"]
                  for tier in tiers]
         grid = cards[0].get_parent().get_parent()
+        if hasattr(self, "build_plan"):
+            grid = grid.get_parent()
+            for card in cards:
+                wrapper = card.get_parent().get_parent()
+                assert wrapper.get_parent() is grid
+                actions = wrapper.get_last_child()
+                assert [button.get_label() for button in actions] == ["В план", "＋ True Type"]
+                assert all(button.get_mapped() and button.get_width() > 0 for button in actions)
         assert grid.get_parent() is self.practice_readings
         section = self.practice_readings.get_parent()
         assert section.has_css_class("reading-course-section")
@@ -84,6 +92,27 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.practice_language_buttons["RU"])
         mode = "lesson:reading-ru-words"
+        if hasattr(self, "build_plan"):
+            actions = self.typing_rows[mode].get_parent().get_parent().get_last_child()
+            for _ in range(2):
+                yield from self.activate_button(actions.get_last_child())
+            pin, = self.call("training-plan")["pins"]
+            assert pin["mode"] == mode and pin["trueType"] and pin["layout"] == "RU"
+            assert self.navigation_menu.grab_focus()
+            yield from self.chord("Space")
+            yield from self.activate_button(self.navigation["plan"])
+            assert self.mode == "plan"
+            entry = self.page.get_last_child().get_prev_sibling()
+            yield from self.activate_button(entry.get_last_child())
+            assert self.workout == "typing" and self.state["mode"] == mode and self.state["trueType"]
+            yield from self.click_card(self.finish_button)
+            yield from self.until(lambda: self.mode == "plan" and not self.workout, "Finish did not return to plan")
+            entry = self.page.get_last_child().get_prev_sibling()
+            yield from self.activate_button(entry.get_last_child().get_prev_sibling().get_last_child())
+            assert not self.call("training-plan")["pins"]
+            yield from self.activate_button(self.page.get_first_child().get_next_sibling().get_first_child())
+            yield from self.activate_button(self.practice_language_buttons["RU"])
+            print("PASS GTK plan: pin twice, launch True Type, return and remove", flush=True)
         yield from self.activate_button(self.true_type_buttons[mode])
         assert self.workout == "typing" and self.state["trueType"] and not self.state["isExam"]
         assert not self.typing_pause_menu.get_visible()
