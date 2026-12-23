@@ -91,7 +91,17 @@ def run_window():
                 yield from QA.chord(self, "Enter")
             yield from self.until(lambda: self.typing_section == "free" and MODE in self.typing_rows)
             assert all(self.typing_rows[m].get_mapped() for m in (*PracticeCatalogWindow.SHARED, MODE))
-            yield from self.tab_to_card(self.typing_rows[MODE])
+            # Practice tiles also have a focusable pin. Traverse one real
+            # focus cycle and fail on a loop, including a stuck Tab key.
+            visited = set()
+            while not self.typing_rows[MODE].has_focus():
+                focus = self.window.get_focus()
+                assert focus is not None and focus not in visited, (
+                    f"{MODE} unreachable after {len(visited)} distinct Tab stops")
+                visited.add(focus)
+                yield from QA.chord(self, "Tab")
+            print(f"Reached {MODE} after {len(visited)} distinct Tab stops", flush=True)
+            yield from QA.chord(self, "Enter")
             yield from self.until(lambda: self.workout == "typing" and self.state["mode"] == MODE)
             for _ in range(12):
                 yield from PracticeCatalogWindow.enter_next_key(self)
