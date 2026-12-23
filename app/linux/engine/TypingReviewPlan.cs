@@ -12,7 +12,10 @@ namespace TouchTypingStudio;
 internal sealed record ReviewMiss(string Kind, string Value, string Layout, long Count, int Positions = 0, int Failed = 0)
 {
     internal bool Reliable => Positions >= 10 && Failed > 0 && Failed <= Positions;
-    internal decimal Priority => Reliable ? 100m * Failed / Positions : Count;
+    internal decimal Rate => Reliable ? 100m * Failed / Positions : 0;
+    // A single bad position does not give a stable rate. Preserve a bounded
+    // practice budget for it, without letting retries outrank repeated errors.
+    internal decimal Priority => Reliable ? Failed >= 2 ? Rate : Math.Min(Count, 5) : Count;
 }
 internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false, bool FocusedRound = false)
 {
@@ -164,6 +167,22 @@ internal static class TypingReviewPlan
             if (selectedKeys) coverageBudget -= minimumCosts[i];
             Add(active[i], coverageBudget);
         }
+        // In a small mixed drill a numeral can be repeated cheaply, while a
+        // letter needs a whole word. Retain enough distinct word examples.
+        if (active.Length <= 6)
+            foreach (var target in active.Where(t => t.Key is { Length: 1 } && char.IsLetter(t.Key[0])))
+            {
+                var seen = groups.Select(g => g.Label).ToHashSet(StringComparer.Ordinal);
+                int needed = 5 - seen.Count(word => word.Contains(target.Key, StringComparison.Ordinal));
+                foreach (var choice in target.Choices.OrderBy(c => c.Cost))
+                {
+                    if (needed <= 0 || choice.Cost > remaining) break;
+                    if (remaining - choice.Cost == 1 || !seen.Add(choice.Groups[0].Label)) continue;
+                    AddChoice(choice);
+                    target.Practised(choice);
+                    needed--;
+                }
+            }
         while (remaining > 0)
         {
             if (active.OrderByDescending(item => item.Priority).Any(target => Add(target, 0))) continue;

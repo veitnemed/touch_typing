@@ -77,7 +77,7 @@ internal static class TypingReviewLedger
         // Two distinct misses in at least ten observations can identify a local
         // weakness even when the entire exercise meets the 98% target.
         mistakeEligible |= result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) &&
-            m.Any(hit => hit.Reliable && hit.Failed >= 2 && hit.Priority >= 10);
+            m.Any(hit => hit.Reliable && hit.Failed >= 2 && hit.Rate >= 10);
         bool slowEligible = result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) && slow.Length > 0;
         if (Find(p, sourceId) != null) return;
         if (result.IsExam)
@@ -223,7 +223,7 @@ internal static class TypingReviewLedger
     internal static string FocusSummary(IEnumerable<ReviewMiss> entries, bool windows)
     {
         var target = entries.Where(m => m.Reliable && TypingReviewPlan.Valid(m))
-            .OrderByDescending(m => m.Priority).ThenByDescending(m => m.Positions).FirstOrDefault();
+            .OrderByDescending(m => m.Rate).ThenByDescending(m => m.Positions).FirstOrDefault();
         if (target == null) return "";
         string key = new TypingAtom(target.Kind, target.Value, target.Layout).LabelFor(windows);
         return $"«{key}» · с ошибкой в {target.Failed} из {target.Positions} позиций";
