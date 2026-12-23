@@ -28,8 +28,45 @@ class ExamRecovery(ExamFixture):
         self.assertTrue(result["reviewAvailable"])
         return original, result
 
+    def test_multiline_and_mixed_document_recovery(self):
+        for mode, key in (("exam:ru-log", "\n"), ("exam:mixed-report", None)):
+            with self.subTest(mode=mode):
+                _, result = self.failed_exam(mode, key)
+                for stage in (1, 2):
+                    source = result.get("nextReviewId") or result["attemptId"]
+                    state = self.engine.call("typing-review-start", sourceId=source, layout="RU")
+                    self.assertEqual(state["reviewStage"], stage)
+                    text = ""
+                    languages = set()
+                    while not state["finished"]:
+                        c = state["after"][0]
+                        text += c
+                        if c.isalpha():
+                            expected = "EN" if c.isascii() else "RU"
+                            self.assertEqual(state["wantedLayout"], expected)
+                            languages.add(expected)
+                        state = self.type_next(state)
+                    result = self.engine.call("typing-result")["state"]
+                    if key:
+                        self.assertIn(key, text)
+                        self.assertIn("Enter", result["examFeedback"])
+                    elif stage == 2:
+                        self.assertEqual(languages, {"RU","EN"})
+                    self.assertEqual(bool(result["nextReviewId"]), stage == 1)
+
+    def test_practical_exams_recover_in_both_rounds(self):
+        for row in self.library["typing"]["practicalExams"]:
+            mode = row["id"]
+            if mode == "exam:mixed-report":
+                continue  # bilingual layout is asserted above
+            with self.subTest(mode=mode):
+                _, result = self.failed_exam(mode)
+                _, check = self.review(result, 1, mode)
+                _, end = self.review(check, 2, mode)
+                self.assertIn("сейчас 0 из", end["examFeedback"])
+
     def review(self, report, stage, mode):
-        language = mode[5:7].upper()
+        language = "EN" if mode == "exam:python-file" else mode[5:7].upper()
         source = report.get("nextReviewId") or report["attemptId"]
         state = self.engine.call("typing-review-start", sourceId=source, layout=language)
         self.assertEqual((state["reviewStage"], state["reviewTotalStages"], state["sourceMode"]),

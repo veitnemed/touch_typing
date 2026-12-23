@@ -13,7 +13,9 @@ internal static class TypingExamReview
     {
         if (result.ExamMinimumCpm <= 0 || !result.ExamFailed || result.Count < 1 ||
             string.IsNullOrEmpty(target) || TypingExams.Find(result.Task) is not { Timed: true } exam) return;
-        var errors = misses.Where(m => m.Kind == "text" && TypingReviewPlan.Valid(m))
+        var errors = misses.Select(m => m.Kind == "command" && m.Value == "Enter" && target.Contains('\n')
+                ? m with { Kind = "text", Value = "\n" } : m)
+            .Where(m => m.Kind == "text" && TypingReviewPlan.Valid(m))
             .OrderByDescending(m => m.Count).ThenBy(m => m.Value, StringComparer.Ordinal).Take(2).ToArray();
         // One stray keystroke followed by a timeout provides no useful pace sample.
         if (errors.Length == 0 && (result.ExamFailureReason != "time" || result.Count < 12)) return;
@@ -50,7 +52,7 @@ internal static class TypingExamReview
     }
 
     internal static string Focus(ExamReviewBaseline baseline) => string.IsNullOrEmpty(baseline.Keys)
-        ? "Ровный темп" : string.Join(" · ", baseline.Keys.Select(c => c == ' ' ? "Пробел" : c.ToString()));
+        ? "Ровный темп" : string.Join(" · ", baseline.Keys.Select(c => c == ' ' ? "Пробел" : c == '\n' ? "Enter" : c.ToString()));
 
     internal static string Feedback(ExamReviewBaseline baseline, ReviewDeck deck = null, MixedTypingRun run = null)
     {
@@ -69,7 +71,7 @@ internal static class TypingExamReview
         var exam = TypingExams.Find(ticket.SourceMode);
         var baseline = ticket.ExamBaseline;
         if (exam is not { Timed: true } || baseline?.Keys is not { Length: <= 2 } ||
-            baseline.Examples is { Length: > 400 } || baseline.Keys.Any(c => !TypingKeyboard.Supports(c)))
+            baseline.Examples is { Length: > 400 } || baseline.Keys.Any(c => c != '\n' && !TypingKeyboard.Supports(c)))
             throw new ArgumentException("Данные разбора экзамена повреждены.");
         bool control = TypingReviewLedger.Stage(ticket.SourceId) == 2;
         var random = Random.Shared;
@@ -88,7 +90,7 @@ internal static class TypingExamReview
                 char.IsLetter(pair.Expected[0]) && pool.Any(word => word.Contains(pair.Typed)));
             if (contrast != null && !focuses.Contains(contrast.Typed[0])) focuses.Add(contrast.Typed[0]);
         }
-        if (focuses.Count == 0 || control)
+        if (focuses.Count == 0 || control || focuses.Contains('\n') || exam.Language == "RU+EN")
         {
             // Use an intact passage for the timed rehearsal and for the check.
             // Prefer a segment where the missed characters actually reoccur.
@@ -134,7 +136,20 @@ internal static class TypingExamReview
             }
         }
         string passage = string.Join(' ', words);
-        var units = passage.Select(c => new TypingAtom("text", c.ToString(), exam.Language)).ToArray();
-        return new ReviewDeck(units, [units.Length], HasTypedSeparators: true, FocusedRound: true);
+        // A bilingual document label is not a physical layout. Keep neutral
+        // separators on the preceding layout when both keyboards can type them.
+        string language = exam.Language == "EN" ? "EN" : "RU";
+        var units = new List<TypingAtom>(passage.Length);
+        foreach (char c in passage)
+        {
+            if (exam.Language == "RU+EN")
+            {
+                var preferred = language == "EN" ? Layout.English : Layout.Russian;
+                var layout = TypingKeyboard.Hint(c, preferred)?.Layout ?? CodeText.Language(c);
+                if (layout is Layout.Russian or Layout.English) language = CodeText.LanguageName(layout);
+            }
+            units.Add(new TypingAtom("text", c.ToString(), language));
+        }
+        return new ReviewDeck(units.ToArray(), [units.Count], HasTypedSeparators: true, FocusedRound: true);
     }
 }
