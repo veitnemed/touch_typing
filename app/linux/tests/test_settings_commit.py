@@ -77,7 +77,8 @@ class SettingsCommit(EditorCase):
     def test_failed_disable_does_not_clear_a_running_error_pause(self):
         self.engine.call("configure", layout="EN", platform="linux")
         self.engine.call("settings", typingErrorPauseSeconds=10)
-        self.engine.call("typing-start", mode="WordsEN", layout="EN", seed=4, pauseOnError=True)
+        start = self.engine.call("typing-start", mode="WordsEN", layout="EN", seed=4, pauseOnError=True)
+        self.engine.call("typing-key", text=start["after"][0], layout="EN")
         mistake = self.engine.call("typing-key", text="1", layout="EN")
         self.assertGreater(mistake["errorPause"]["remainingMs"], 0)
         self.assertEqual(10, self.blocked(typingErrorPauseSeconds=0)["typingErrorPauseSeconds"])

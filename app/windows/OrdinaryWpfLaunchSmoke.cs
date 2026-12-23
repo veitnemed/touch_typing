@@ -553,6 +553,14 @@ internal static partial class LiveUiSmoke
             RevealTypingCatalogItem("TypingTrueType-Bilingual");
             Invoke("TypingTrueType-Bilingual");
             Until(delegate { return Visible("TypingTape"); }, "mixed True Type starts from Practice");
+            char firstMixed = Name("TypingTape")[0];
+            Send(Character('!'));
+            Wait(180);
+            Check(Name("TypingCount").StartsWith("0/") && Name("TypingTape")[0] == firstMixed &&
+                Find("TypingTape").Current.ItemStatus == "" && Name("PracticeClock") == "00:00",
+                "mixed practice ignores the opening typo");
+            Send(Character(firstMixed));
+            Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "mixed practice starts on the first correct glyph");
             Send(Character('!'));
             Until(delegate { return Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); }, "mixed practice retains a typo");
             SetNativeLessonLayout(thread, "00000407", 0x0407);

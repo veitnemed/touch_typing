@@ -187,6 +187,7 @@ class ModeRecords(unittest.TestCase):
         self.engine.call("typing-stop")
         self.assertNotIn(mode, self.card())
         state = self.engine.call("typing-start", mode=mode, seed=7, cycles=2, level=1)
+        self.engine.call("typing-key", text=state["after"][0])
         state = self.engine.call("typing-key", text="~")
         self.assertEqual(state["errors"], 1)
         state = self.finish(state)

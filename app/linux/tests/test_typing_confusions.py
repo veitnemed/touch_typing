@@ -33,6 +33,9 @@ class TypingConfusionTests(unittest.TestCase):
     def test_actual_substitutions_in_results_history_and_new_review(self):
         state = self.lesson("form from " * 40)
         self.assertEqual(state["after"][0], "f")
+        for char in "form ":
+            state = self.key(char)
+        self.assertEqual(state["after"][0], "f")
         for _ in range(14):
             state = self.key("v")
         self.key("ф", "RU")  # Native layout mismatch, no comparable character.

@@ -92,6 +92,7 @@ class LearningJourneyTest(unittest.TestCase):
         self.assertEqual((self.state()["done"], self.state()["xp"]), (0, 0))
 
         state = start()
+        state = self.engine.call("typing-key", text=state["after"][0])
         for _ in range(state["progressTotal"] // 10):
             self.engine.call("typing-key", text="?")
         while not state["finished"]:

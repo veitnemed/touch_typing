@@ -92,8 +92,8 @@ class TypingVariety(unittest.TestCase):
     def test_new_attempts_across_primary_modes_lessons_and_exams(self):
         for mode in ("Russian", "English"):
             state = self.engine.call("typing-start", mode=mode)
-            self.engine.call("typing-key", text="1")
             self.engine.call("typing-key", text=state["after"][0])
+            self.engine.call("typing-key", text="1")
             self.engine.call("typing-stop")
 
         groups = {}

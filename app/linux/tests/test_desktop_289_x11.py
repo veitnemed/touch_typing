@@ -109,6 +109,13 @@ class DesktopWindow(NativeMixed):
         assert self.workout == "typing" and self.state["mode"] == lesson
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
         yield from self.chord("A")
+        assert self.state["waitingForInput"] and self.state["errors"] == 0
+        assert not self.state["errorPause"] and not self.typing_recovery_view.ring.get_mapped()
+        physical = "+".join(filter(None, (self.state.get("modifier"), self.state["key"])))
+        yield from self.chord(physical)
+        assert self.state["progressDone"] == 1
+        wrong = "A" if self.state["key"] != "A" else "Z"
+        yield from self.chord(wrong)
         recovery = self.typing_recovery_view
         # Mapping can precede the frame that allocates the newly shown overlay.
         yield from self.until(lambda: recovery.ring.get_mapped() and
@@ -122,11 +129,11 @@ class DesktopWindow(NativeMixed):
         self.capture_widget_png(out / f"penalty-{percent}-end.png")
         yield from self.wait_for_error_recovery(resume=False)
         assert not recovery.ring.get_mapped()
-        yield from self.chord("A")
-        assert self.state["progressDone"] == self.state["seconds"] == 0
+        yield from self.chord(wrong)
+        assert self.state["progressDone"] == self.state["errors"] == 1
         physical = "+".join(filter(None, (self.state.get("modifier"), self.state["key"])))
         yield from self.chord(physical)
-        assert (self.state["progressDone"], self.state.get("errorPause")) == (1, None)
+        assert (self.state["progressDone"], self.state.get("errorPause")) == (2, None)
         yield from self.chord("F10")
         assert self.result_kind == "typing"
 

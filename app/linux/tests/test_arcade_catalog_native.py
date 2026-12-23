@@ -112,7 +112,12 @@ class ArcadeCatalog(TypingCycles):
             assert self.guide.board.cells[home][0].has_css_class("anchor")
         wrong_key = "J" if self.state["after"].startswith("f") else "F"
         yield from self.chord(wrong_key)
-        assert self.state["errors"] == 1 and self.state["progressDone"] == 0
+        assert self.state["errors"] == self.state["progressDone"] == 0
+        assert not self.guide.board.cells[wrong_key][0].has_css_class("miss")
+        yield from self.type_words(1)
+        wrong_key = "J" if self.state["after"].startswith("f") else "F"
+        yield from self.chord(wrong_key)
+        assert self.state["errors"] == 1 and self.state["progressDone"] == 1
         assert self.guide.board.cells[wrong_key][0].has_css_class("miss")
         assert sum(cell.has_css_class("miss") for cell, _ in self.guide.board.cells.values()) == 1
         assert self.typing_arcade.events[-1][0] == "miss"

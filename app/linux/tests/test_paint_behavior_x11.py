@@ -198,7 +198,7 @@ class PaintBehavior(PaintWindow):
             yield from self.delay(900)
             assert not any(field.frame.get_data()), "The blank-canvas sweep must vanish after settling"
             yield from self.activate_button(self.finish_button)
-            print("PASS native prestart red error, timer gate and first Space blank-canvas sweep", flush=True)
+            print("PASS native prestart ignores misses, timer gate and first Space blank-canvas sweep", flush=True)
         finally:
             desktop_motion.set_property("gtk-enable-animations", previous_motion)
 

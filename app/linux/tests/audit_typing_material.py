@@ -87,8 +87,12 @@ def audit():
             for layout, mode in (("RU", "Russian"), ("EN", "English")):
                 state = e.call("typing-start", mode=mode, level=0, layout=layout, seed=0)
                 miss = e.call("typing-key", text="1", layout=layout)
-                assert (miss["errors"], miss["progressDone"]) == (1, 0)
-                accepted_first(e, state)
+                assert (miss["errors"], miss["progressDone"]) == (0, 0)
+                state = accepted_first(e, state)
+                while not state["after"][0].isalpha():
+                    state = e.call("typing-key", text=state["after"][0], layout=layout)
+                miss = e.call("typing-key", text="1", layout=layout)
+                assert (miss["errors"], miss["progressDone"]) == (1, state["progressDone"])
                 e.call("typing-stop", layout=layout)
             for title, content, symbols in (("Study text", "Отчёт report 09:30; issue #486", False),
                                             ("Study symbols", "№#_%?!_@=^", True)):
