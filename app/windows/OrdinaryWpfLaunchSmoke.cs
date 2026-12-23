@@ -968,6 +968,23 @@ internal static partial class LiveUiSmoke
         Key("Home");
     }
 
+    private static void CheckRemovedActivityShortcut()
+    {
+        Until(delegate { return Visible("TypingCatalog-RU") && Visible("TypingCatalog-EN") &&
+            GetForegroundWindow() == trainer; }, "foreground typing catalog before Alt+5");
+        Chord("Alt+5");
+        int consecutive = 0;
+        Until(delegate {
+            bool history = Exists("PracticeHistory");
+            bool ru = Visible("TypingCatalog-RU"), en = Visible("TypingCatalog-EN");
+            bool foreground = GetForegroundWindow() == trainer;
+            Console.WriteLine("Alt+5: history={0}, RU={1}, EN={2}, foreground={3}", history, ru, en, foreground);
+            Check(!history, "Alt+5 cannot open the removed activity page");
+            consecutive = ru && en && foreground ? consecutive + 1 : 0;
+            return consecutive >= 2;
+        }, "Alt+5 leaves both catalog tabs visible and the trainer active");
+    }
+
     private static void CheckLockedShell(Version applicationVersion, string productVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
@@ -1027,8 +1044,7 @@ internal static partial class LiveUiSmoke
         }
         else Key("Esc");
         if (hasKeyMap) baseline = ReadTypingKeyMap("RU");
-        Chord("Alt+5");
-        Check(Visible("TypingCatalog-RU") && !Exists("PracticeHistory"), "Alt+5 cannot open the removed activity page");
+        CheckRemovedActivityShortcut();
         Invoke("TypingCatalog-RU");
         CaptureTypingPalette("ordinary-wpf-locked-russian-catalog", false, false);
         uint pid;
@@ -2991,6 +3007,16 @@ internal static partial class LiveUiSmoke
                     "the isolated desktop permits client-area animation before the application starts");
             }
             AttachOrdinaryWpf(executable, hasTrainingHistory);
+            if (Environment.GetEnvironmentVariable("QA_COLLAGE_OBSERVER") == "1")
+            {
+                Check(freshProfile, "isolated collage profile");
+                Chord("Alt+2");
+                Until(delegate { return Visible("TypingCatalog-RU"); }, "typing before progress map");
+                ReadTypingKeyMap("RU");
+                CheckRemovedActivityShortcut();
+                CheckCollageDisplay();
+                return 0;
+            }
             if (applicationVersion >= new Version(3, 4, 14)) CheckMouseRestrictions();
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
             if (hasTrainingHistory)
@@ -3082,7 +3108,6 @@ internal static partial class LiveUiSmoke
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
-            if (applicationVersion >= new Version(3, 5, 0)) CheckCollageDisplay();
             CheckHotkeyCatalog(updatedPractice);
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");

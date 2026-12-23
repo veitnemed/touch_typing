@@ -39,8 +39,23 @@ try{
         }
     }
     $ErrorActionPreference='Continue'
+    $collageExit=0
+    if ($fileVersion -ge [version]'3.5.0.0') {
+        $previousProfile=$env:NABIRASHKA_DEV_PROFILE
+        $previousObserver=$env:QA_COLLAGE_OBSERVER
+        try {
+            $env:NABIRASHKA_DEV_PROFILE=Join-Path $env:RUNNER_TEMP ("collage-"+[guid]::NewGuid())
+            $env:QA_COLLAGE_OBSERVER='1'
+            & $probe $exe (Join-Path $out 'collage') 2>&1 | Tee-Object -FilePath (Join-Path $out 'collage.log')
+            $collageExit=$LASTEXITCODE
+        } finally {
+            $env:NABIRASHKA_DEV_PROFILE=$previousProfile
+            $env:QA_COLLAGE_OBSERVER=$previousObserver
+        }
+    }
     & $probe $exe $out 2>&1 | Tee-Object -FilePath (Join-Path $out 'ordinary-wpf-launch.log')
     $exitCode=$LASTEXITCODE
+    if ($collageExit) { throw "Isolated Windows collage proof failed ($collageExit); $out" }
 }finally{
     $ErrorActionPreference=$oldError
 }
