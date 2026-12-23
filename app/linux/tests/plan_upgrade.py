@@ -85,7 +85,7 @@ def windows_handoff(baselines, archive, version):
     assert not os.environ.get("NABIRASHKA_DEV_PROFILE")
     env = os.environ | dict(NABIRASHKA_UPDATE_OFFLINE="1", XDG_DATA_HOME=str(local))
     with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
+        folder = Path(tmp).resolve()
         with zipfile.ZipFile(old) as z:
             z.extractall(folder)
         plan_profile(folder, env, seed=True)
@@ -104,33 +104,56 @@ def windows_handoff(baselines, archive, version):
         entry = Path(result.splitlines()[-1])
         assert entry.is_file() and entry.is_relative_to(local / "Nabirashka/updates")
         env.update(PLAN_TARGET=str(entry))
-        subprocess.run(["pwsh", "-NoProfile", "-Command", """
-            $ErrorActionPreference = 'Stop'
-            $launcher = Start-Process -FilePath $env:PLAN_LINK -PassThru
-            if (!$launcher) { throw 'Missing original launcher process' }
-            $deadline = [DateTime]::UtcNow.AddSeconds(60)
-            do {
-                Start-Sleep -Milliseconds 400
-                $p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:PLAN_TARGET)) -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Path -eq $env:PLAN_TARGET -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-            } until ($p -or [DateTime]::UtcNow -gt $deadline)
-            if (!$p) { throw 'Original shortcut did not open the upgraded native window' }
-            try {
-                if (!$p.WaitForInputIdle(15000)) { throw 'Updated UI did not become idle' }
-                # The original launcher waits for ContentRendered and then checks
-                # that its child stays alive. Closing early causes fallback to the
-                # old EXE, leaving the original engine loaded during cleanup.
-                if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) {
-                    throw '3.4.14 did not complete the handoff to 3.5.0'
+        try:
+            subprocess.run(["pwsh", "-NoProfile", "-Command", """
+                $ErrorActionPreference = 'Stop'
+                $launcher = Start-Process -FilePath $env:PLAN_LINK -PassThru
+                if (!$launcher) { throw 'Missing original launcher process' }
+                $deadline = [DateTime]::UtcNow.AddSeconds(60)
+                do {
+                    Start-Sleep -Milliseconds 400
+                    $p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:PLAN_TARGET)) -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Path -eq $env:PLAN_TARGET -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+                } until ($p -or [DateTime]::UtcNow -gt $deadline)
+                if (!$p) { throw 'Original shortcut did not open the upgraded native window' }
+                try {
+                    if (!$p.WaitForInputIdle(15000)) { throw 'Updated UI did not become idle' }
+                    # The original launcher waits for ContentRendered and then checks
+                    # that its child stays alive. Closing early causes fallback to the
+                    # old EXE, leaving the original engine loaded during cleanup.
+                    if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) {
+                        throw '3.4.14 did not complete the handoff to 3.5.0'
+                    }
+                    $p.Refresh()
+                    if ($p.HasExited -or !$p.MainWindowHandle) { throw 'Updated window did not survive handoff' }
+                    Write-Host "PASS original 3.4.14 shortcut opened $($p.Path) and launcher exited"
+                } finally {
+                    $p.Kill($true)
+                    $p.WaitForExit()
                 }
-                $p.Refresh()
-                if ($p.HasExited -or !$p.MainWindowHandle) { throw 'Updated window did not survive handoff' }
-                Write-Host "PASS original 3.4.14 shortcut opened $($p.Path) and launcher exited"
-            } finally {
-                $p.Kill($true)
-                $p.WaitForExit()
-            }
-        """], env=env, check=True, timeout=115)
+            """], env=env, check=True, timeout=115)
+        finally:
+            # Only exact executables in these two unique test installations.
+            # Report a surviving process even if forced cleanup succeeds.
+            subprocess.run(["pwsh", "-NoProfile", "-Command", """
+                $ErrorActionPreference = 'Stop'
+                $owned = @($env:PLAN_EXE, $env:PLAN_TARGET)
+                foreach ($exe in @($env:PLAN_EXE, $env:PLAN_TARGET)) {
+                    $owned += Join-Path (Split-Path -Parent $exe) 'engine/TouchTyping.Engine.exe'
+                }
+                $leaks = @()
+                Get-Process -Name 'Nabirashka-3.4.14','Nabirashka-3.5.0','TouchTyping.Engine' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Path -in $owned } | ForEach-Object {
+                        $process = $_
+                        if (!$process.WaitForExit(5000)) {
+                            $leaks += "$($process.Id) $($process.Path)"
+                            $process.Kill()
+                            $process.WaitForExit()
+                        }
+                    }
+                if ($leaks.Count) { throw "Leaked test processes after handoff: $leaks" }
+                Write-Host 'PASS no surviving launcher or engine in either installation'
+            """], check=True, env=env, timeout=40)
         assert shortcut.read_bytes() == original
         plan_profile(entry.parent, env, remove=True)
 
