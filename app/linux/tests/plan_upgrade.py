@@ -106,7 +106,8 @@ def windows_handoff(baselines, archive, version):
         env.update(PLAN_TARGET=str(entry))
         subprocess.run(["pwsh", "-NoProfile", "-Command", """
             $ErrorActionPreference = 'Stop'
-            Start-Process -FilePath $env:PLAN_LINK
+            $launcher = Start-Process -FilePath $env:PLAN_LINK -PassThru
+            if (!$launcher) { throw 'Missing original launcher process' }
             $deadline = [DateTime]::UtcNow.AddSeconds(60)
             do {
                 Start-Sleep -Milliseconds 400
@@ -116,12 +117,20 @@ def windows_handoff(baselines, archive, version):
             if (!$p) { throw 'Original shortcut did not open the upgraded native window' }
             try {
                 if (!$p.WaitForInputIdle(15000)) { throw 'Updated UI did not become idle' }
-                Write-Host "PASS original 3.4.14 shortcut opened $($p.Path)"
+                # The original launcher waits for ContentRendered and then checks
+                # that its child stays alive. Closing early causes fallback to the
+                # old EXE, leaving the original engine loaded during cleanup.
+                if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) {
+                    throw '3.4.14 did not complete the handoff to 3.5.0'
+                }
+                $p.Refresh()
+                if ($p.HasExited -or !$p.MainWindowHandle) { throw 'Updated window did not survive handoff' }
+                Write-Host "PASS original 3.4.14 shortcut opened $($p.Path) and launcher exited"
             } finally {
                 $p.Kill($true)
                 $p.WaitForExit()
             }
-        """], env=env, check=True, timeout=95)
+        """], env=env, check=True, timeout=115)
         assert shortcut.read_bytes() == original
         plan_profile(entry.parent, env, remove=True)
 
