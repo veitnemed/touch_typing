@@ -220,6 +220,8 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
             referenceNavigation.Items.Add(StudioMenuSeparator());
+            var plan = MenuAction(referenceNavigation, PlanPage, delegate { NavigateReference(PlanPage); }, "route");
+            AutomationProperties.SetAutomationId(plan, "ReferenceNav-plan");
             var course = MenuAction(referenceNavigation, "Обучение Python · От словаря к dataclass", OpenPythonCourse);
             AutomationProperties.SetAutomationId(course, "ReferenceNav-dataclass");
             var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); }, "gear");

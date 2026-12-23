@@ -839,6 +839,7 @@ class Studio(Gtk.Application):
             target = "shortcut-presets" if page == "shortcuts" else page
             self.navigation[page] = menu_item(title, glyph, target, "reference-nav")
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        menu_item("Мой план", "route", "plan")
         self.utility_actions = {
             "settings": menu_item("Настройки", "gear", "settings"),
             "editor": menu_item("Редактор упражнений", "edit", "editor"),
@@ -2137,7 +2138,107 @@ class Studio(Gtk.Application):
             self.library = result
         return result is not None
 
+    def pin_exercise(self, kind, mode, title, **options):
+        if kind == "typing":
+            options.update(layout=self.practice_layout(), exam=self.typing_exam_toggle.get_active())
+        result = self.call("training-plan", action="pin", kind=kind, mode=mode, title=title, **options)
+        if result is not None:
+            self.message(f"В плане · {title}   —   Меню → Мой план")
+
+    def pin_command(self):
+        skill = next((e["skill"] for e in self.entries if e["skill"]["id"] == self.skill_id), None)
+        if skill:
+            self.pin_exercise("command", self.skill_id, skill["title"], level=self.tier_picker.get_selected(),
+                              count=[10, 20, 30][self.limit_picker.get_selected()])
+
+    def plan_practice(self):
+        self.typing_choice = None
+        self.typing_section = "free"
+        self.navigate("typing")
+        self.show_typing_section("free")
+
+    def build_plan(self):
+        self.page.append(catalog_heading("Мой план"))
+        self.page.append(add(row(10), button("Практика печати", self.plan_practice, "reference-quiet"),
+                             button("Горячие клавиши", lambda: self.navigate("shortcut-presets"), "reference-quiet")))
+        result = self.call("training-plan")
+        if result is None:
+            return
+        pins = result["pins"]
+        if not pins:
+            self.page.append(text("План пока пуст. В каталоге нажмите «В план» под нужным упражнением.",
+                                  "journey-section-title", wrap=True))
+            return
+        presets = self.call("shortcut-presets") if any(p["kind"] == "preset" for p in pins) else None
+        available = {p["id"]: p["title"] for p in (presets or {}).get("presets", []) if p["count"]}
+        skills = {e["skill"]["id"]: e["skill"]["title"] for e in self.visible_skills()}
+        for i, pin in enumerate(pins):
+            kind, mode = pin["kind"], pin["mode"]
+            level = pin["level"]
+            if kind == "typing":
+                title = pin["title"]
+                volume = "без лимита" if pin["volume"] == 5 else f'{pin["volume"] + 1} цикл.'
+                parts = ["Печать", pin["layout"], PYTHON_LEVELS[level], volume, pin["codeLibrary"],
+                         "True Type" if pin["trueType"] else "Экзамен" if pin["exam"] else "",
+                         f'{pin["seconds"] // 60} мин' if pin["seconds"] else ""]
+            else:
+                title = (available if kind == "preset" else skills).get(mode)
+                parts = ["Набор" if kind == "preset" else "Команда",
+                         ("Авто", *PYTHON_LEVELS)[level] if kind == "command" else "", str(pin["volume"])]
+            label = f'{i+1}. {title or pin["title"]}'
+            description = " · ".join(filter(None, parts)) if title else "Недоступно в каталоге"
+            start = button("Начать", lambda p=pin: self.launch_pin(p), "reference-primary")
+            start.set_sensitive(bool(title))
+            bind_name(start, "Начать " + label)
+            controls = row(6)
+            for action, caption, name, enabled in (("up", "↑", "Выше", i > 0),
+                                                   ("down", "↓", "Ниже", i+1 < len(pins)),
+                                                   ("remove", "Убрать", "Убрать", True)):
+                control = button(caption, lambda a=action, k=pin["key"]: self.edit_plan(a, k), "reference-quiet")
+                bind_name(control, name + " · " + label)
+                control.set_sensitive(enabled)
+                controls.append(control)
+            info = add(box(gap=4), text(label, "journey-section-title", wrap=True),
+                       text(description, "journey-caption", wrap=True))
+            self.page.append(add(row(8), expand(info), controls, start))
+            self.page.append(Gtk.Separator())
+
+    def edit_plan(self, action, key):
+        if self.call("training-plan", action=action, key=key) is not None:
+            self.navigate("plan")
+
+    def launch_pin(self, pin):
+        mode = pin["mode"]
+        if pin["kind"] == "typing":
+            self.typing_choice = mode
+            self.navigate("typing")
+            if mode not in self.typing_indexes:
+                self.navigate("plan")
+                self.message("Упражнение больше недоступно.")
+                return
+            self.typing_origin = ("plan", mode, 0)
+            self.plan_pin = pin
+            volume = pin["volume"]
+            options = dict(mode=mode, level=pin["level"], layout=pin["layout"], trueType=pin["trueType"],
+                           examMode=pin["exam"], seconds=pin["seconds"], infinite=volume == 5,
+                           cycles=0 if volume == 5 else volume + 1)
+            if pin["codeLibrary"]:
+                options["codeLibrary"] = pin["codeLibrary"]
+            self.start_typing(replay=options, true_type=pin["trueType"], exam_mode=pin["exam"])
+        else:
+            self.navigate("shortcuts")
+            self.plan_pin = pin
+            level = pin["level"]
+            options = (dict(preset=mode, fixedLength=True) if pin["kind"] == "preset"
+                       else dict(ids=[mode], level=max(0, level-1), auto=level == 0, studied=False))
+            if not self.begin_shortcut_run(limit=pin["volume"], **options):
+                error = self.banner.get_label()
+                self.navigate("plan")
+                self.message(error)
+
     def practice_page(self, kind):
+        if getattr(self, "plan_pin", None):
+            return "plan"
         if kind == "shortcuts" and self.shortcut_preset:
             return "shortcut-presets"
         return kind
@@ -2283,6 +2384,7 @@ class Studio(Gtk.Application):
             self.catalog_search.close()
             self.catalog_search = None
         self.check_widgets = None
+        self.plan_pin = None
         self.mode = page
         self._layout_signature = None
         self.typing_exam_light = False
@@ -2625,7 +2727,9 @@ class Studio(Gtk.Application):
             else:
                 metrics = text("Рекорда пока нет", "preset-empty-record")
             metrics.set_halign(Gtk.Align.CENTER)
-            body = add(box(gap=6), heading, preview, metrics, start)
+            pin = button("В план", lambda p=preset: self.pin_exercise("preset", p["id"], p["title"]), "reference-quiet")
+            pin.set_sensitive(start.get_sensitive())
+            body = add(box(gap=6), heading, preview, metrics, add(row(6), expand(start), pin))
             body.set_size_request(230, -1)
             description = preset.get("description")
             if description:
@@ -2704,6 +2808,7 @@ class Studio(Gtk.Application):
         self.technique.set_selected(0 if self.library["rightHandChord"] else 1)
         self.technique.set_tooltip_text("Выберите вариант, при котором кисть остаётся расслабленной.")
         self.technique.connect("notify::selected", lambda *_: self.change_technique())
+        self.pin_command_button = button("В план", self.pin_command, "reference-quiet")
         self.start_button = button("Начать · F5", self.toggle_shortcut, "primary")
         self.preparation = box(Gtk.Orientation.VERTICAL, 14, "hotkey-catalog")
         self.preparation.append(catalog_heading("Горячие клавиши", self.command_section_tabs("shortcuts"),
@@ -2736,7 +2841,7 @@ class Studio(Gtk.Application):
                      self.command_keys, Gtk.Separator(), self.run_picker,
                      add(row(8), expand(add(box(gap=2), text("Сложность", "journey-caption"), self.tier_picker)),
                          add(box(gap=2), text("Объём", "journey-caption"), self.limit_picker)),
-                     self.command_details, self.start_button, self.command_edit)
+                     self.command_details, add(row(6), expand(self.start_button), self.pin_command_button), self.command_edit)
         config.set_valign(Gtk.Align.START)
         config.set_size_request(310, -1)
         self.preparation.append(add(row(14), expand(library), config))
@@ -2890,6 +2995,7 @@ class Studio(Gtk.Application):
         studied = sum(item["score"]["correct"] > 0 for item in self.visible_skills())
         self.start_button.set_sensitive(studied >= 2 if series == 2 else chosen is not None)
         self.start_button.set_tooltip_text("Сначала выполните две разные команды." if series == 2 and studied < 2 else "Начать · F5")
+        self.pin_command_button.set_visible(bool(chosen) and series == 0)
         self.command_edit.set_visible(bool(chosen) and series == 0)
         self.hero.set_visible(False)
         self.guide.set_visible(False)
@@ -5198,6 +5304,15 @@ class Studio(Gtk.Application):
             card = tile
             if mode in PYTHON_PRACTICE_MODES:
                 card = add(box(gap=5), tile, self.make_python_level_picker(mode, name))
+            if not group or reading:
+                actions = row(4)
+                for alt in ([False] if mode == "CodeAssist" else [False, True]):
+                    pin = button("＋ True Type" if alt else "В план",
+                                 lambda m=mode, n=name, a=alt: self.pin_exercise("typing", m, n, trueType=a),
+                                 "true-type-choice")
+                    bind_name(pin, "В план · " + name + (" · True Type" if alt else ""))
+                    actions.append(expand(pin))
+                card = add(box(gap=5), card, actions)
             grid.attach(card, i % columns, i // columns, 1, 1)
             cards.append(card)
         placeholder = Gtk.Box()
@@ -5319,6 +5434,9 @@ class Studio(Gtk.Application):
             return
         origin = self.typing_origin
         self.typing_origin = None
+        if origin and origin[0] == "plan":
+            self.navigate("plan")
+            return
         if origin and origin[0] == "progress":
             self.navigate("progress")
             result = self.typing_progress_view
@@ -5555,7 +5673,8 @@ class Studio(Gtk.Application):
                 self.message("Это занятие больше недоступно.")
                 return
             self.typing_pick.set_selected(self.typing_indexes[mode])
-            self.typing_level.set_selected(replay.get("level", 0))
+            if not getattr(self, "plan_pin", None):
+                self.typing_level.set_selected(replay.get("level", 0))
         self.typing_choice = self.typing_options[self.typing_pick.get_selected()][0]
         choice = self.typing_cycles.get_selected()
         # A pointer click or Space can start an exercise immediately after the
@@ -6601,6 +6720,8 @@ class Studio(Gtk.Application):
             self.typing_origin = ("card", self.result_typing_mode, offset)
             self.typing_choice = self.result_typing_mode
             self.typing_section = "exams"
+        if getattr(self, "plan_pin", None):
+            destination = "К плану"
         finish = button(destination,
                         self.return_from_typing if kind == "typing" else
                         lambda: self.navigate(self.practice_page(kind)),
@@ -6633,6 +6754,9 @@ class Studio(Gtk.Application):
         self.result_default.grab_focus()
 
     def replay_result(self, kind, settings, exam_mode=None):
+        if getattr(self, "plan_pin", None) and exam_mode is None:
+            self.launch_pin(self.plan_pin)
+            return
         exam = self.result_exam_mode
         if (exam) and kind == "shortcuts":
             options = self.shortcut_start_options

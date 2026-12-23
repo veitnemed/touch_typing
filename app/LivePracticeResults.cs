@@ -276,7 +276,7 @@ namespace TouchTypingStudio
                     ReturnToPracticeCatalog();
                 };
             }
-            var choose = ReferenceResultAction(catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
+            var choose = ReferenceResultAction(practiceCatalog == PlanPage ? "К плану" : catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
                 practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" : "К урокам",
                 chooseAction, prefix + "Choose", corrective == null && !retryExam && !shortcuts ? 2 : 0, true);
             actions.Children.Add(choose);

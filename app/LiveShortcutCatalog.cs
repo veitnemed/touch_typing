@@ -249,6 +249,12 @@ namespace TouchTypingStudio
             more.Click += delegate { menu.IsOpen = true; };
             DockPanel.SetDock(more, Dock.Right);
             row.Children.Add(more);
+            if (!hidden)
+            {
+                var pin = PinControl("command", id, title);
+                DockPanel.SetDock(pin, Dock.Right);
+                row.Children.Add(pin);
+            }
             bool selected = kindSelect.SelectedIndex == 0 && Get(taskSelect) == id;
             var launch = ArcadeCard(delegate
             {

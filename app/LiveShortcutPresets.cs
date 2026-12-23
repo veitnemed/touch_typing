@@ -102,7 +102,13 @@ namespace TouchTypingStudio
                 start.IsEnabled = preset.I("count") > 0;
                 AutomationProperties.SetName(start, "Начать тренировку «" + title + "»");
                 AutomationProperties.SetAutomationId(start, "ShortcutPresetStart-" + id);
-                contents.Children.Add(start);
+                var footer = new DockPanel();
+                var pin = PinControl("preset", id, title);
+                pin.IsEnabled = start.IsEnabled;
+                DockPanel.SetDock(pin, Dock.Right);
+                footer.Children.Add(pin);
+                footer.Children.Add(start);
+                contents.Children.Add(footer);
                 var card = ArcadeCardPanel(contents, fill: ShortcutPresetFill, edge: PlumEdge);
                 if (preset.S("description").Length > 0) card.ToolTip = preset.S("description");
                 card.Margin = new Thickness(0, 0, 9, 9);
@@ -161,7 +167,7 @@ namespace TouchTypingStudio
             lastShortcutPreset = id;
             lastShortcutPresetLength = answer.I("limit");
             page = HotkeysPage;
-            practiceCatalog = HotkeysPage;
+            if (practiceCatalog != PlanPage) practiceCatalog = HotkeysPage;
             StartSession(answer);
         }
     }

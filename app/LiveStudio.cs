@@ -478,6 +478,7 @@ namespace TouchTypingStudio
                 page == TypingPage || page == HotkeysPage || page == ProgressPage))
                 utilityReturn = page;
             page = next == HomePage ? LivePage : next;
+            plannedTyping = null;
             practiceCatalog = page;
             practiceOriginScroll = 0;
             practiceOriginButton = null;
@@ -491,6 +492,7 @@ namespace TouchTypingStudio
                 case ConfigurePage: beginControl = null; center.Content = BuildLiveConfigure(); break;
                 case LiveExamPage: beginControl = null; center.Content = BuildLiveExamCatalog(); break;
                 case TypingPage: center.Content = BuildTyping(); break;
+                case PlanPage: beginControl = null; center.Content = BuildPlan(); break;
                 case HotkeysPage: center.Content = BuildShortcutCatalog(); break;
                 case ProgressPage: beginControl = null; center.Content = BuildKeyProgress(); break;
                 case EditorPage: center.Content = BuildEditor(); break;
@@ -680,7 +682,7 @@ namespace TouchTypingStudio
                 control.Content = TypingCardFace(heading, entry, false, true);
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
                 var tile = TypingCardWithMode(control, option, true);
-                grid.Children.Add(python ? WithPythonDifficulty(tile, option) : tile);
+                grid.Children.Add(WithPlanControls(python ? WithPythonDifficulty(tile, option) : tile, option));
                 typingRows.Add(entry);
             }
             ArrangeTypingCards(grid, true, maximum: python ? 3 : 4);
@@ -803,7 +805,7 @@ namespace TouchTypingStudio
                 lastShortcutIds = ids; lastShortcutLevel = level; lastShortcutAdaptive = adaptive;
                 lastShortcutStudied = studied; lastShortcutLimit = limit;
                 page = HotkeysPage;
-                practiceCatalog = HotkeysPage;
+                if (practiceCatalog != PlanPage) practiceCatalog = HotkeysPage;
                 StartSession(answer);
             }
         }
@@ -883,11 +885,13 @@ namespace TouchTypingStudio
             if (editorButton == null && origin != null) originScroll = origin.VerticalOffset;
             string originButton = editorButton ?? (mode.StartsWith("exam:", StringComparison.Ordinal)
                 ? "TypingExam-" + mode : (trueType ? "TypingTrueType-" : "TypingRow-") + mode);
+            var pin = plannedTyping;
+            if (pin != null) originPage = PlanPage;
             const string command = "typing-start";
             var fields = EngineFields(command, "cycles", volume == 5 ? 0 : volume + 1,
                 "infinite", volume == 5, "mode", mode, "level", level,
-                "round", -1, "seconds", seconds, "layout", CurrentLayout(), "examMode", examMode, "trueType", trueType,
-                "codeLibrary", library.S("typingCodeLibrary", "python"));
+                "round", -1, "seconds", seconds, "layout", pin == null ? CurrentLayout() : pin.S("layout"), "examMode", examMode, "trueType", trueType,
+                "codeLibrary", pin != null && mode == "CodeAssist" ? pin.S("codeLibrary") : library.S("typingCodeLibrary", "python"));
             typingSession.Start(engine, command, fields, answer =>
             {
                 selectedTyping = mode;

@@ -148,6 +148,7 @@ internal sealed partial class PracticeService
                     default: throw new ArgumentException("Неизвестный режим тренировки.");
                 }
                 return true;
+            case "training-plan": return TrainingPlan(message);
             case "mode-options": return ModeOptions(message);
             case "practice-history": return PracticeHistory();
             case "journey-state":

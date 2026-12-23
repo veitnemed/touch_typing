@@ -582,6 +582,7 @@ namespace TouchTypingStudio
             }
             card.Content = TypingCardFace(face, row, reading, true);
             var tile = TypingCardWithMode(card, option);
+            if (reading) return WithPlanControls(tile, option);
             if (sourceId <= 0) return tile;
             string url = "https://stamina-online.com/ru/workout/lesson/" + sourceId.ToString(CultureInfo.InvariantCulture);
             var original = ReferenceButton(delegate

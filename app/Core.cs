@@ -65,6 +65,21 @@ namespace TouchTypingStudio
         [XmlAttribute] public string Ability;
     }
 
+    public sealed class TrainingPin
+    {
+        public string Key { get; set; }
+        public string Kind { get; set; }
+        public string Mode { get; set; }
+        public string Title { get; set; }
+        public string Layout { get; set; }
+        public string CodeLibrary { get; set; }
+        public int Level { get; set; }
+        public int Volume { get; set; }
+        public int Seconds { get; set; }
+        public bool Exam { get; set; }
+        public bool TrueType { get; set; }
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -124,6 +139,7 @@ namespace TouchTypingStudio
         public List<LabSessionRecord> LabSessions = new List<LabSessionRecord>();
         public List<LabSessionRecord> LabRecords = new List<LabSessionRecord>();
         public LearningJourneyProgress Journey;
+        public List<TrainingPin> TrainingPlan = new List<TrainingPin>();
         public List<PracticeModeOptions> ModeOptions = new List<PracticeModeOptions>();
         // Versioned payload owned by the packaged practice engine; older XML profiles simply lack it.
         public string ClassicTypingDraft;
