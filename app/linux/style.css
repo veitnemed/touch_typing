@@ -2625,3 +2625,37 @@ window.save-dialog.light-dialog button.suggested-action:hover { background: #c9b
 .arcade-window:not(.reference-light) .practice-filter button.typing-language-choice:focus-visible {
   outline-color: @practice_spot;
 }
+
+.arcade-window button.card-pin, .arcade-window button.card-names {
+  min-height: 24px; min-width: 22px; font-weight: bold; font-size: 12px;
+  padding: 2px 5px; border-radius: 6px; color: #ffe1b9; background: #46301e; border: 1px solid #926c48;
+}
+.arcade-window button.card-pin { font-size: 18px; }
+.arcade-window button.card-pin:hover, .arcade-window button.card-names:hover { background: #694629; }
+.arcade-window .hotkey-theme button.card-names, .arcade-window .hotkey-theme button.card-pin {
+  color: #f9cde0; background: @hotkey_panel; border-color: @hotkey_edge;
+}
+.arcade-window .plan-collage {
+  background: #1d1927; border: 1px solid #74638f; border-radius: 12px; padding: 12px;
+}
+.arcade-window .plan-collage .plan-kicker { font: bold 11px monospace; color: #d6bff7; }
+.arcade-window .plan-collage .plan-info { color: #cec1dd; font-size: 13px; }
+.arcade-window .plan-collage .plan-name { color: #faf6ff; font-size: 17px; font-weight: bold; }
+.arcade-window .plan-collage button, .arcade-window .plan-collage dropdown > button {
+  padding: 4px 6px; min-width: 15px; min-height: 23px; font-weight: bold; font-size: 12px;
+  background: #342945; color: #f5edff; border: 1px solid #796394; border-radius: 6px;
+}
+.arcade-window .plan-collage button.plan-launch { color: #21162e; background: #cdb0ef; }
+.arcade-window .plan-collage button.plan-mini { font-size: 16px; }
+.arcade-window .plan-collage button:hover:not(:disabled) { background: #695187; color: white; }
+.arcade-window .plan-collage button:disabled { color: #9687aa; background: #2c2439; }
+.arcade-window .plan-collage button:focus-visible { outline: 2px solid #e7d4ff; }
+.plan-sheets { background: #392d4a; transform: rotate(-2deg); margin: 6px 8px; }
+.plan-paper { background: #514063; color: #fff6ff; font: bold 19px serif; padding: 14px 10px;
+  transform: rotate(3deg); border-top: 3px solid #a288be; }
+.plan-editor { background: #181420; padding: 7px 12px; border: 1px solid #a586c7; border-radius: 6px;
+  margin: 5px 8px 3px 1px; box-shadow: 6px -4px #3a2d4c; }
+.plan-code { font: bold 14px monospace; color: #eee3ff; }
+.plan-keys { background: #332841; padding: 12px 24px; margin: 4px; transform: rotate(-1deg); }
+.plan-key { background: #bfa1e2; color: #20162e; border-radius: 7px; padding: 5px;
+  border-bottom: 5px solid #8567a8; font: bold 18px sans-serif; }

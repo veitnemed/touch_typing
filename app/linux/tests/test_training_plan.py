@@ -54,6 +54,23 @@ class PlanTest(unittest.TestCase):
             finally:
                 e.close()
 
+    def test_names_are_typing_only(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
+            e = Engine(False)
+            try:
+                e.call("configure", platform="linux", layout="RU")
+                for mode in ("GitBasics", "GitAdvanced", "preset:vscode", "command:edit-copy"):
+                    state = e.call("typing-start", mode="names:" + mode, layout="EN", level=0)
+                    self.assertEqual(state["mode"], "names:" + mode)
+                    self.assertTrue(state["after"])
+                    self.assertNotIn("Ctrl+", state["after"])
+                    if mode.startswith("Git"):
+                        self.assertTrue(state["after"].startswith("git "))
+                    if mode == "command:edit-copy":
+                        self.assertIn("Скопировать выделение", state["after"])
+            finally:
+                e.close()
+
     def test_upgrade_and_restart(self):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform), TemporaryDirectory() as root, patch.dict(
@@ -81,7 +98,8 @@ class PlanTest(unittest.TestCase):
                     self.assertEqual((entry["level"], entry["volume"], entry["seconds"]), (2, 3, 60))
                     self.assertEqual(plan("pin", **args), [entry])
                     args["trueType"] = False
-                    self.assertEqual(len(plan("pin", **args)), 2)
+                    self.assertEqual(plan("pin", **args), [entry])
+                    self.assertFalse(entry["trueType"])
                     engine.call("mode-options", scope="typing", mode="Project", level=0)
                     shortcut = plan("pin", kind="command", mode="edit-copy", title="Копировать",
                                     level=2, count=20)[-1]
@@ -92,7 +110,7 @@ class PlanTest(unittest.TestCase):
                     self.assertEqual(plan("down", key=preset["key"])[-1], preset)
                     plan("up", key=preset["key"])
                     data = plan("down", key=entry["key"])
-                    self.assertEqual(data[1:], [entry, preset, shortcut])
+                    self.assertEqual(data, [preset, entry, shortcut])
                     with self.assertRaises(EngineError):
                         plan("pin", kind="command", mode="edit-copy", title="Копировать", count=-1)
                 finally:

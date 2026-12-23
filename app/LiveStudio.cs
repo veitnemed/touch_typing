@@ -686,7 +686,7 @@ namespace TouchTypingStudio
                 control.Content = TypingCardFace(heading, entry, false, true);
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
                 var tile = TypingCardWithMode(control, option, true);
-                grid.Children.Add(WithPlanControls(python ? WithPythonDifficulty(tile, option) : tile, option));
+                grid.Children.Add(WithPlanControls(tile, option));
                 typingRows.Add(entry);
             }
             ArrangeTypingCards(grid, true, maximum: python ? 3 : 4);

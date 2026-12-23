@@ -109,6 +109,9 @@ namespace TouchTypingStudio
                 footer.Children.Add(pin);
                 footer.Children.Add(start);
                 contents.Children.Add(footer);
+                var names = NamesButton("preset:" + id, 0);
+                names.IsEnabled = start.IsEnabled;
+                contents.Children.Add(names);
                 var card = ArcadeCardPanel(contents, fill: ShortcutPresetFill, edge: PlumEdge);
                 if (preset.S("description").Length > 0) card.ToolTip = preset.S("description");
                 card.Margin = new Thickness(0, 0, 9, 9);

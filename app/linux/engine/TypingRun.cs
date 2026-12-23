@@ -184,7 +184,7 @@ internal sealed partial class TypingRun
 
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
         int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null,
-        bool trueType = false, Func<double> examClock = null, string codeLibrary = null)
+        bool trueType = false, Func<double> examClock = null, string codeLibrary = null, string[] commandNames = null)
     {
         tag = mode;
         exam = TypingExams.Find(mode);
@@ -219,7 +219,18 @@ internal sealed partial class TypingRun
         Func<Random, string>[] material = null;
         Func<Random, int, string> lessonMaterial = null;
         bool rotateLaunch = false, wholeRotation = false;
-        if (mode.StartsWith("lesson:"))
+        if (mode.StartsWith("names:", StringComparison.Ordinal))
+        {
+            bool git = GitTypingMaterial.IsMode(mode[6..]);
+            if (git) commandNames = GitTypingMaterial.Names(mode[6..], level, random);
+            if (commandNames == null || commandNames.Length == 0)
+                throw new ArgumentException("В наборе нет названий, доступных для печати.");
+            title = git ? "Git · названия команд" : "Названия команд";
+            source = "Печатайте названия как текст. Команды не выполняются.";
+            material = commandNames.Select(name => (Func<Random, string>)(_ => name)).ToArray();
+            rotateLaunch = wholeRotation = true;
+        }
+        else if (mode.StartsWith("lesson:"))
         {
             var course = TypingCurriculum.Find(mode[7..]);
             curriculumLesson = course != null;

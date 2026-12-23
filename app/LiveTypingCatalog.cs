@@ -298,15 +298,14 @@ namespace TouchTypingStudio
             return catalog;
         }
 
-        private FrameworkElement WithPythonDifficulty(FrameworkElement tile, Option option)
+        private FrameworkElement PracticeDifficulty(Option option)
         {
             var stored = Request("mode-options", "scope", "typing", "mode", option.Value);
-            var row = Stack();
-            row.Children.Add(tile);
-            var level = Select("Сложность · " + option.Caption, PythonDifficultyNames, stored.I("level"), 132);
-            level.HorizontalAlignment = HorizontalAlignment.Left;
-            level.Margin = new Thickness(1, 5, 0, 0);
-            level.ToolTip = PythonDifficultyGuide;
+            var level = Select("Сложность · " + option.Caption, PythonDifficultyNames, stored.I("level"), 119);
+            level.HorizontalAlignment = HorizontalAlignment.Right;
+            level.VerticalAlignment = VerticalAlignment.Top;
+            level.Margin = new Thickness(0, 7, 9, 0);
+            if (option.Value.StartsWith("Code") || option.Value == "Project") level.ToolTip = PythonDifficultyGuide;
             AutomationProperties.SetAutomationId(level, "PythonDifficulty-" + option.Value);
             pythonDifficulty.Add(option.Value, level);
             level.SelectionChanged += delegate
@@ -317,8 +316,7 @@ namespace TouchTypingStudio
                 typingLevel.SelectedIndex = wanted;
                 SynchronizePythonDifficulty();
             };
-            row.Children.Add(level);
-            return row;
+            return level;
         }
 
         private void SynchronizePythonDifficulty()

@@ -117,6 +117,35 @@ internal sealed partial class PracticeService
         return ShortcutPresetSnapshot();
     }
 
+    // Use only visible actions. A chord is never a fallback for a missing name.
+    private string[] CommandNames(string mode)
+    {
+        if (!mode.StartsWith("names:", StringComparison.Ordinal)) return null;
+        string key = mode[6..];
+        if (GitTypingMaterial.IsMode(key)) return null;
+        var active = Skills().Where(x => !x.Hidden).ToDictionary(x => x.Id);
+        var names = new List<string>();
+        if (key.StartsWith("preset:", StringComparison.Ordinal))
+        {
+            var preset = CurrentPresets().Select(x => x.Preset).FirstOrDefault(x => x.Id == key[7..])
+                ?? throw new ArgumentException("Набор не найден.");
+            bool editor = IsCodePreset(preset.Id, preset.Title);
+            foreach (var item in preset.Items)
+                if (active.TryGetValue(item.Id, out var skill))
+                {
+                    string name = string.IsNullOrWhiteSpace(item.CustomTitle)
+                        ? PresetActionTitle(skill, editor, active.Values) : item.CustomTitle;
+                    if (name != skill.Keys) names.Add(name);
+                }
+        }
+        else if (key.StartsWith("command:", StringComparison.Ordinal) &&
+                 active.TryGetValue(key[8..], out var single) && single.Title != single.Keys)
+            names.Add(single.Title);
+        return names.Select(name => Regex.Replace(name.Trim(), @"\s+", " ")
+                .Replace('—','-').Replace('–','-').Replace('«','"').Replace('»','"').Replace("…","..."))
+            .Where(name => name.Length is > 0 and <= 160 && name.All(TypingKeyboard.Supports)).Distinct().ToArray();
+    }
+
     private object ShortcutPresetSnapshot(string selectedId = "")
     {
         var skills = PresetSkills(profile);

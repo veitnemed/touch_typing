@@ -45,14 +45,11 @@ class TrueTypeWindow(NativeMixed):
         cards = [self.typing_rows[f"lesson:reading-{language.lower()}-{tier}"]
                  for tier in tiers]
         grid = cards[0].get_parent().get_parent()
-        if hasattr(self, "build_plan"):
-            grid = grid.get_parent()
-            for card in cards:
-                wrapper = card.get_parent().get_parent()
-                assert wrapper.get_parent() is grid
-                actions = wrapper.get_last_child()
-                assert [button.get_label() for button in actions] == ["В план", "+ True Type"]
-                assert all(button.get_mapped() and button.get_width() > 0 for button in actions)
+        for card in cards:
+            tile = card.get_parent()
+            assert tile.get_parent() is grid
+            pins = [c for c in tile if c.has_css_class("card-pin")]
+            assert len(pins) == 1 and pins[0].get_mapped() and pins[0].get_width() > 0
         assert grid.get_parent() is self.practice_readings
         section = self.practice_readings.get_parent()
         assert section.has_css_class("reading-course-section")
@@ -81,6 +78,15 @@ class TrueTypeWindow(NativeMixed):
                 target = overlay.pick(x, y, Gtk.PickFlags.DEFAULT)
                 assert target is expected or target is not None and target.is_ancestor(expected), (x, y, target)
 
+    def collage_frames(self, name):
+        from test_exams_native import ExamWindow
+        for w, h in ((1140, 710), (720, 600)):
+            yield from ExamWindow.resize_window(self, w, h)
+            yield from self.landmark(f"collage-{name}-{w}")
+        yield from ExamWindow.resize_window(self, *self.window_size)
+        for _ in range(6):
+            yield
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("RU")
@@ -94,15 +100,16 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.practice_language_buttons["RU"])
         mode = "lesson:reading-ru-words"
         if hasattr(self, "build_plan"):
-            actions = self.typing_rows[mode].get_parent().get_parent().get_last_child()
             for _ in range(2):
-                yield from self.activate_button(actions.get_last_child())
+                yield from self.activate_button(self.pin_buttons[mode])
             pin, = self.call("training-plan")["pins"]
-            assert pin["mode"] == mode and pin["trueType"] and pin["layout"] == "RU"
+            assert pin["mode"] == mode and not pin["trueType"] and pin["layout"] == "RU"
             yield from self.landmark("plan-catalog")
-            for tier in ("sentences", "marks"):
-                tile = self.typing_rows["lesson:reading-ru-" + tier].get_parent()
-                yield from self.activate_button(tile.get_parent().get_last_child().get_first_child())
+            yield from self.collage_frames("catalog")
+            yield from self.activate_button(self.pin_buttons["Project"])
+            yield from self.chord("Alt+6")
+            start, _ = self.preset_cards["vscode"]
+            yield from self.activate_button(start.get_parent().get_last_child())
             assert len(self.call("training-plan")["pins"]) == 3
             assert self.navigation_menu.grab_focus()
             yield from self.chord("Space")
@@ -112,19 +119,23 @@ class TrueTypeWindow(NativeMixed):
             yield from QA.chord(self, "Enter")
             assert self.mode == "plan"
             yield from self.landmark("plan-three")
-            def entries():
-                return [row for row in self.page if isinstance(row.get_last_child(), Gtk.Button)
-                        and row.get_last_child().get_label() == "Начать"]
-            assert len(entries()) == 3
-            yield from self.activate_button(entries()[0].get_last_child().get_prev_sibling().get_first_child().get_next_sibling())
+            yield from self.collage_frames("plan")
+            assert len(self.plan_actions) == 3
+            yield from self.activate_button(self.plan_actions[2]["names"])
+            assert self.workout == "typing" and self.state["mode"] == "names:preset:vscode"
+            assert self.state["after"] and "Ctrl+" not in self.state["after"]
+            yield from self.landmark("collage-names")
+            yield from self.click_card(self.finish_button)
+            yield from self.until(lambda: self.mode == "plan" and not self.workout, "Names did not return to plan")
+            yield from self.activate_button(self.plan_actions[0]["down"])
             assert self.call("training-plan")["pins"][1]["key"] == pin["key"]
-            yield from self.activate_button(entries()[1].get_last_child())
+            yield from self.activate_button(self.plan_actions[1]["true"])
             assert self.workout == "typing" and self.state["mode"] == mode and self.state["trueType"]
             yield from self.click_card(self.finish_button)
             yield from self.until(lambda: self.mode == "plan" and not self.workout, "Finish did not return to plan")
             for count in (3, 2, 1):
-                assert len(entries()) == count
-                yield from self.activate_button(entries()[0].get_last_child().get_prev_sibling().get_last_child())
+                assert len(self.plan_actions) == count
+                yield from self.activate_button(self.plan_actions[0]["remove"])
             assert not self.call("training-plan")["pins"]
             yield from self.activate_button(self.page.get_first_child().get_next_sibling().get_first_child())
             yield from self.activate_button(self.practice_language_buttons["RU"])
@@ -164,6 +175,7 @@ class TrueTypeWindow(NativeMixed):
 
         yield from self.chord("Esc")
         assert self.paused
+        yield from self.collage_frames("pause")
         yield from self.activate_button(self.practice_finish)
         assert self.mode == "typing" and not self.workout and not self.result_kind
         assert self.typing_section == "free"
@@ -173,6 +185,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord(self.state["key"])
         yield from self.chord("F10")
         assert self.result_kind == "typing"
+        yield from self.collage_frames("result")
         yield from self.activate_button(self.result_again)
         assert self.workout == "typing" and self.state["trueType"] and self.state["progressDone"] == 0
         yield from self.click_card(self.finish_button)

@@ -57,14 +57,19 @@ class PracticeCatalogWindow(NativeMixed):
     def check_python_levels(self):
         manual, assist, mixed = "Project", "CodeAssist", "CodeMixed"
         pickers = self.python_level_pickers
-        assert set(pickers) == {manual, assist, mixed}
+        assert set(pickers) == set(self.SHARED).union(*self.practice_reading_modes.values())
         for mode, picker in pickers.items():
+            if mode not in self.SHARED and not picker.get_mapped():
+                continue
             assert picker.get_mapped() and picker.get_selected() == 0
             assert [picker.get_model().get_string(i) for i in range(3)] == ["Базовый", "Средний", "Сложный"]
             frame = picker.get_parent()
             measured, bounds = picker.compute_bounds(frame)
             card = self.typing_rows[mode].get_parent()
-            assert measured and bounds.get_y() >= card.get_height() - 1
+            assert measured and frame is card
+            assert 0 <= bounds.get_y() <= 14 and bounds.get_y() + bounds.get_height() < card.get_height() / 2
+            assert 0 <= card.get_width() - bounds.get_x() - bounds.get_width() <= 15
+            assert bounds.get_x() > self.pin_buttons[mode].get_width() + 9
             assert bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= frame.get_width() + 1
         picker = pickers[manual]
         assert picker.grab_focus()

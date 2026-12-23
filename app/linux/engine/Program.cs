@@ -461,7 +461,7 @@ internal sealed partial class PracticeService
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
                     ErrorPauseSetting(message), Flag(message, "trueType"), verifyExamTime.HasValue ? () => verifyExamTime.Value : null,
-                    RequestedCodeLibrary(message, "codeLibrary"));
+                    RequestedCodeLibrary(message, "codeLibrary"), CommandNames(typingMode));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":

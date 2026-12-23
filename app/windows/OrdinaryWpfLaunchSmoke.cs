@@ -2115,6 +2115,69 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void CollageFrames(string name)
+    {
+        foreach (int width in new[] { 1140, 720 })
+        {
+            ResizeOwnedEditorClient(width, width == 720 ? 600 : 710, true);
+            CaptureReferenceFrame("collage-" + name + "-" + width);
+        }
+        TypingProofClient.Fit(app, trainer);
+    }
+
+    private static void CheckCollage()
+    {
+        Chord("Alt+2");
+        Invoke("TypingCatalog-free");
+        Invoke("TypingPractice-RU");
+        const string reading = "lesson:reading-ru-words";
+        RevealTypingCatalogItem("Pin-typing-" + reading);
+        CollageFrames("catalog");
+        foreach (string mode in new[] { reading, reading, "Project" })
+        {
+            RevealTypingCatalogItem("Pin-typing-" + mode, fullyVisible: true);
+            var card = Find("TypingRow-" + mode).Current.BoundingRectangle;
+            var level = Find("PythonDifficulty-" + mode).Current.BoundingRectangle;
+            Check(card.Contains(level) && level.Top < card.Top + 24 && level.Right > card.Right - 24,
+                "difficulty inside top right of " + mode);
+            Invoke("Pin-typing-" + mode);
+        }
+        Chord("Alt+6");
+        RevealTypingCatalogItem("Pin-preset-vscode", fullyVisible: true);
+        Invoke("Pin-preset-vscode");
+        Invoke("ReferenceNav-plan");
+        Until(delegate { return Exists("Plan-remove-2") && !Exists("Plan-remove-3"); }, "three unique pins");
+        CollageFrames("plan");
+        RevealTypingCatalogItem("Names-preset:vscode");
+        Invoke("Names-preset:vscode");
+        Until(delegate { return Visible("TypingCount") && Visible("TypingTape"); }, "names use typing");
+        CaptureReferenceFrame("collage-names");
+        Invoke("PracticeStop");
+        Until(delegate { return Exists("Plan-down-0"); }, "names return to plan");
+        Invoke("Plan-down-0");
+        Invoke("Plan-true-1");
+        Until(delegate { return Visible("TypingCount") && Name("TypingLayoutLabel").Contains("True Type"); }, "alternate start");
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseFinish"); }, "pause in plan");
+        CollageFrames("pause");
+        Invoke("PracticePauseFinish");
+        Until(delegate { return Exists("Plan-start-1"); }, "return after pause");
+        Invoke("Plan-start-1");
+        Until(delegate { return Visible("TypingCount") && !Name("TypingLayoutLabel").Contains("True Type"); }, "classic start");
+        Key("F10");
+        Until(delegate { return Visible("TypingChoose"); }, "result in plan");
+        CollageFrames("result");
+        Invoke("TypingChoose");
+        for (int i = 2; i >= 0; i--)
+        {
+            string last = "Plan-remove-" + i;
+            RevealTypingCatalogItem(last);
+            Invoke(last);
+            Until(delegate { return !Exists(last); }, "remove one whole card");
+        }
+        Console.WriteLine("PASS ordinary WPF collage, both sizes, alternate starts and removal");
+    }
+
     private static void CheckHotkeyCatalog(bool compactPresetControls)
     {
         Chord("Alt+2");
@@ -2941,6 +3004,7 @@ internal static partial class LiveUiSmoke
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
+            if (applicationVersion >= new Version(3, 5, 0)) CheckCollage();
             CheckHotkeyCatalog(updatedPractice);
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");

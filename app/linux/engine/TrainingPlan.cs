@@ -1,10 +1,27 @@
 using System;
 using System.Text.Json;
+using System.Linq;
 
 namespace TouchTypingStudio;
 
 internal sealed partial class PracticeService
 {
+    // True Type is a launch choice on the same card. Keep the first position
+    // when an older profile contains both variants with identical settings.
+    private static string CardKey(TrainingPin pin) => JsonSerializer.Serialize(new object[] {
+        pin.Kind, pin.Mode, pin.Layout, pin.Level, pin.Volume, pin.Seconds, false, pin.Exam, pin.CodeLibrary });
+
+    private static void NormalizeCards(StudioProfile p)
+    {
+        p.TrainingPlan ??= [];
+        foreach (var pin in p.TrainingPlan)
+        {
+            pin.TrueType = false;
+            pin.Key = CardKey(pin);
+        }
+        p.TrainingPlan = p.TrainingPlan.DistinctBy(pin => pin.Key).ToList();
+    }
+
     // All edits run under the profile lock. A stale window can never remove a different row.
     private object TrainingPlan(JsonElement message)
     {
@@ -49,21 +66,34 @@ internal sealed partial class PracticeService
                 else if (kind == "command") { pin.Level = level; pin.Volume = count; }
                 else pin.Volume = ValidPresetLength(p.ShortcutPresetSessionLength)
                     ? p.ShortcutPresetSessionLength : DefaultPresetLength;
-                // The sequence distinguishes variants while ignoring translated/edited labels.
-                pin.Key = JsonSerializer.Serialize(new object[] { kind, mode, pin.Layout, pin.Level,
-                    pin.Volume, pin.Seconds, pin.TrueType, pin.Exam, pin.CodeLibrary });
+                NormalizeCards(p);
+                pin.TrueType = false;
+                pin.Key = CardKey(pin);
                 var list = p.TrainingPlan ??= [];
                 if (!list.Exists(x => x.Key == pin.Key)) list.Add(pin);
             });
         }
-        else if (action is "up" or "down" or "remove")
+        else if (action is "up" or "down" or "remove" or "level")
         {
             string key = Text(message, "key");
             Save(p =>
             {
-                var list = p.TrainingPlan ??= [];
+                NormalizeCards(p);
+                var list = p.TrainingPlan;
                 int index = list.FindIndex(x => x.Key == key);
                 if (index < 0) return;
+                if (action == "level")
+                {
+                    var pin = list[index];
+                    int value = Number(message, "level", -1);
+                    if (pin.Kind == "preset" || value < 0 || value > (pin.Kind == "command" ? 3 : 2))
+                        throw new ArgumentException("Недоступная сложность.");
+                    pin.Level = value;
+                    pin.Key = CardKey(pin);
+                    if (list.Any(other => other != pin && other.Key == pin.Key))
+                        throw new ArgumentException("Такой вариант уже есть в плане.");
+                    return;
+                }
                 if (action == "remove") { list.RemoveAt(index); return; }
                 int to = index + (action == "up" ? -1 : 1);
                 if (to >= 0 && to < list.Count) (list[index], list[to]) = (list[to], list[index]);
@@ -71,6 +101,7 @@ internal sealed partial class PracticeService
         }
         else throw new ArgumentException("Неизвестное действие с планом.");
         if (store.Error != null) throw new InvalidOperationException(store.Error);
+        NormalizeCards(profile);
         return new { pins = profile.TrainingPlan };
     }
 }
