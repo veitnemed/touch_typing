@@ -653,10 +653,14 @@ internal sealed partial class TypingRun
 
     internal void Saved() => saved = true;
 
+    // An ad hoc practice exam has no catalogue speed requirement. Use the same
+    // unrounded ratio as the results view, with at most one miss per position.
+    private const int PracticeThreshold = 90;
     private bool ExamPassed(ContinuousTypingSnapshot score) => IsExam && CompletedPlan &&
         (TimedExam
             ? examFailure.Length == 0 && score.Errors <= exam.ErrorLimit && score.Seconds <= examTimeBudget
-            : examBudget?.Failed != true && (exam == null || exam.PassedAccuracy(score.Count, score.Errors)));
+            : examBudget?.Failed != true && (exam?.PassedAccuracy(score.Count, score.Errors) ??
+                (score.Count > 0 && score.Count * 100m >= PracticeThreshold * (score.Count + score.Errors))));
 
     private Layout PreferredLayout => exam?.Language switch
     {
@@ -816,7 +820,7 @@ internal sealed partial class TypingRun
                     codeAssist, GitTypingMaterial.IsMode(tag)) : null,
             trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
             trueTypeBlocked = !waitingForInput && Attempt.CorrectionRequired,
-            isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = TimedExam ? 0 : exam?.RequiredAccuracy ?? 0,
+            isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = !IsExam || TimedExam ? 0 : exam?.RequiredAccuracy ?? PracticeThreshold,
             examPassed = ExamPassed(score), examFailed = IsExam && finished && !ExamPassed(score),
             examTimed = TimedExam, minimumCpm = exam?.MinimumCpm ?? 0, errorLimit = exam?.ErrorLimit ?? 0,
             minimumLength = exam?.MinimumLength ?? 0, exactLength = exam?.ExactLength == true, examTimeLimitSeconds = examTimeBudget,

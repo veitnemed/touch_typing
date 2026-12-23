@@ -16,6 +16,22 @@ class PracticeExamTests(unittest.TestCase):
         self.addCleanup(self.engine.close)
         self.engine.call("configure", platform="linux", layout="EN")
 
+    def test_practice_exam_counts_wrong_positions_and_checks_accuracy(self):
+        for misses in (False, True):
+            state = self.engine.call("typing-start", mode="English", examMode=True, seed=3, layout="EN")
+            while not state["finished"]:
+                expected = state["after"][0]
+                if misses and state["progressDone"]:
+                    for _ in range(2):
+                        self.engine.call("typing-key", text="?" if expected != "?" else "!", layout="EN")
+                state = self.engine.call("typing-key", text=expected, layout="EN")
+            self.assertEqual(state["examHintsUsed"], 0)
+            self.assertEqual(state["errors"], state["count"] - 1 if misses else 0)
+            print("Practice exam:", state["count"], state["errors"], state["accuracyLabel"], state["examPassed"])
+            self.assertEqual(state["examPassed"], not misses)
+            self.assertEqual(state["requiredAccuracy"], 90)
+            self.engine.call("typing-stop")
+
     def tap(self, command, key, text=""):
         self.engine.call(command, key=key, pressed=True, text=text, layout="EN")
         return self.engine.call(command, key=key, pressed=False, text="", layout="EN")

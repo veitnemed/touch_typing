@@ -562,9 +562,9 @@ namespace TouchTypingStudio
 
         private static CheckBox PracticeExamOption(string id)
         {
-            var option = new CheckBox { Content = "Экзамен", Foreground = ReferenceText,
+            var option = new CheckBox { Content = "Экзамен ≥ 90%", Foreground = ReferenceText,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0),
-                ToolTip = "Подсказка после трёх ошибок на шаге. Третья подсказка завершает экзамен." };
+                ToolTip = "Для зачёта нужна точность от 90%. Считаются ошибочные позиции: несколько промахов подряд на одном знаке дают одну ошибку. После трёх промахов появится подсказка. Третья подсказка завершает экзамен." };
             AutomationProperties.SetAutomationId(option, id);
             return option;
         }

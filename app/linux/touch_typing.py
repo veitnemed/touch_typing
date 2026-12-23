@@ -2650,8 +2650,8 @@ class Studio(Gtk.Application):
 
     @staticmethod
     def exam_toggle():
-        option = Gtk.CheckButton(label="Экзамен")
-        option.set_tooltip_text("Подсказка после трёх ошибок на шаге. Третья подсказка завершает экзамен.")
+        option = Gtk.CheckButton(label="Экзамен ≥ 90%")
+        option.set_tooltip_text("Для зачёта нужна точность от 90%. Считаются ошибочные позиции: несколько промахов подряд на одном знаке дают одну ошибку. После трёх промахов появится подсказка. Третья подсказка завершает экзамен.")
         return option
 
     @staticmethod
