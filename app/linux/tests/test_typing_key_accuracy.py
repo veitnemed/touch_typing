@@ -124,6 +124,16 @@ class TypingKeyAccuracy(unittest.TestCase):
                     rehearsed.update(times)
                     state = self.engine.call("typing-review-start", sourceId=result["nextReviewId"], layout=lang)
 
+    def test_hyphen_stays_inside_words(self):
+        for layout in ("RU", "EN"):
+            state = self.selected(["-"], layout=layout)
+            for stage in (1, 2, 3):
+                passage, result = self.finish_selection(state)
+                self.assertRegex(passage, r"\w-\w")
+                self.assertNotIn(" - ", passage)
+                if stage < 3:
+                    state = self.engine.call("typing-review-start", sourceId=result["nextReviewId"], layout=layout)
+
     def test_exact_selected_symbol(self):
         for lang, key, layer, target in [("EN", "A", "symbols", "A"), ("RU", "A", "symbols", "Ф"),
                                          ("EN", ";", "symbols", ":"), ("RU", "6", "symbols", ":"),

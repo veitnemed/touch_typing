@@ -133,7 +133,7 @@ internal static class TypingReviewPlan
             .OrderByDescending(item => item.MedianMs).ThenBy(item => item.Layout, StringComparer.Ordinal)
             .ThenBy(item => item.Value, StringComparer.Ordinal))
         {
-            focus.Add(new Focus(Weight(pair.MedianMs / 125m), Transition(vocabulary, pair.Layout, pair.Value)));
+            focus.Add(new Focus(Weight(pair.MedianMs / 125m), Transition(vocabulary, pair.Layout, pair.Value, TypingReviewLedger.Stage(sourceId))));
         }
         foreach (var confusion in TypingConfusions.Rank(confusions).Take(8))
             focus.Add(new Focus(Weight(confusion.Count), Contrast(vocabulary, confusion)));
@@ -275,6 +275,10 @@ internal static class TypingReviewPlan
                                : "Как тихо!|В добрый путь!|Пора вставать!|Добрый день!|Вот это да!|Спасибо за помощь!"
                       : control ? "Good morning!|Safe travels!|How lovely!|Watch your step!|See you soon!|Good luck!"
                                 : "How quiet!|Have fun!|Wake up!|Good evening!|Well done!|Thanks for helping!",
+            "-" => ru ? control ? "Кто-то звонил.|Где-то рядом.|Светло-зелёный шар.|Юго-западный ветер.|Кое-что осталось.|По-моему, да."
+                               : "Когда-то давно.|Кто-нибудь дома?|Тёмно-синий шарф.|Северо-западный ветер.|Где-то далеко.|Всё-таки успели."
+                      : control ? "part-time work|a well-lit room|a two-day trip|a sugar-free drink|a one-way street|a ten-page report"
+                                : "full-time work|a well-known song|a half-hour break|a smoke-free zone|a two-way street|a six-page letter",
             "№" when ru => control ? "Место № 8|Ряд № 5|Билет № 42|Дом № 6|Окно № 9|Вагон № 7"
                                    : "Стол № 4|Рейс № 85|Школа № 7|Зал № 9|Заказ № 62|Вход № 2",
             _ => ""
@@ -323,8 +327,23 @@ internal static class TypingReviewPlan
         return Alternating(expected, Targets("text", pair.Typed, pair.Layout, vocabulary));
     }
 
-    private static Choice[] Transition(TypingReviewWords vocabulary, string layout, string pair)
+    private static Choice[] Transition(TypingReviewWords vocabulary, string layout, string pair, int stage)
     {
+        // Practise the actual boundary inside an identifier or a Python line.
+        // Only offer snippets containing the observed, case-sensitive transition.
+        if (layout == "EN" && (!pair.All(char.IsLetter) || char.IsLower(pair[0]) && char.IsUpper(pair[1])))
+        {
+            string[] bank = stage == 3
+                ? ["dataBlock", "areaBorder", "extraBytes", "itemCount", "pageTitle", "fileSize", "startTime",
+                   "if ready():", "while pending():", "def total(items):", "if any(flags):", "def label(name):",
+                   "x = 12", "x += 3", "x != 7", "data[2]", "price * count", "items.append(x)"]
+                : ["dataBuffer", "areaBounds", "extraBits", "itemPrice", "pageCount", "fileName", "startDate",
+                   "if valid(x):", "while active():", "def read(path):", "if all(rows):", "def size(box):",
+                   "y = 20", "y += 5", "y != 3", "rows[1]", "rate * hours", "rows.append(y)"];
+            var examples = bank.Where(line => line.Contains(pair, StringComparison.Ordinal))
+                .Select(line => new Choice(line.Split(' ').Select(word => Group.Text(layout, word)).ToArray())).ToArray();
+            if (examples.Length >= 2) return examples;
+        }
         var words = vocabulary.Find(layout, pair);
         if (words.Length > 0)
             return words.Select(word => new Choice([Group.Text(layout, word)])).ToArray();

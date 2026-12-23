@@ -37,6 +37,8 @@ class TypingLatencyIntegration(unittest.TestCase):
             review = self.engine.call("typing-key", text=key, layout="EN")
         self.assertIn("aB", passage)
         self.assertIn("):", passage)
+        self.assertRegex(passage, r"(dataBuffer|areaBounds|extraBits)")
+        self.assertRegex(passage, r"(if|while|def) [a-z]+\([a-z]*\):")
 
     def test_slow_key_and_pair_without_misses_produce_a_review(self):
         state = self.engine.call("typing-start", mode=self.mode, layout="EN", seed=11)
