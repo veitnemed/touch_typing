@@ -2203,17 +2203,28 @@ internal static partial class LiveUiSmoke
         TypingProofClient.Fit(app, trainer);
     }
 
+    private static void ChooseCollageLanguage(string layout)
+    {
+        string toggle = "TypingPractice-" + layout;
+        string row = "Pin-typing-lesson:reading-" + layout.ToLowerInvariant() + "-words";
+        Until(delegate { return Visible(toggle); }, "Practice has rendered " + toggle);
+        Invoke(toggle);
+        Until(delegate { return Visible(toggle) && Find(toggle).Current.ItemStatus == "Выбрана" &&
+            Visible(row); }, "selected language and visible reading card " + row);
+    }
+
     private static void CheckCollage()
     {
-        Chord("Alt+2");
+        // CheckRemovedActivityShortcut already left us on the foreground catalog.
+        Until(delegate { return Visible("TypingCatalog-free"); }, "Practice tab on Course");
         Invoke("TypingCatalog-free");
-        Invoke("TypingPractice-RU");
+        ChooseCollageLanguage("RU");
         const string reading = "lesson:reading-ru-words";
         RevealTypingCatalogItem("Pin-typing-" + reading);
         CollageFrames("catalog");
-        Invoke("TypingPractice-EN");
+        ChooseCollageLanguage("EN");
         CollageFrames("catalog-en");
-        Invoke("TypingPractice-RU");
+        ChooseCollageLanguage("RU");
         foreach (string mode in new[] { reading, reading, "Project" })
         {
             RevealTypingCatalogItem("Pin-typing-" + mode, fullyVisible: true);
@@ -2224,6 +2235,7 @@ internal static partial class LiveUiSmoke
             Invoke("Pin-typing-" + mode);
         }
         Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutPresetNew") && Exists("Pin-preset-vscode"); }, "preset catalog ready");
         RevealTypingCatalogItem("Pin-preset-vscode", fullyVisible: true);
         Invoke("Pin-preset-vscode");
         Invoke("ReferenceNav-plan");
@@ -2232,7 +2244,7 @@ internal static partial class LiveUiSmoke
         RevealTypingCatalogItem("Names-preset:vscode");
         Invoke("Names-preset:vscode");
         Until(delegate { return Visible("TypingCount") && Visible("TypingTape"); }, "names use typing");
-        CaptureReferenceFrame("collage-names");
+        CollageFrames("names");
         Invoke("PracticeStop");
         Until(delegate { return Exists("Plan-down-0"); }, "names return to plan");
         Invoke("Plan-start-2");
@@ -2242,7 +2254,10 @@ internal static partial class LiveUiSmoke
         CollageFrames("shortcut-result");
         Invoke("ShortcutChoose");
         Until(delegate { return Visible("Plan-down-0"); }, "shortcut result returns to plan");
+        string firstTitle = Name("Plan-start-0");
         Invoke("Plan-down-0");
+        Until(delegate { return Exists("Plan-start-1") && Name("Plan-start-1") == firstTitle &&
+            Exists("Plan-true-1"); }, "reading card moved into second position");
         Invoke("Plan-true-1");
         Until(delegate { return Visible("TypingCount") && Name("TypingLayoutLabel").Contains("True Type"); }, "alternate start");
         Key("Esc");
@@ -2262,6 +2277,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingChoose"); }, "result in plan");
         CollageFrames("result");
         Invoke("TypingChoose");
+        Until(delegate { return Exists("Plan-remove-2"); }, "typing result returns to plan");
         for (int i = 2; i >= 0; i--)
         {
             string last = "Plan-remove-" + i;
