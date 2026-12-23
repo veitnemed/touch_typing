@@ -65,6 +65,7 @@ namespace TouchTypingStudio
         private string PendingInput = "", PendingTarget = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
+        internal bool ActionCaption { get; set; }
         internal bool PlainShortcut { get; set; }
         internal Brush KeycapFace { get; set; }
         internal Brush ChordSurface { get; set; }
@@ -88,7 +89,12 @@ namespace TouchTypingStudio
             System.Windows.Automation.AutomationProperties.SetName(this, OpeningCorrection ? PendingTarget + " " + Current + Right : Current + " " + Right);
             System.Windows.Automation.AutomationProperties.SetItemStatus(this, PendingInput.Length > 0 ?
                 "На исправление: " + PendingTarget : Incorrect ? "Ошибка" : "");
-            if ((Keycaps && !PlainShortcut) || IsCommand)
+            if (ActionCaption)
+            {
+                ToolTip = null;
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, "");
+            }
+            else if ((Keycaps && !PlainShortcut) || IsCommand)
             {
                 string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, physical);
@@ -214,6 +220,21 @@ namespace TouchTypingStudio
         private void DrawKeycaps(DrawingContext dc)
         {
             var area = new Rect(12, 6, ActualWidth - 24, ActualHeight - 12);
+            if (ActionCaption)
+            {
+                // Keep the command face, font and depth. Wrap inside its available width.
+                var face = ShortcutKeycap.Key("Ctrl", null);
+                var label = Make(Current, 27, face.TextBrush(false), KeyFont);
+                double width = Math.Min(area.Width, Math.Max(320, label.Width + 48));
+                label.MaxTextWidth = Math.Max(1, width - 36);
+                label.TextAlignment = TextAlignment.Center;
+                for (int size = 26; label.Height > 62 && size >= 10; --size)
+                    label.SetFontSize(size);
+                var box = new Rect((ActualWidth - width) / 2, (ActualHeight - 70) / 2, width, 70);
+                face.DrawFace(dc, box, false, KeycapFace);
+                dc.DrawText(label, new Point((ActualWidth - label.MaxTextWidth) / 2, (ActualHeight - label.Height) / 2 - 1));
+                return;
+            }
             if (PlainShortcut)
             {
                 var instruction = Make(Current, 25, Ink, KeyFont);

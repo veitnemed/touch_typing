@@ -221,7 +221,7 @@ def check_release(archive, baselines, baseline_dir):
     subprocess.run([*command, "--no-build", "--", "--verify-package", str(archive), version, *map(str, baselines)],
                    cwd=ROOT, check=True)
     if (platform.system() == "Windows" and os.environ.get("WINDOWS_SUITE") == "desktop"
-            and baseline_dir and version in ("3.5.0", "3.5.1")):
+            and baseline_dir and version in ("3.5.0", "3.5.1", "3.5.2")):
         subprocess.run([sys.executable, "-B", TESTS / "plan_upgrade.py", baseline_dir, archive, version],
                        cwd=ROOT, check=True)
 

@@ -3344,11 +3344,29 @@ class Studio(Gtk.Application):
         text_step = state["skill"]["action"] in ("layout", "layout-back", "reboot")
         held = self.pressed if text_step else state["held"]
         names_only = state.get("namesOnly", False)
-        self.command_strip.set_visible(not names_only)
+        self.command_strip.set_visible(True)
         if names_only:
-            self.prompt.set_label("Горячие клавиши  ›  Названия команд")
-            self.command_instruction.set_label(state["skill"]["title"])
+            self.prompt.set_label("Горячие клавиши")
+            hint = state["recallHint"]
+            self.command_instruction.set_label(state["skill"]["title"] if hint else "Названия команд")
             clear(self.tiles)
+            if hint:
+                for i, part in enumerate(hint.split(" → ")):
+                    if i:
+                        self.tiles.append(text("→", "plus"))
+                    for j, key in enumerate(part.split("+")):
+                        if j:
+                            self.tiles.append(text("+", "plus"))
+                        self.tiles.append(shortcut_cap(key))
+            else:
+                caption = Gtk.Label(label=state["skill"]["title"], xalign=.5, yalign=.5)
+                caption.set_wrap(True)
+                caption.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                caption.set_justify(Gtk.Justification.CENTER)
+                caption.set_max_width_chars(40)
+                caption.add_css_class("keytile")
+                caption.add_css_class("recall-title")
+                self.tiles.append(caption)
             self.guide.set_visible(False)
             self.detail.set_visible(False)
         else:
@@ -4862,7 +4880,7 @@ class Studio(Gtk.Application):
                 return
             standard = mode in self.typing_lessons or not mode.startswith("lesson:")
             size = ""
-            if mode.startswith("lesson:reading-"):
+            if index < 5 and mode.startswith("lesson:reading-"):
                 size = "  ·  от 600 знаков в тексте"
             elif index < 5 and (mode in ("Project", "CodeAssist", "CodeMixed") or mode.startswith("project:")):
                 size = "  ·  целые фрагменты Python"

@@ -2224,6 +2224,15 @@ internal static partial class LiveUiSmoke
         CollageFrames("catalog");
         ChooseCollageLanguage("EN");
         CollageFrames("catalog-en");
+        Find("TypingRow-lesson:reading-en-words").SetFocus();
+        var settings = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        if (settings.Current.ExpandCollapseState != ExpandCollapseState.Expanded) settings.Expand();
+        Select("TypingCycles", 5);
+        Until(delegate { return Name("TypingVolumeSummary").Contains("Бесконечная") &&
+            !Name("TypingVolumeSummary").Contains("600"); }, "unlimited reading has no batch size");
+        Select("TypingCycles", 0);
+        Until(delegate { return Name("TypingVolumeSummary").Contains("600"); }, "finite reading retains volume");
+        settings.Collapse();
         ChooseCollageLanguage("RU");
         foreach (string mode in new[] { reading, reading, "Project" })
         {
@@ -2296,9 +2305,9 @@ internal static partial class LiveUiSmoke
     {
         if (Visible("PracticeWaitingForInput"))
             Check(Name("PracticeWaitingForInput") == "Нажмите сочетание клавиш", "ask for a shortcut, never for text");
-        Check(!Visible("ShortcutTape") && !Visible("ShortcutKeyboard") && !Visible("ShortcutToggleKeyboard") &&
+        Check(Visible("ShortcutTape") && !Visible("ShortcutKeyboard") && !Visible("ShortcutToggleKeyboard") &&
             !Visible("ShortcutToggleHands") && !Visible("ShortcutToggleMistakes") && !Visible("TypingTape") &&
-            Name("ShortcutInstruction").Length > 0 && !Name("ShortcutInstruction").Contains("+"),
+            Name("ShortcutTape").Trim().Length > 0 && !Name("ShortcutTape").Contains("+") && String.IsNullOrEmpty(Find("ShortcutTape").Current.HelpText),
             "only the action is displayed, with no target or aids");
     }
 
@@ -2317,7 +2326,7 @@ internal static partial class LiveUiSmoke
 
     private static void CheckTitleRestart(string executable, bool history)
     {
-        const string title = "Отменить правку";
+        const string title = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту";
         EditRecallTitle("Отменить последнее изменение");
         ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
         Invoke("ShortcutTitleSave");
@@ -2332,9 +2341,9 @@ internal static partial class LiveUiSmoke
         ((ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
         Until(delegate { return Visible("Names-command:edit-undo"); }, "saved caption is searchable");
         Invoke("Names-command:edit-undo");
-        Until(delegate { return Name("ShortcutInstruction") == title; }, "saved title after relaunch");
+        Until(delegate { return Name("ShortcutTape").Trim() == title; }, "saved title after relaunch");
         CheckRecallView();
-        CaptureReferenceFrame("collage-recall-reopened");
+        CollageFrames("recall-long");
         Chord("RCtrl+Z");
         Until(delegate { return Name("ShortcutCount").StartsWith("1/"); }, "original shortcut after rename");
         Key("F10");
@@ -2362,29 +2371,34 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible(button); }, "recall action for " + id);
             if (simple) ClickArcadeAction(Find(button));
             else { Find(button).SetFocus(); Key("Enter"); }
-            Until(delegate { return Visible("ShortcutInstruction") && Name("ShortcutInstruction") == title; }, "action before answer");
+            Until(delegate { return Visible("ShortcutTape") && Name("ShortcutTape").Trim() == title; }, "action before answer");
             CheckRecallView();
-            CaptureReferenceFrame("collage-recall-" + id);
-            Chord("RCtrl+X");
-            Until(delegate { return Visible("ShortcutRecallError"); }, "wrong chord gives neutral feedback");
-            Check(Name("ShortcutCount").StartsWith("0/"), "wrong shortcut did not advance");
-            CheckRecallView();
-            CaptureReferenceFrame("collage-recall-error-" + id);
+            if (simple) CollageFrames("recall-0");
+            for (int miss = 1; miss <= 3; ++miss)
+            {
+                Chord("RCtrl+X");
+                Until(delegate { return Visible("ShortcutRecallError"); }, "error feedback");
+                Check(Name("ShortcutCount").StartsWith("0/"), "wrong shortcut did not advance");
+                if (miss < 3) CheckRecallView();
+                else Until(delegate { return Name("ShortcutTape").Contains("Ctrl") && Name("ShortcutTape").Contains(simple ? "Z" : "O"); }, "third miss reveals shortcut");
+                if (simple) CollageFrames("recall-" + miss);
+            }
             if (!simple)
             {
                 Chord("LCtrl+K");
-                Check(Name("ShortcutCount").StartsWith("0/"), "first stroke alone is insufficient");
-                CheckRecallView();
+                Check(Name("ShortcutCount").StartsWith("0/") && Name("ShortcutTape").Contains("O"), "first stroke preserves hint");
                 CaptureReferenceFrame("collage-recall-next-part");
             }
             Chord(simple ? "RCtrl+Z" : "LCtrl+O");
             Until(delegate { return Name("ShortcutCount").StartsWith("1/"); }, "real shortcut advances " + id);
+            CheckRecallView();
+            if (simple) CollageFrames("recall-correct");
             Key("F10");
             Until(delegate { return Visible("ShortcutRepeat"); }, "recall result");
             CaptureReferenceFrame("collage-recall-result-" + id);
             Invoke("ShortcutRepeat");
             Until(delegate { return Visible("ShortcutCount") && Name("ShortcutCount").StartsWith("0/") &&
-                Name("ShortcutInstruction") == title; }, "repeat in recall mode");
+                Name("ShortcutTape").Trim() == title; }, "repeat in recall mode");
             CheckRecallView();
             Key("F10");
             Until(delegate { return Visible("ShortcutChoose"); }, "finish retry");
@@ -2396,7 +2410,7 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Visible("ShortcutTrain-edit-undo"); }, "ordinary command row");
                 Invoke("ShortcutTrain-edit-undo");
                 Until(delegate { return Visible("ShortcutTape") && Name("ShortcutInstruction") == title; }, "ordinary mode shows shortcut");
-                CaptureReferenceFrame("collage-ordinary-undo");
+                CollageFrames("ordinary-undo");
                 Key("F10");
                 Invoke("ShortcutChoose");
             }

@@ -106,9 +106,10 @@ class TypingCycles(QA):
             self.typing_settings.set_expanded(True)
             self.typing_cycles.set_selected(5)
             yield from self.chord("F5")
-            yield from self.type_words(3)
+            yield from self.type_words(620)
+            assert self.state["running"] and not self.state["finished"]
             assert not self.typing_progress.get_visible() and not self.typing_progress.get_mapped()
-            assert self.typing_counter.get_label() == "Набрано: 3"
+            assert self.typing_counter.get_label() == "Набрано: 620"
             assert self.state["progressTotal"] is None
             yield from self.landmark("08-infinite-no-bar")
             yield from self.chord("F10")
@@ -119,6 +120,10 @@ class TypingCycles(QA):
         yield from self.chord("Space")
         default = f"lesson:reading-{self.practice_layout().lower()}-words"
         assert self.typing_choice == default and self.typing_cycles.get_selected() == 0
+        assert "600" in self.typing_summary.get_label()
+        self.typing_cycles.set_selected(5)
+        assert "600" not in self.typing_summary.get_label() and "Бесконечная" in self.typing_summary.get_label()
+        self.typing_cycles.set_selected(0)
         assert self.typing_time.get_selected() == 0
         self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
         yield from self.chord("F5")

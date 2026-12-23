@@ -787,7 +787,7 @@ internal sealed partial class PracticeService
         if (run == null) return null;
         return new
         {
-            skill = run.VisibleSkill, run.NamesOnly, status = run.NamesOnly ? "" : run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
+            skill = run.VisibleSkill, run.NamesOnly, run.RecallHint, status = run.NamesOnly ? "" : run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
             run.NeedsSystem, run.Activity, run.ExitKey, run.PreviewKey, scene = run.SceneRow, run.VerifiedScene, run.Step,
             run.StepToken, run.InputMode,
             reservedControls = run.NamesOnly ? run.InputKeys.Split('+').Where(k => k is "F4" or "F7" or "F8" or "F10" or "F11" or "F12").ToArray() : null,

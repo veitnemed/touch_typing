@@ -79,13 +79,34 @@ class PlanTest(unittest.TestCase):
                         s = hidden(e.call("shortcut-start", ids=["edit-undo"], namesOnly=True, limit=10))
                         self.assertIn("Отменить", s["skill"]["title"])
                         for i in range(4):
-                            self.assertEqual(chord(ctrl, "J")["solved"], 0)
+                            s = chord(ctrl, "J")
+                            self.assertEqual(s["solved"], 0)
+                            self.assertEqual(s["recallHint"], "Ctrl+Z" if i >= 2 else "")
+                            if i == 2:
+                                e.call("shortcut-pause")
+                                self.assertEqual(e.call("shortcut-resume")["recallHint"], "Ctrl+Z")
                         s = chord(ctrl, "Z")
                         self.assertEqual(s["solved"], 1)
+                        self.assertFalse(s["recallHint"])
                         self.assertEqual(s["score"]["correct"], 1)
                         self.assertEqual(s["score"]["count"], 5)
                     s = hidden(e.call("shortcut-start", ids=["code-open-folder"], namesOnly=True, limit=10))
-                    self.assertEqual(chord("LCtrl", "K")["step"], 1)
+                    for _ in range(4):
+                        s = chord("LCtrl")
+                        self.assertFalse(s["recallHint"])
+                    baseline = s["score"]["count"]
+                    for down in (True, True, True, True, False):
+                        s = hidden(e.call("shortcut-key", key="X", pressed=down))
+                        self.assertFalse(s["recallHint"])
+                    self.assertEqual(s["score"]["count"], baseline + 1)
+                    self.assertFalse(chord("RCtrl", "X")["recallHint"])
+                    s = chord("LCtrl", "K")
+                    self.assertEqual(s["step"], 1)
+                    self.assertFalse(s["recallHint"])
+                    for down in (True, True, True, False):
+                        s = e.call("shortcut-key", key="X", pressed=down)
+                        self.assertEqual(s["recallHint"], "Ctrl+K → Ctrl+O")
+                        self.assertEqual(s["solved"], 0)
                     self.assertEqual(chord("RCtrl", "O")["solved"], 1)
                     s = hidden(e.call("shortcut-start", preset="vscode", namesOnly=True, fixedLength=True))
                     self.assertEqual(s["preset"], "vscode")

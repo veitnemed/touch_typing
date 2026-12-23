@@ -609,6 +609,7 @@ namespace TouchTypingStudio
             beginControl = null;
             var settingsTitle = Label("Параметры занятия", 14, ReferenceText, true);
             var summary = Label("", 13, ReferenceMuted);
+            AutomationProperties.SetAutomationId(summary, "TypingVolumeSummary");
             summary.Margin = new Thickness(0, 8, 0, 8);
             summary.VerticalAlignment = VerticalAlignment.Center;
             Action describe = delegate {
@@ -620,7 +621,7 @@ namespace TouchTypingStudio
                 settingsTitle.Text = "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
                 settingsTitle.ToolTip = "Настройки упражнения «" + typingSelect.SelectedItem + "»";
                 string volumeNote = "";
-                if (mode.StartsWith("lesson:reading-", StringComparison.Ordinal))
+                if (index < 5 && mode.StartsWith("lesson:reading-", StringComparison.Ordinal))
                     volumeNote = "  ·  от 600 знаков в тексте";
                 else if (index < 5 && IsTerminalTypingMode(mode))
                     volumeNote = "  ·  команды Git целиком";
@@ -1518,11 +1519,17 @@ namespace TouchTypingStudio
             titleLabel.Text = skill.S("title", HotkeysPage);
             if (state.B("namesOnly"))
             {
+                string hint = state.S("recallHint");
+                titleLabel.Text = hint.Length == 0 ? "Названия команд" : skill.S("title");
                 titleLabel.TextWrapping = TextWrapping.Wrap;
                 titleLabel.TextTrimming = TextTrimming.None;
                 titleLabel.ToolTip = null;
-                tape.Visibility = sceneLabel.Visibility = Visibility.Collapsed;
-                practiceBody.VerticalAlignment = VerticalAlignment.Center;
+                sceneLabel.Visibility = Visibility.Collapsed;
+                practiceBody.VerticalAlignment = library.B("showKeys") || library.B("showHands") ?
+                    VerticalAlignment.Stretch : VerticalAlignment.Center;
+                tape.ActionCaption = hint.Length == 0;
+                tape.Update("", tape.ActionCaption ? skill.S("title") : DisplayLabGesture(hint), "");
+
                 feedback.Foreground = Error;
                 AutomationProperties.SetAutomationId(feedback, "ShortcutRecallError");
                 feedback.Text = state.S("feedback") == "error" ? "Попробуйте ещё раз" : "";

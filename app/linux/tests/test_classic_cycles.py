@@ -96,6 +96,18 @@ class ClassicCycles(unittest.TestCase):
         with self.assertRaises(EngineError):
             self.e.call("typing-continue")
 
+    def test_reading_continues_past_first_batch_and_persists_when_stopped(self):
+        for tt in (False, True):
+            s = self.e.call("typing-start", mode="lesson:reading-en-words", infinite=True, trueType=tt)
+            goal = max(620, len(s["after"]) + 20)
+            s = self.through(s, goal)
+            self.assertTrue(s["running"] and s["after"] and not s["finished"])
+            self.assertIsNone(s["progressTotal"])
+            self.e.call("typing-stop")
+            self.e.close()
+            self.start_engine()
+            self.assertEqual(self.e.call("library")["typingHistory"][0]["count"], goal)
+
     def test_infinite_opt_in_has_no_ratio_or_false_completion(self):
         s = self.e.call("typing-start", mode="English", cycles=3, infinite=True)
         self.assertEqual((s["progressVisible"], s["progressTotal"], s["cycleLengths"], s["cycles"]),

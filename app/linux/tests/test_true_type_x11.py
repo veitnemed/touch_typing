@@ -96,9 +96,10 @@ class TrueTypeWindow(NativeMixed):
 
     def check_names_only(self):
         assert self.state["namesOnly"] and self.workout == "shortcuts"
-        assert self.command_instruction.get_label() == self.state["skill"]["title"] != ""
+        assert self.tiles.get_first_child().get_label() == self.state["skill"]["title"] != ""
+        assert not self.state["recallHint"]
         assert not self.state["inputKeys"] and not self.state["guide"]
-        assert not self.command_strip.get_visible() and not self.guide.get_visible()
+        assert self.command_strip.get_visible() and not self.guide.get_visible()
         assert not any(toggle.get_visible() for toggle in self.hint_buttons.values())
         assert not self.detail.get_visible() and not self.scene_box.get_visible()
 
@@ -114,15 +115,27 @@ class TrueTypeWindow(NativeMixed):
             else:
                 yield from self.activate_button(self.names_command_button)
             self.check_names_only()
-            assert self.command_instruction.get_label() == title
-            yield from self.landmark("names-" + skill)
-            yield from self.chord("RCtrl+X")
-            assert self.state["solved"] == 0 and self.state["score"]["count"] == 1, self.state
-            self.check_names_only()
-            yield from self.landmark("names-error-" + skill)
+            assert self.tiles.get_first_child().get_label() == title
+            if len(keys) == 1:
+                yield from self.collage_frames("recall-0")
+            for tries in (1, 2, 3):
+                yield from self.chord("RCtrl+X")
+                assert self.state["solved"] == 0 and self.state["score"]["count"] == tries, self.state
+                if tries < 3:
+                    self.check_names_only()
+                else:
+                    assert self.state["recallHint"] == ("Ctrl+Z" if len(keys) == 1 else "Ctrl+K → Ctrl+O")
+                    assert self.command_instruction.get_label() == title
+                if len(keys) == 1:
+                    yield from self.collage_frames(f"recall-{tries}")
             for i, key in enumerate(keys):
                 yield from self.chord(key)
-                self.check_names_only()
+                if i + 1 == len(keys):
+                    self.check_names_only()
+                    if len(keys) == 1:
+                        yield from self.collage_frames("recall-correct")
+                else:
+                    assert self.state["recallHint"] == "Ctrl+K → Ctrl+O"
                 assert self.state["solved"] == int(i + 1 == len(keys)), self.state
                 if i + 1 < len(keys):
                     assert self.state["step"] == 1
@@ -141,13 +154,13 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.activate_button(self.start_button)
                 assert not self.state["namesOnly"] and self.command_strip.get_visible()
                 assert self.state["guide"] and self.tiles.get_first_child()
-                yield from self.landmark("ordinary-undo")
+                yield from self.collage_frames("ordinary-undo")
                 yield from self.chord("F10")
                 yield from self.chord("Esc")
         print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
 
     def rename_command(self):
-        name = "Отменить правку"
+        name = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту"
         yield from self.chord("Alt+6")
         yield from self.activate_button(self.command_library_tab)
         self.set_group("edit-undo")
@@ -162,8 +175,8 @@ class TrueTypeWindow(NativeMixed):
             return
         yield from self.activate_button(self.names_command_button)
         self.check_names_only()
-        assert self.command_instruction.get_label() == name
-        yield from self.landmark("names-reopened")
+        assert self.tiles.get_first_child().get_label() == name
+        yield from self.collage_frames("recall-long")
         yield from self.chord("RCtrl+Z")
         assert self.state["solved"] == 1
         yield from self.chord("F10")

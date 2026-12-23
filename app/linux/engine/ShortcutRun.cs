@@ -39,6 +39,8 @@ internal sealed class ShortcutRun
     internal ShortcutReviewPlan Review { get; }
     internal ExamHintBudget Exam { get; }
     internal bool Finished => Solved >= Limit || Exam?.Failed == true;
+    private int recallErrors;
+    internal string RecallHint => NamesOnly && !Finished && recallErrors >= 3 ? Skill.Keys : "";
     internal bool NamesOnly { get; set; }
     internal bool ShowGuide => !NamesOnly && (Exam == null || Exam.Revealed);
     internal bool ExamMode => Exam != null;
@@ -128,6 +130,7 @@ internal sealed class ShortcutRun
             : 0;
         scene = new PracticeScene(Skill.Action, sceneVariant);
         gesture = Skill.Gesture;
+        recallErrors = 0;
         step = elapsed = 0;
         entry = beforeLayout = "";
         hadErrors = usedSubstitute = usedExamHint = false;
@@ -223,6 +226,8 @@ internal sealed class ShortcutRun
         if (outcome == StrokeOutcome.Pending) return null;
         if (outcome == StrokeOutcome.Error)
         {
+            // Count rejected triggers, not modifier releases, auto-repeat or valid prefixes.
+            if (NamesOnly && pressed && !KeyChord.IsModifier(key) && recallErrors < 3) recallErrors++;
             string keyName = tracker.ErrorKey ?? tracker.LastKey ?? key;
             var practiceChord = wrongHand || PhysicalHands && Chord.Trigger == null
                 ? ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired) : null;

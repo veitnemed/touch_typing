@@ -2379,6 +2379,9 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
 .arcade-window .lesson-page.hotkey-theme .command-practice .keytile {
   background: #ecc4d9; color: #2b1826; border-color: #9c6c88;
 }
+.arcade-window .lesson-page.hotkey-theme .command-practice .keytile.recall-title {
+  padding: 0 20px; min-width: 280px;
+}
 .arcade-window .lesson-page.hotkey-theme .command-practice .shortcut-side-notch { background: #3d2031; }
 .arcade-window .lesson-page.hotkey-theme .command-practice .scene {
   background: @hotkey_inset; border-color: #604458;
