@@ -122,12 +122,139 @@ namespace TouchTypingStudio
                 "We ordered 3 pizzas for 9 people, so everyone had a second slice." }
         };
 
+        // One scene per rotation. Alternatives within a scene share the same
+        // grammatical form. Longer versions add context, then a date or quantity.
+        private static Func<Random, string> Scene(int level, string starts, string actions,
+            string objects, string details, string figures)
+        {
+            string[] subjects = starts.Split('|'), verbs = actions.Split('|'), nouns = objects.Split('|');
+            string[] endings = (level == 1 ? details : figures).Split('|');
+            return random =>
+            {
+                int subject = random.Next(subjects.Length);
+                // The two Russian singular forms agree with Я or a third-person subject.
+                string verb = verbs.Length == 2 ? verbs[subjects[subject] == "Я" ? 0 : 1] : verbs[random.Next(verbs.Length)];
+                string sentence = subjects[subject] + " " + verb + " " + nouns[random.Next(nouns.Length)];
+                if (level == 0) return sentence + ".";
+                string ending = endings[random.Next(endings.Length)];
+                if (level == 2)
+                    ending = string.Format(CultureInfo.InvariantCulture, ending, random.Next(1970, 2000),
+                        random.Next(10, 21), TypingPassageTheme.Clock(random));
+                return sentence + (ending.StartsWith(",", StringComparison.Ordinal) ? "" : " ") + ending + ".";
+            };
+        }
+
+        private static IEnumerable<Func<Random, string>> EverydayScenes(bool ru, int level)
+        {
+            if (ru)
+            {
+                yield return Scene(level,
+                    "Я|Моя сестра|Мой сосед|Мой брат|Моя подруга|Мой друг|Наша семья|Моя тётя",
+                    "живу|живёт",
+                    "в Казани|в небольшом городе|в новом доме|в деревне|на юге страны|в Ярославле|в старом районе|на берегу озера",
+                    "недалеко от леса|в пяти минутах от станции|рядом с библиотекой|в тихом месте",
+                    "с {0} года|уже {1} лет");
+                yield return Scene(level,
+                    "На ковре|На балконе|На диване|На скамейке|Под деревом|У двери|На лестнице|На веранде",
+                    "сидит|спит|лежит|дремлет|свернулся клубком|зевает|отдыхает|вытянулся",
+                    "наш кот|наш щенок|рыжий кот|серый котёнок|соседский пёс|маленький котёнок|старый пёс|белый кот",
+                    ", а я читаю книгу|, а мы тихо беседуем|, хотя на улице шумно|, как и вчера",
+                    ", а на часах {2}|, а я жду звонка в {2}");
+                yield return Scene(level,
+                    "У меня|У нас|У Лены|У Ивана|У моего брата|У моей сестры|У моих друзей|У соседей",
+                    "дома есть|дома стоит|в комнате есть|у окна стоит|в кабинете стоит|в гостиной стоит|у стены стоит|в доме есть",
+                    "стол|шкаф|диван|книжный шкаф|стеллаж|обеденный стол|буфет|комод",
+                    "из светлого дерева|из тёмного дуба|ручной работы|из сосны",
+                    ", который сделали в {0} году|, которому уже {1} лет");
+                yield return Scene(level,
+                    "Сегодня|Завтра|В пятницу|В субботу|В воскресенье|В среду|В понедельник|Во вторник",
+                    "мы идём|я иду|мы с мамой идём|мы с детьми идём|мы с друзьями идём|мы с отцом идём|мы с братом идём|мы все идём",
+                    "в кино|на выставку|в музей|в театр|на балет|на концерт|в галерею|в цирк",
+                    "вместо обычной прогулки|сразу после обеда|вместо того чтобы сидеть дома|после занятий",
+                    ", билеты у нас на {2}|, встречаемся у входа в {2}");
+                yield return Scene(level,
+                    "Я|Мама|Брат|Моя сестра|Мой сосед|Мой друг|Бабушка|Мой дед",
+                    "люблю|любит",
+                    "запах хлеба|утреннюю тишину|шум волн|вид на озеро|звон колоколов|пение птиц|вечерний свет|запах сена",
+                    "в нашей деревне|в начале лета|, когда мы живём за городом|, как и вся наша семья",
+                    "на даче, где мы живём с {0} года|на даче, где уже {1} лет собирается вся семья");
+                yield return Scene(level,
+                    "Вчера|В субботу|В начале недели|В пятницу|На днях|В тот день|В среду|В воскресенье",
+                    "я видел|я заметил|мы видели|мы заметили|я увидел|мы увидели|дети увидели|друзья заметили",
+                    "оленя|белку|двух ежей|зайца|лису|лося|синицу|дятла",
+                    "на краю леса|недалеко от дома|у старой мельницы|во время прогулки",
+                    "во время прогулки, около {2}|у озера, когда часы показывали {2}");
+                yield return Scene(level,
+                    "Мы|Они|Оба брата|Мы с братом|Мы с сестрой|Мои сёстры|Мои родители|Мы с отцом",
+                    "давно хотели|давно собирались|собирались|решили|наконец смогли|любили|начали|пытались",
+                    "играть в теннис|танцевать|заниматься музыкой|снимать кино|рисовать с натуры|ходить в горы|изучать языки|петь в хоре",
+                    "в свободное время|вместе с друзьями из школы|во время каникул|в выходные",
+                    "ещё {1} лет назад|во время летних каникул {1} лет назад");
+                yield return Scene(level,
+                    "В нашем городе|В соседнем селе|В этом районе|На нашей улице|В центре города|В новой части города|В старом квартале|У нас в посёлке",
+                    "недавно открыли|откроют|начали строить|решили открыть|хотят открыть|будут строить|планируют открыть|открыли",
+                    "школу|библиотеку|музей|больницу|кинотеатр|спортивный зал|детский сад|почтовое отделение",
+                    "рядом с парком|на месте старого рынка|у автобусной остановки|недалеко от станции",
+                    "на месте дома, снесённого в {0} году|на улице, которая появилась {1} лет назад");
+                yield break;
+            }
+            yield return Scene(level,
+                "My friends|My cousins|Two students|My neighbours|My sisters|My sons|My parents|My children",
+                "enjoy|love|like|miss|really enjoy|especially like|prefer|have taken up",
+                "swimming|singing|dancing|sailing|painting|hiking|running|fishing",
+                "in the summer|on Sunday mornings|in their spare time|at weekends",
+                "with a group of {1} friends|with a club founded in {0}");
+            yield return Scene(level,
+                "I|We|My friends and I|My cousins|Our neighbours|My sisters|My parents|My friends",
+                "found|saw|noticed|spotted|discovered|came across|stopped to look at|took a picture of",
+                "a tiny nest|an unusual stone|a silver coin|a sign|an old building|a little bird|a wooden bench|a small boat",
+                "on a walk by the river|during a visit to the island|on our way home|near the canal",
+                "during a visit to the island in {0}|on a trip to the coast in {0}");
+            yield return Scene(level,
+                "My sister|My son|My cousin|My neighbour|My friend|My aunt|My uncle|My brother",
+                "lives|studies|works|runs a small business|owns a flat|has a job|teaches music|is looking for a flat",
+                "in Dublin|in London|in Sydney|in Boston|in Chicago|in Bristol|in New York|in San Diego",
+                "near a university|in a quiet neighbourhood|close to the city centre|near a train station",
+                "in a building dating from {0}|about {1} minutes from the station");
+            yield return Scene(level,
+                "On Sundays|In summer|On Fridays|On sunny days|In winter|On Mondays|On Saturdays|In autumn",
+                "I like to|we like to|I often|we sometimes|my friends and I|my cousins|my friends|my sisters",
+                "go for a walk|visit a museum|visit an art gallery|go shopping|go cycling|play tennis|go for a run|go swimming",
+                "in the city|on the other side of town|before dinner|near my home",
+                "with a group of {1} people|with {1} other people");
+            yield return Scene(level,
+                "Our class|Our college|My team|Our group|My company|Our club|Our school|Our choir",
+                "is planning|is organising|is discussing|is considering|has announced|is arranging|is preparing for|has planned",
+                "a visit to London|a music festival|a fundraising event|a picnic|a trip to Italy|a film night|a charity walk|a concert",
+                "in the coming months|next year|in the spring|in June",
+                "for {1} guests|for a group of {1} students");
+            yield return Scene(level,
+                "In June|Last summer|In May|Last winter|In April|In July|In August|In September",
+                "I joined|we found|my sister joined|my friends joined|I discovered|my cousin joined|we joined|my friend joined",
+                "a swimming club|a sailing club|a singing group|a running club|a writing group|a film society|a hiking club|a dance group",
+                "in my town|for beginners|at a local university|near the city centre",
+                "with {1} members|with about {1} active members");
+            yield return Scene(level,
+                "I|We|My sister and I|My friends|Our students|My cousins|My sons|My sisters",
+                "made|bought|ordered|chose|brought|prepared|picked up|packed",
+                "some sandwiches|a fruit salad|a spinach pie|some biscuits|some pancakes|some muffins|some bread|a chocolate cake",
+                "for lunch|for the journey|for a picnic|on Sunday",
+                "for a group of {1} people|for a picnic with {1} friends");
+            yield return Scene(level,
+                "My cousin|My friend|My sister|My father|My aunt|My brother|My son|My neighbour",
+                "is reading|is writing|has written|is editing|is working on|is discussing|has just finished|is translating",
+                "a book|an article|a short story|an essay|a report|a series of articles|a column|a new book",
+                "about island life|about life in a small town|about music and society|about travelling in India",
+                "about life in India in {0}|about a journey of {1} miles");
+        }
+
         public static Func<Random, string>[] Prose(ContinuousKind kind, int level)
         {
             bool ru = kind == ContinuousKind.Russian;
             var notes = (ru ? RussianNotes : EnglishNotes)[level];
             return TypingPassageTheme.All.Select(scene => (Func<Random, string>)(r => scene.Sentence(r, ru, level)))
                 .Concat(new Func<Random, string>[] { r => notes[r.Next(notes.Length)] })
+                .Concat(EverydayScenes(ru, level))
                 .ToArray();
         }
 

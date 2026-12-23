@@ -1,6 +1,8 @@
 """Distinguish complete drills from coverage across many natural passages."""
 from contextlib import closing
 import os
+import re
+from statistics import mean
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -29,6 +31,7 @@ class AlphabetScope(unittest.TestCase):
                     self.assertFalse(alphabet.difference(text(name, 0, seed)), (name, seed))
                 for index in range(5):
                     self.assertFalse(alphabet.difference(text(name, 0, 0, round=index)), (name, index))
+            prior_length = {mode: 0, 'Bilingual': 0}
             for level in range(3):
                 for seed in range(20):
                     self.assertFalse(alphabet.difference(text("Words" + layout, level, seed)))
@@ -38,3 +41,13 @@ class AlphabetScope(unittest.TestCase):
                         samples = [text(name, level, seed, trueType=True) for seed in range(100)]
                         self.assertFalse(alphabet.difference("".join(samples)))
                         self.assertTrue(any(alphabet.difference(s) for s in samples))
+                        self.assertEqual(len(set(samples)), len(samples))
+                        self.assertNotRegex(" ".join(samples), r"[{}]| {2}| ,")
+                        sentences = [part for sample in samples for part in re.split(r"(?<=[.!?]) +", sample)
+                                     if not alphabet.isdisjoint(part)]
+                        self.assertGreater(mean(map(len, sentences)), prior_length[name])
+                        prior_length[name] = mean(map(len, sentences))
+                        if name == "Bilingual":
+                            self.assertGreater(len(set(sentences)), 26)
+                        elif level == 2:
+                            self.assertTrue(all(any(c.isdigit() for c in sample) for sample in samples))
