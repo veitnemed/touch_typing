@@ -11,7 +11,7 @@ internal sealed partial class PracticeService
         string mode = Bounded(Text(message, "mode"), 256, "Выберите упражнение или группу.");
         var max = scope switch
         {
-            "typing" => (level: 2, length: 5, timer: 4, variant: 0),
+            "typing" => (level: 2, length: 5, timer: 5, variant: 0),
             "shortcuts" => (level: 3, length: 2, timer: 0, variant: 2),
             "live" => (level: 2, length: 4, timer: 2, variant: 2),
             _ => throw new ArgumentException("Неизвестный раздел настроек.")

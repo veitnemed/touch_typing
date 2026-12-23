@@ -8,6 +8,28 @@ from platform_linux import Engine, EngineError
 
 
 class PlanTest(unittest.TestCase):
+    def test_half_minute_keeps_all_legacy_timer_indices(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
+            e = Engine(False)
+            try:
+                e.call("configure", platform="linux", layout="EN")
+                for timer, seconds in enumerate((0, 60, 180, 300, 600, 30)):
+                    e.call("mode-options", scope="typing", mode="WordsEN", timer=timer)
+                    pins = e.call("training-plan", action="pin", kind="typing", mode="WordsEN",
+                                  layout="EN", title="Слова")["pins"]
+                    self.assertEqual(pins[-1]["seconds"], seconds)
+                    self.assertEqual(len(pins), timer + 1)
+                for seconds in (30, 60):
+                    texts = set()
+                    for _ in range(3):
+                        state = e.call("typing-start", mode="WordsEN", layout="EN", seconds=seconds)
+                        self.assertEqual(state["timeLimit"], seconds)
+                        self.assertTrue(state["waitingForInput"])
+                        texts.add(state["after"])
+                    self.assertEqual(len(texts), 3)
+            finally:
+                e.close()
+
     def test_upgrade_and_restart(self):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform), TemporaryDirectory() as root, patch.dict(

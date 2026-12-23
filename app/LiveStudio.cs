@@ -597,7 +597,7 @@ namespace TouchTypingStudio
             items = items.GroupBy(item => item.Value).Select(group => group.First()).ToList();
             typingSelect = Select("Урок", items.ToArray(), selectedTyping, 305);
             typingLevel = Select("Сложность", PythonDifficultyNames, selectedTypingLevel, 145);
-            typingTime = Select("Таймер", new[] { "Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут" }, selectedTime, 135);
+            typingTime = Select("Таймер", new[] { "Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут", "30 секунд" }, selectedTime, 135);
             string[] cycleOptions = { "1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Без конца" };
             typingCycles = Select("Объём занятия", cycleOptions, selectedCycleChoice, 140);
             AutomationProperties.SetAutomationId(typingSelect, "TypingMode");
@@ -628,7 +628,7 @@ namespace TouchTypingStudio
                     volumeNote = "  ·  350–550 знаков в цикле";
                 summary.Text = typingSelect.SelectedItem + "  ·  " +
                     (index == 5 ? "Бесконечная печать" : cycleOptions[index]) + "  ·  " +
-                    new[] { "без таймера", "1 мин", "3 мин", "5 мин", "10 мин" }[Math.Max(0, typingTime.SelectedIndex)] +
+                    new[] { "без таймера", "1 мин", "3 мин", "5 мин", "10 мин", "30 с" }[Math.Max(0, typingTime.SelectedIndex)] +
                     volumeNote +
                     (mode == "Bilingual" || mode == "BilingualDigits" ? "  ·  " +
                         new[] { "короткие предложения", "предложения средней длины", "длинные предложения" }[Math.Max(0, typingLevel.SelectedIndex)] : "");
@@ -731,7 +731,7 @@ namespace TouchTypingStudio
                 Math.Max(0, typingTime.SelectedIndex));
             var recordGroups = new Dictionary<Tuple<int, int, int>, Data>();
             string layout = CurrentLayout(), selectedMode = Get(typingSelect);
-            var timerSeconds = new[] { 0, 60, 180, 300, 600 };
+            var timerSeconds = new[] { 0, 60, 180, 300, 600, 30 };
             foreach (var row in typingRows)
             {
                 var options = selected;
@@ -869,7 +869,7 @@ namespace TouchTypingStudio
             selectedTypingLevel = Math.Max(0, typingLevel.SelectedIndex);
             selectedTime = Math.Max(0, typingTime.SelectedIndex);
             selectedCycleChoice = Math.Max(0, typingCycles.SelectedIndex);
-            StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice, new[] { 0, 60, 180, 300, 600 }[selectedTime],
+            StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice, new[] { 0, 60, 180, 300, 600, 30 }[selectedTime],
                 !trueType && typingExamToggle.IsChecked == true, trueType, editorButton, editorScroll);
         }
 
@@ -899,7 +899,7 @@ namespace TouchTypingStudio
                 selectedCycleChoice = volume;
                 lastTypingExam = answer.B("isExam");
                 lastTrueType = answer.B("trueType");
-                selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, seconds));
+                selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600, 30 }, seconds));
                 if (rememberOrigin)
                 {
                     practiceOriginScroll = originScroll;
@@ -1811,7 +1811,7 @@ namespace TouchTypingStudio
                 StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit);
             }
             else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice,
-                new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam, trueType: lastTrueType);
+                new[] { 0, 60, 180, 300, 600, 30 }[selectedTime], lastTypingExam, trueType: lastTrueType);
         }
 
         private static string ShortcutReviewPosition(Data review)

@@ -2180,7 +2180,7 @@ class Studio(Gtk.Application):
                 volume = "без лимита" if pin["volume"] == 5 else f'{pin["volume"] + 1} цикл.'
                 parts = ["Печать", pin["layout"], PYTHON_LEVELS[level], volume, pin["codeLibrary"],
                          "True Type" if pin["trueType"] else "Экзамен" if pin["exam"] else "",
-                         f'{pin["seconds"] // 60} мин' if pin["seconds"] else ""]
+                         "30 с" if pin["seconds"] == 30 else f'{pin["seconds"] // 60} мин' if pin["seconds"] else ""]
             else:
                 title = (available if kind == "preset" else skills).get(mode)
                 parts = ["Набор" if kind == "preset" else "Команда",
@@ -4634,7 +4634,7 @@ class Studio(Gtk.Application):
         # Include its purpose in every choice, even when the options collapse.
         self.typing_level = dropdown([f"Сложность · {level}" for level in PYTHON_LEVELS])
         self.typing_time = dropdown([f"Таймер · {time}" for time in
-                                     ("Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут")])
+                                     ("Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут", "30 секунд")])
         self.typing_cycles = dropdown([f"Объём занятия · {size}" for size in
                                        ("1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Без конца")])
         self.typing_exam_toggle = self.exam_toggle()
@@ -4648,7 +4648,7 @@ class Studio(Gtk.Application):
         def summarize(*_):
             index = self.typing_cycles.get_selected()
             caption = ["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Бесконечная печать"][index]
-            timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин"][self.typing_time.get_selected()]
+            timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин", "30 с"][self.typing_time.get_selected()]
             mode, title = self.typing_options[self.typing_pick.get_selected()]
             self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
             level = PYTHON_LEVELS[self.typing_level.get_selected()]
@@ -5497,7 +5497,7 @@ class Studio(Gtk.Application):
     def refresh_typing_records(self, *_):
         def records_for(level, volume, timer):
             return self.call("typing-records", level=level, cycles=volume + 1 if volume < 5 else 0,
-                             infinite=volume == 5, seconds=[0, 60, 180, 300, 600][timer],
+                             infinite=volume == 5, seconds=[0, 60, 180, 300, 600, 30][timer],
                              layout=self.layout, courseOverview=True) or {}
         choices = self.typing_level.get_selected(), self.typing_cycles.get_selected(), self.typing_time.get_selected()
         records_by_options = {choices: records_for(*choices)}
@@ -5708,7 +5708,7 @@ class Studio(Gtk.Application):
                 self.remember_typing_origin("true-type" if true_type else "card", mode)
         exam_mode = (self.typing_exam_toggle.get_active() if exam_mode is None else exam_mode) or mode in self.typing_exams
         options = dict(mode=mode, level=self.typing_level.get_selected(), cycles=choice + 1 if choice < 5 else 0,
-                       infinite=choice == 5, seconds=[0, 60, 180, 300, 600][self.typing_time.get_selected()],
+                       infinite=choice == 5, seconds=[0, 60, 180, 300, 600, 30][self.typing_time.get_selected()],
                        layout=self.layout, examMode=exam_mode, trueType=true_type)
         options.update(replay or {})
         if mode == "CodeAssist":

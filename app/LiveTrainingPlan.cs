@@ -86,7 +86,7 @@ namespace TouchTypingStudio
                     description = "Печать · " + pin.S("layout") + " · " + PythonDifficultyNames[level] +
                         (volume == 5 ? " · без лимита" : " · " + (volume+1) + " цикл.") +
                         (pin.B("trueType") ? " · True Type" : pin.B("exam") ? " · Экзамен" : "") +
-                        (pin.I("seconds") > 0 ? " · " + pin.I("seconds") / 60 + " мин" : "") +
+                        (pin.I("seconds") == 30 ? " · 30 с" : pin.I("seconds") > 0 ? " · " + pin.I("seconds") / 60 + " мин" : "") +
                         (mode == "CodeAssist" ? " · " + pin.S("codeLibrary") : "");
                 var row = new DockPanel { Margin = new Thickness(0, 10, 0, 10) };
                 var actions = Stack(true);

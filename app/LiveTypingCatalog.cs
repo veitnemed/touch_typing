@@ -114,7 +114,7 @@ namespace TouchTypingStudio
                 selectedCycleChoice = Math.Max(0, answer.I("cycles") - 1);
                 lastTypingExam = false;
                 lastTrueType = answer.B("trueType");
-                selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, answer.I("timeLimit")));
+                selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600, 30 }, answer.I("timeLimit")));
                 practiceCatalog = TypingPage;
                 practiceOriginButton = null;
                 practiceOriginScroll = 0;

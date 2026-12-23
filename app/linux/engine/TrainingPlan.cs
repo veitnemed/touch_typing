@@ -28,7 +28,7 @@ internal sealed partial class PracticeService
                     var options = p.ModeOptions?.Find(x => x.Scope == "typing" && x.Mode == mode);
                     pin.Level = Math.Clamp(options?.Level ?? 0, 0, 2);
                     pin.Volume = Math.Clamp(options?.Length ?? 0, 0, 5);
-                    pin.Seconds = new[] { 0, 60, 180, 300, 600 }[Math.Clamp(options?.Timer ?? 0, 0, 4)];
+                    pin.Seconds = new[] { 0, 60, 180, 300, 600, 30 }[Math.Clamp(options?.Timer ?? 0, 0, 5)];
                     pin.Layout = Text(message, "layout") == "EN" ? "EN" : "RU";
                     if (mode == "CodeAssist") pin.CodeLibrary = PythonCompletion.Library(p.TypingCodeLibrary);
                     else
