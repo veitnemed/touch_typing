@@ -6735,6 +6735,8 @@ class Studio(Gtk.Application):
             destination = "К наборам" if self.shortcut_preset else "К сочетаниям"
         elif staged_exam:
             destination = "К экзаменам"
+        elif origin == "plan":
+            destination = "К плану"
         elif origin == "progress":
             destination = "К прогрессу"
         elif origin in ("editor", "editor-true-type"):
