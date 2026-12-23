@@ -292,7 +292,7 @@ jobs:
           if-no-files-found: error
 
   linux-wayland:
-    if: github.ref_type == 'tag' || startsWith(github.ref_name, 'release/verified-v') || github.ref_name == 'main' || github.ref_name == 'development/live-precision-34' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || startsWith(github.ref_name, 'release/verified-v') || github.ref_name == 'main' || github.ref_name == 'development/live-precision-34' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/training-plan')
     needs: build
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -384,7 +384,7 @@ jobs:
   windows:
     # Windows GUI checks are a separate opt-in diagnostic. Release qualification
     # uses the actual GTK package on Ubuntu and verifies the cross-built ZIP.
-    if: github.event_name == 'workflow_dispatch' && inputs.windows_ui
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_ui || (github.event_name == 'push' && github.ref == 'refs/heads/codex/training-plan')
     needs: build
     strategy:
       fail-fast: false
