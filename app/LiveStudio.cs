@@ -469,7 +469,7 @@ namespace TouchTypingStudio
             typingSession.Reset();
             referenceHeader.Visibility = Visibility.Visible;
             SetReferenceLessonCaption(false);
-            MinWidth = 748;
+            MinWidth = next == TypingPage || next == PlanPage || next == HotkeysPage ? 720 : 748;
             MinHeight = 540;
             typingAttemptLanguage = null;
             if (page == DashboardPage && (next == LivePage || next == HotkeysPage || next == TypingPage ||

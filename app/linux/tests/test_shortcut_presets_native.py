@@ -137,6 +137,16 @@ class PresetsWindow(ShortcutCatalogWindow):
                    for start, edit in self.preset_cards.values())
         assert self.preset_card(editing).has_css_class("shortcut-set-card")
         catalog = self.call("shortcut-presets")
+        if hasattr(self, "build_plan"):
+            title = next(item["title"] for item in catalog["presets"] if item["id"] == "editing")
+            pin = editing.get_parent().get_last_child()
+            assert pin.get_tooltip_text() == "Добавить в «Мой план» · " + title
+            assert pin.get_focusable() and pin.get_mapped()
+            for _ in range(2):
+                yield from self.activate_button(pin)
+            saved, = self.call("training-plan")["pins"]
+            assert (saved["kind"], saved["mode"], saved["title"]) == ("preset", "editing", title)
+            assert not self.call("training-plan", action="remove", key=saved["key"])["pins"]
         configurable_length = "sessionLength" in catalog
         if updated_theme:
             assert button_named(self.page, "Экзамен", Gtk.CheckButton) is None

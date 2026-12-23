@@ -2115,11 +2115,73 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    public struct DisplayMode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string DeviceName;
+        public short SpecVersion, DriverVersion, Size, DriverExtra;
+        public int Fields, PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+        public short LogPixels;
+        public int BitsPerPixel, Width, Height, DisplayFlags, Frequency, ICMMethod, ICMIntent,
+            MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+    static extern bool EnumDisplaySettings(string device, int index, ref DisplayMode mode);
+    [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+    public static extern int ChangeDisplaySettings(ref DisplayMode mode, int flags);
+    public static DisplayMode ReadMode(int index) {
+        var result = new DisplayMode();
+        result.Size = (short)Marshal.SizeOf(typeof(DisplayMode));
+        return EnumDisplaySettings(null, index, ref result) ? result : default(DisplayMode);
+    }
+
+    private static void CheckCollageDisplay()
+    {
+        // Only the disposable hosted session may temporarily change resolution.
+        // Never change the registry. Restore the original display even on failure.
+        DisplayMode original = ReadMode(-1);
+        bool changed = false;
+        try
+        {
+            if (original.Size != 0 && (original.Width < 1140 || original.Height < 790) &&
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted")
+            {
+                for (int i = 0; i < 4096; i++)
+                {
+                    var mode = ReadMode(i);
+                    if (mode.Size == 0) break;
+                    if (mode.Width < 1200 || mode.Height < 790 || mode.BitsPerPixel != original.BitsPerPixel) continue;
+                    if (ChangeDisplaySettings(ref mode, 2) != 0 || ChangeDisplaySettings(ref mode, 0) != 0) continue;
+                    changed = true;
+                    Wait(2000);
+                    Focus();
+                    break;
+                }
+            }
+            CheckCollage();
+        }
+        finally
+        {
+            if (changed)
+            {
+                Check(ChangeDisplaySettings(ref original, 0) == 0, "restore hosted display");
+                Wait(2000);
+                Focus();
+                TypingProofClient.Fit(app, trainer);
+            }
+        }
+    }
+
     private static void CollageFrames(string name)
     {
-        foreach (int width in new[] { 1140, 720 })
+        var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+        int wide = Math.Min(1140, area.Width - 16);
+        Check(wide >= 960 && area.Height >= 640, "two distinct physical viewports fit the owned display");
+        foreach (int width in new[] { wide, 720 })
         {
-            ResizeOwnedEditorClient(width, width == 720 ? 600 : 710, true);
+            ResizeOwnedEditorClient(width, width == 720 ? 600 : Math.Min(710, area.Height - 10), true);
             CaptureReferenceFrame("collage-" + name + "-" + width);
         }
         TypingProofClient.Fit(app, trainer);
@@ -2133,6 +2195,9 @@ internal static partial class LiveUiSmoke
         const string reading = "lesson:reading-ru-words";
         RevealTypingCatalogItem("Pin-typing-" + reading);
         CollageFrames("catalog");
+        Invoke("TypingPractice-EN");
+        CollageFrames("catalog-en");
+        Invoke("TypingPractice-RU");
         foreach (string mode in new[] { reading, reading, "Project" })
         {
             RevealTypingCatalogItem("Pin-typing-" + mode, fullyVisible: true);
@@ -2154,6 +2219,13 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("collage-names");
         Invoke("PracticeStop");
         Until(delegate { return Exists("Plan-down-0"); }, "names return to plan");
+        Invoke("Plan-start-2");
+        Until(delegate { return Visible("ShortcutCount"); }, "preset uses shortcut trainer");
+        Key("F10");
+        Until(delegate { return Visible("ShortcutChoose"); }, "shortcut result in plan");
+        CollageFrames("shortcut-result");
+        Invoke("ShortcutChoose");
+        Until(delegate { return Visible("Plan-down-0"); }, "shortcut result returns to plan");
         Invoke("Plan-down-0");
         Invoke("Plan-true-1");
         Until(delegate { return Visible("TypingCount") && Name("TypingLayoutLabel").Contains("True Type"); }, "alternate start");
@@ -3010,7 +3082,7 @@ internal static partial class LiveUiSmoke
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
-            if (applicationVersion >= new Version(3, 5, 0)) CheckCollage();
+            if (applicationVersion >= new Version(3, 5, 0)) CheckCollageDisplay();
             CheckHotkeyCatalog(updatedPractice);
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");

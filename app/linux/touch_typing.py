@@ -2883,6 +2883,7 @@ class Studio(Gtk.Application):
             metrics.set_halign(Gtk.Align.CENTER)
             pin = button("+", lambda p=preset: self.pin_exercise("preset", p["id"], p["title"]), "reference-quiet")
             bind_name(pin, "В план · " + preset["title"])
+            pin.set_tooltip_text("Добавить в «Мой план» · " + preset["title"])
             pin.set_sensitive(start.get_sensitive())
             names = button("Названия команд", lambda m=preset["id"]: self.start_names("preset:" + m), "card-names")
             names.set_sensitive(bool(count))

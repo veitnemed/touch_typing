@@ -173,6 +173,8 @@ namespace TouchTypingStudio
                 if (!SystemParameters.HighContrast)
                 {
                     title.Foreground = exams ? LilacAccent : practice ? WarmAccent : TerminalInk();
+                    practiceLanguageGroup.Background = WarmPanel;
+                    practiceLanguageGroup.BorderBrush = WarmEdge;
                     sectionGroup.Background = exams ? LilacPanel : practice ? WarmPanel : ArcadePanelFill;
                     sectionGroup.BorderBrush = exams ? LilacEdge : practice ? WarmEdge : ArcadePanelEdge;
                 }
