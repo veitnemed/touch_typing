@@ -15,8 +15,11 @@ class PresetsWindow(ShortcutCatalogWindow):
     def preset_card(self, start):
         row = start.get_parent()
         if hasattr(self, "build_plan"):
-            pin = start.get_next_sibling()
-            assert pin.get_label() == "В план" and pin.get_sensitive() == start.get_sensitive()
+            names = start.get_next_sibling()
+            assert names.get_label() == "Названия команд" and names.get_sensitive() == start.get_sensitive()
+            pin = names.get_next_sibling()
+            assert pin.get_label() == "+" and pin.get_sensitive() == start.get_sensitive()
+            assert pin.get_next_sibling() is None
             return row.get_parent()
         return row
 
