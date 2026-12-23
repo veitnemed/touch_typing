@@ -347,17 +347,18 @@ internal static class AppUpdateTests
             "update and headless probes preserve the training profile");
     }
 
-    // Used only by the isolated X11 installation test. The release bytes and
+    // Used only by isolated desktop installation tests. The release bytes and
     // their checks go through the normal updater. The network is a fixture.
-    private static async Task StageLinux(string archive, string previous, string number, string root)
+    private static async Task StageUpgrade(string archive, string previous, string number, string root)
     {
-        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(root) || Path.Exists(root) ||
+        bool windows = OperatingSystem.IsWindows();
+        if (!Path.IsPathFullyQualified(root) || Path.Exists(root) ||
             AppUpdate.VersionNumber(previous) >= AppUpdate.VersionNumber(number))
-            throw new ArgumentException("Expected a fresh Linux test directory and a newer release.");
-        var remote = new Remote(false, number) { Payload = File.ReadAllBytes(archive) };
+            throw new ArgumentException("Expected a fresh test directory and a newer release.");
+        var remote = new Remote(windows, number) { Payload = File.ReadAllBytes(archive) };
         Check(Path.GetFileName(archive) == remote.Name, "upgrade fixture uses the selected package");
         using var client = new HttpClient(remote);
-        var updater = new UpdateInstallation(root, false, new GithubRelease(client));
+        var updater = new UpdateInstallation(root, windows, new GithubRelease(client));
         JsonElement last = default;
         await AppUpdate.Execute(["download", previous, number], updater,
             value => last = JsonSerializer.SerializeToElement(value), Token);
@@ -372,8 +373,8 @@ internal static class AppUpdateTests
         {
             if (args is ["--verify-package", var archive, var version, .. var baselines])
                 await VerifyPackage(archive, version, sandbox.FullName, baselines);
-            else if (args is ["--stage-linux-upgrade", var package, var previous, var number, var root])
-                await StageLinux(package, previous, number, root);
+            else if (args is ["--stage-linux-upgrade" or "--stage-native-upgrade", var package, var previous, var number, var root])
+                await StageUpgrade(package, previous, number, root);
             else if (args.Length == 0)
             {
                 var history = UpdateHistory(new Version(2, 8, 14));

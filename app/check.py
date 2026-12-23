@@ -220,6 +220,10 @@ def check_release(archive, baselines, baseline_dir):
         raise ValueError("Укажите хотя бы один прошлый стабильный архив или --baseline-dir.")
     subprocess.run([*command, "--no-build", "--", "--verify-package", str(archive), version, *map(str, baselines)],
                    cwd=ROOT, check=True)
+    if (platform.system() == "Windows" and os.environ.get("WINDOWS_SUITE") == "desktop"
+            and baseline_dir and version == "3.5.0"):
+        subprocess.run([sys.executable, "-B", TESTS / "plan_upgrade.py", baseline_dir, archive, version],
+                       cwd=ROOT, check=True)
 
 
 def main():

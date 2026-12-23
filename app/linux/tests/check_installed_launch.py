@@ -16,6 +16,7 @@ import tempfile
 from time import monotonic, sleep
 from xml.etree import ElementTree
 
+from plan_upgrade import plan_profile
 import cairo
 from Xlib import X, XK, Xatom, display, error
 from Xlib.ext import xtest
@@ -232,6 +233,8 @@ def main(current, baselines, proof):
             starter, menu, desktop = install(old, previous, env)
             original = menu.read_bytes()
             preset = presets(starter, env, save=True)
+            if version(old) == '3.4.14':
+                plan_profile(starter.parent, env, seed=True)
             prior = 0
             with launch(server, desktop, env, starter) as window:
                 start = picture(window, proof / "previous.png")
@@ -265,6 +268,8 @@ def main(current, baselines, proof):
                 assert saved_transitions(env) == prior
                 assert menu.read_bytes() == desktop.read_bytes() == original
                 assert presets(updated, env) == preset
+                if version(old) == '3.4.14':
+                    plan_profile(updated.parent, env, remove=visit == 2)
             print("PASS old desktop and menu, installed handoff, relaunch, preserved preset",
                   version(old), "->", version(current), flush=True)
     finally:
