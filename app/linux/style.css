@@ -2611,3 +2611,17 @@ window.save-dialog:not(.light-dialog) button.suggested-action { background: #433
 window.save-dialog:not(.light-dialog) button.suggested-action:hover { background: #554878; }
 window.save-dialog.light-dialog button.suggested-action { background: #d7c8f5; border-color: #83729b; color: #36234f; }
 window.save-dialog.light-dialog button.suggested-action:hover { background: #c9b8ec; }
+
+.arcade-window:not(.reference-light) .amber-result button.reference-quiet {
+  background: #39291d; border-color: #957047; color: #fff2de;
+}
+.arcade-window:not(.reference-light) .amber-result button.reference-quiet:hover { background: #503823; }
+.arcade-window:not(.reference-light) .typing-languages.practice-filter {
+  background: @practice_panel; border-color: @practice_edge;
+}
+.arcade-window:not(.reference-light) .practice-filter button.typing-language-choice.selected {
+  background: @practice_spot; color: #291a0d;
+}
+.arcade-window:not(.reference-light) .practice-filter button.typing-language-choice:focus-visible {
+  outline-color: @practice_spot;
+}

@@ -173,13 +173,17 @@ def result_stat(name, value, tone, icon="", detail=""):
     number.set_xalign(.5)
     number.set_ellipsize(Pango.EllipsizeMode.END)
     number.set_tooltip_text(str(value))
-    add(tile, number, header)
+    body = box(gap=3)
+    body.set_vexpand(True)
+    body.set_valign(Gtk.Align.CENTER)
+    add(body, number, header)
+    tile.append(body)
     if detail:
         subvalue = text(detail, "reference-stat-label")
         subvalue.set_xalign(.5)
         if tone == "speed" and name == "Слов/мин":
             subvalue.set_tooltip_text("Одно условное слово — пять знаков.")
-        tile.append(subvalue)
+        body.append(subvalue)
     return tile
 
 

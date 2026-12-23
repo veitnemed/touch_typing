@@ -694,16 +694,18 @@ internal static partial class LiveUiSmoke
         if (restoreSideAnimation)
         {
             Invoke("PracticePause");
-            Until(delegate { return Visible("PracticeSideAnimation"); }, "side animation is available during a workout pause");
-            Check(Find("PracticeSideAnimation").Current.ItemStatus == "выключена", "the lesson uses the persisted setting");
-            Find("PracticeSideAnimation").SetFocus();
-            Key("Space");
-            Until(delegate { return Find("PracticeSideAnimation").Current.ItemStatus == "включена"; },
-                "the pause control can be activated with the keyboard without resuming the lesson");
-            Key("Space");
-            Until(delegate { return Find("PracticeSideAnimation").Current.ItemStatus == "выключена"; },
-                "the learner turns off side animation without leaving the lesson");
-            Invoke("PracticePauseResume");
+            Until(delegate { return Visible("PracticePauseTitle"); }, "pause dialog");
+            Check(!Visible("PracticeSideAnimation"), "animation belongs in settings");
+            foreach (var pair in new[] { "Right:Restart", "Down:Finish", "Left:Restart", "Up:Resume" })
+            {
+                string[] step = pair.Split(':');
+                Key(step[0]);
+                Until(delegate { return Find("PracticePause" + step[1]).Current.HasKeyboardFocus; }, pair);
+            }
+            CaptureReferenceFrame("practice-pause-arrows");
+            Key("Enter");
+            Until(delegate { return !Visible("PracticePauseTitle"); }, "Enter resumes");
+
         }
         uint process;
         uint thread = GetWindowThreadProcessId(trainer, out process);
@@ -1741,9 +1743,8 @@ internal static partial class LiveUiSmoke
             "typing replay starts at the first key");
         if (hasTypingThemes) ExpectTypingTheme("EN");
         Key("Esc");
-        Until(delegate { return Visible("PracticePauseBack"); }, "history replay can be paused");
-        Check(Name("PracticePauseBack") == "К занятиям", "typing replay goes back to exercise history");
-        Invoke("PracticePauseBack");
+        Until(delegate { return Visible("PracticePauseTitle"); }, "history replay can be paused");
+        Key("Esc");
         Until(delegate { return Visible("PracticeHistory"); }, "leaving replay returns to its list");
 
         const string live = "PracticeReplay-live/ubuntu/chrome/exam//0/exam";
@@ -1765,8 +1766,8 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("ShortcutTape") && Name("ShortcutCount") == "0/16"; },
             "keyboard preset replay retains the volume and starts from zero");
         Key("Esc");
-        Until(delegate { return Visible("PracticePauseBack"); }, "shortcut replay pause");
-        Invoke("PracticePauseBack");
+        Until(delegate { return Visible("PracticePauseTitle"); }, "shortcut replay pause");
+        Key("Esc");
         Until(delegate { return Visible("PracticeHistory"); }, "shortcut replay returns to exercise history");
     }
 

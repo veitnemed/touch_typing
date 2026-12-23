@@ -103,7 +103,7 @@ namespace TouchTypingStudio
             focusPauseSession = null;
         }
         private FrameworkElement practiceBody;
-        private Button practiceResume, armedPauseAction;
+        private Button practiceResume, practiceRestart, practiceFinish, armedPauseAction;
         private Key armedPauseKey;
 
         private static Button PauseAction(string title, Action action, string id, bool primary = false, bool quiet = false)
@@ -179,7 +179,6 @@ namespace TouchTypingStudio
                 OpenLiveAircheckFromPause(archive, delegate { return labActive && paused && ReferenceEquals(center.Content, overlay); });
             }, "LabPauseArchive", quiet: true);
             extra.Children.Add(archive);
-            extra.Children.Add(BuildPauseAnimationControl());
             var panel = BuildPausePanel("Пауза", "LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
                 resume, labPauseNotice, extra, back, restart, finish);
             overlay.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -198,11 +197,10 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
             string back = "В каталог";
-            var practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
-            var practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
-            var practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
+            practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
+            practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
             practicePause.Children.Add(BuildPausePanel("Пауза", "PracticePauseTitle", "Пробел — продолжить  ·  Esc — " + back.ToLowerInvariant(),
-                practiceResume, null, BuildPauseAnimationControl(), practiceBack, practiceRestart, practiceFinish));
+                practiceResume, null, null, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();
         }
@@ -221,7 +219,7 @@ namespace TouchTypingStudio
             practiceSurface.Children.Remove(practicePause);
             practicePause = null;
             wallpaper.Opacity = 1;
-            armedPauseAction = practiceResume = null;
+            armedPauseAction = practiceRestart = practiceFinish = practiceResume = null;
             practiceBody.IsEnabled = true;
             practiceBody.Focus();
         }
@@ -234,6 +232,14 @@ namespace TouchTypingStudio
             if (mods != ModifierKeys.None || e.IsRepeat) return;
             if (!typingSaveFailed)
             {
+                if (input == Key.Left || input == Key.Right || input == Key.Up || input == Key.Down)
+                {
+                    var actions = new[] { practiceResume, practiceRestart, practiceFinish };
+                    int index = Array.IndexOf(actions, Keyboard.FocusedElement as Button);
+                    int delta = input == Key.Left || input == Key.Up ? -1 : 1;
+                    actions[index < 0 ? 0 : (index + delta + actions.Length) % actions.Length].Focus();
+                    return;
+                }
                 if (input == Key.Escape) { EndPracticeSession(false); return; }
                 if (key == EndKey()) { FinishSession(); return; }
                 if (key == PracticePauseAlternate()) { TogglePause(); return; }

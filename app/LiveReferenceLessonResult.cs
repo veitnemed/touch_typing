@@ -202,7 +202,7 @@ namespace TouchTypingStudio
                 StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center });
             var unitText = ReferenceLabel(unit, 12, ReferenceMuted, false);
             if (explanation != null) unitText.ToolTip = explanation;
-            unitText.MinHeight = unitText.LineHeight;
+            unitText.Visibility = unit.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             unitText.TextAlignment = TextAlignment.Center;
             stack.Children.Add(unitText);
             var frame = ArcadeCardPanel(stack, fill: WarmPanel, edge: WarmEdge);

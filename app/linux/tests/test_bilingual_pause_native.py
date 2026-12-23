@@ -168,8 +168,11 @@ class BilingualPause(NativeMixed):
         self.pause_live()
         assert self.window.get_focus() is self.practice_resume
         yield from self.chord("Shift+Tab")
-        assert self.window.get_focus() is self.practice_side_animation
-        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_finish
+        for key, expected in (("Right", self.practice_resume), ("Down", self.practice_restart),
+                              ("Left", self.practice_resume), ("Up", self.practice_finish)):
+            yield from self.chord(key)
+            assert self.window.get_focus() is expected
         assert self.window.get_focus() is self.practice_finish
         yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"

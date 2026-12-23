@@ -2580,10 +2580,8 @@ class Studio(Gtk.Application):
             self.practice_resume = button("Продолжить", resume, "reference-primary")
             self.practice_restart = button("Начать сначала", self.restart_practice)
             self.practice_finish = button("Завершить", self.finish_typing if page == "typing" else self.stop)
-            self.practice_side_animation = self.pause_animation_control(effects)
             self.practice_pause_layer.append(pause_panel(self.practice_resume, "в каталог",
-                                                         self.practice_restart, self.practice_finish,
-                                                         footer=self.practice_side_animation))
+                                                         self.practice_restart, self.practice_finish))
             self.practice_pause_layer.set_visible(False)
             self.typing_recovery_view = TypingRecoveryView() if page == "typing" else None
             if self.typing_recovery_view is not None:
@@ -4354,11 +4352,12 @@ class Studio(Gtk.Application):
                 else:
                     self.navigate(self.practice_page(self.workout))
                 return True
-            if key == "Tab" and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
-                                                Gdk.ModifierType.SUPER_MASK):
-                actions = (self.practice_resume, self.practice_restart, self.practice_finish, self.practice_side_animation)
+            if ((key == "Tab" and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
+                                                  Gdk.ModifierType.SUPER_MASK)) or
+                    (bare and key in ("Left", "Right", "Up", "Down"))):
+                actions = (self.practice_resume, self.practice_restart, self.practice_finish)
                 focused = self.window.get_focus()
-                backwards = bool(modifiers & Gdk.ModifierType.SHIFT_MASK)
+                backwards = key in ("Left", "Up") or bool(modifiers & Gdk.ModifierType.SHIFT_MASK)
                 target = (actions[(actions.index(focused) + (-1 if backwards else 1)) % len(actions)]
                           if focused in actions else actions[-1 if backwards else 0])
                 self.window.set_focus_visible(True)
@@ -4366,7 +4365,8 @@ class Studio(Gtk.Application):
                 return True
             if key in ("Enter", "NumEnter", "Space"):
                 focused = self.window.get_focus()
-                if bare and focused in (self.practice_restart, self.practice_finish, self.practice_side_animation):
+                if bare and (focused in (self.practice_restart, self.practice_finish) or
+                             (focused is self.practice_resume and key != "Space")):
                     self.control_keycodes.add(keycode)
                     self.practice_pause_armed = (keycode, focused)
                     return True
@@ -4786,6 +4786,7 @@ class Studio(Gtk.Application):
         tabs = row(7, "typing-section-tabs")
         self.course_languages, course_choices = self.make_typing_language_switch("Раскладка курса")
         self.practice_languages, self.practice_language_buttons = self.make_typing_language_switch("Раскладка практики")
+        self.practice_languages.add_css_class("practice-filter")
         heading = catalog_heading("Печать", tabs)
         self.typing_heading = heading.get_first_child()
         self.typing_prep.append(heading)

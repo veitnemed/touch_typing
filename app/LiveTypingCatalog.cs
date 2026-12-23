@@ -191,7 +191,15 @@ namespace TouchTypingStudio
                 }
                 foreach (var pair in languageButtons) SetTypingLanguageState(pair.Value, pair.Key == typingCourseLanguage);
                 string practiceLayout = TypingPracticeLayout();
-                foreach (var pair in practiceLanguageButtons) SetTypingLanguageState(pair.Value, pair.Key == practiceLayout);
+                foreach (var pair in practiceLanguageButtons)
+                {
+                    SetTypingLanguageState(pair.Value, pair.Key == practiceLayout);
+                    if (!SystemParameters.HighContrast && pair.Key == practiceLayout)
+                    {
+                        pair.Value.Background = WarmAction;
+                        pair.Value.Foreground = WarmActionInk;
+                    }
+                }
 
                 if (section == "exams")
                 {
