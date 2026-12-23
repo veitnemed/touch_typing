@@ -461,7 +461,7 @@ internal sealed partial class PracticeService
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
                     ErrorPauseSetting(message), Flag(message, "trueType"), verifyExamTime.HasValue ? () => verifyExamTime.Value : null,
-                    RequestedCodeLibrary(message, "codeLibrary"), CommandNames(typingMode));
+                    RequestedCodeLibrary(message, "codeLibrary"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -772,6 +772,7 @@ internal sealed partial class PracticeService
             examMode: Flag(message, "examMode"));
         shortcutReplay = new ShortcutReplayRecord { Ids = selection.Select(skill => skill.Id).Order(StringComparer.Ordinal).ToArray(),
             Level = tier, Auto = Flag(message, "auto"), Studied = study, Limit = run.Limit, ExamMode = run.ExamMode };
+        run.NamesOnly = Flag(message, "namesOnly");
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
@@ -781,11 +782,13 @@ internal sealed partial class PracticeService
         if (run == null) return null;
         return new
         {
-            skill = run.VisibleSkill, run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
+            skill = run.VisibleSkill, run.NamesOnly, status = run.NamesOnly ? "" : run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
             run.NeedsSystem, run.Activity, run.ExitKey, run.PreviewKey, scene = run.SceneRow, run.VerifiedScene, run.Step,
-            run.StepToken, run.InputMode, targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
+            run.StepToken, run.InputMode,
+            reservedControls = run.NamesOnly ? run.InputKeys.Split('+').Where(k => k is "F4" or "F7" or "F8" or "F10" or "F11" or "F12").ToArray() : null,
+            targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
             acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper, run.CanVerifyNativeLayout,
-            substituteKeys = run.ExamMode ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
+            substituteKeys = run.ExamMode || run.NamesOnly ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
             run.Preset, run.PresetTitle, run.HighlightMistakeKey, shortcutReview = run.Review?.Progress(run.Solved),
             run.ExamMode, examStepErrors = run.Exam?.StepErrors ?? 0, examHintsUsed = run.Exam?.HintsUsed ?? 0,
             examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,

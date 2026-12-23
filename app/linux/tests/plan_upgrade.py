@@ -122,7 +122,7 @@ def windows_handoff(baselines, archive, version):
                     # that its child stays alive. Closing early causes fallback to the
                     # old EXE, leaving the original engine loaded during cleanup.
                     if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) {
-                        throw '3.4.14 did not complete the handoff to 3.5.0'
+                        throw '3.4.14 did not complete the handoff to the new version'
                     }
                     $p.Refresh()
                     if ($p.HasExited -or !$p.MainWindowHandle) { throw 'Updated window did not survive handoff' }
@@ -142,7 +142,7 @@ def windows_handoff(baselines, archive, version):
                     $owned += Join-Path (Split-Path -Parent $exe) 'engine/TouchTyping.Engine.exe'
                 }
                 $leaks = @()
-                Get-Process -Name 'Nabirashka-3.4.14','Nabirashka-3.5.0','TouchTyping.Engine' -ErrorAction SilentlyContinue |
+                Get-Process -Name 'Nabirashka-3.4.14',([IO.Path]::GetFileNameWithoutExtension($env:PLAN_TARGET)),'TouchTyping.Engine' -ErrorAction SilentlyContinue |
                     Where-Object { $_.Path -in $owned } | ForEach-Object {
                         $process = $_
                         if (!$process.WaitForExit(5000)) {

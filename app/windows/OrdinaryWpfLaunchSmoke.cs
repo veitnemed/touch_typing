@@ -2243,9 +2243,12 @@ internal static partial class LiveUiSmoke
         CollageFrames("plan");
         RevealTypingCatalogItem("Names-preset:vscode");
         Invoke("Names-preset:vscode");
-        Until(delegate { return Visible("TypingCount") && Visible("TypingTape"); }, "names use typing");
+        Until(delegate { return Visible("ShortcutCount") && Visible("ShortcutInstruction"); }, "names use shortcuts");
+        CheckRecallView();
         CollageFrames("names");
         Invoke("PracticeStop");
+        Until(delegate { return Visible("ShortcutChoose"); }, "preset recall result");
+        Invoke("ShortcutChoose");
         Until(delegate { return Exists("Plan-down-0"); }, "names return to plan");
         Invoke("Plan-start-2");
         Until(delegate { return Visible("ShortcutCount"); }, "preset uses shortcut trainer");
@@ -2285,7 +2288,61 @@ internal static partial class LiveUiSmoke
             Invoke(last);
             Until(delegate { return !Exists(last); }, "remove one whole card");
         }
+        CheckRecallCommands();
         Console.WriteLine("PASS ordinary WPF collage, both sizes, alternate starts and removal");
+    }
+
+    private static void CheckRecallView()
+    {
+        Check(!Visible("ShortcutTape") && !Visible("ShortcutKeyboard") && !Visible("ShortcutToggleKeyboard") &&
+            !Visible("ShortcutToggleHands") && !Visible("ShortcutToggleMistakes") && !Visible("TypingTape") &&
+            Name("ShortcutInstruction").Length > 0 && !Name("ShortcutInstruction").Contains("+"),
+            "only the action is displayed, with no target or aids");
+    }
+
+    private static void CheckRecallCommands()
+    {
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutGroups"); }, "Hotkeys before recall");
+        Invoke("ShortcutGroups");
+        foreach (string id in new[] { "edit-undo", "code-open-folder" })
+        {
+            bool simple = id == "edit-undo";
+            string title = simple ? "Отменить последнее изменение" : "Открыть папку проекта";
+            string button = "Names-command:" + id;
+            Until(delegate { return Visible("ShortcutSearch"); }, "command catalog before recall");
+            ((ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
+            Until(delegate { return Visible(button); }, "recall action for " + id);
+            if (simple) ClickArcadeAction(Find(button));
+            else { Find(button).SetFocus(); Key("Enter"); }
+            Until(delegate { return Visible("ShortcutInstruction") && Name("ShortcutInstruction") == title; }, "action before answer");
+            CheckRecallView();
+            CaptureReferenceFrame("collage-recall-" + id);
+            Chord("RCtrl+J");
+            Until(delegate { return Visible("ShortcutRecallError"); }, "wrong chord gives neutral feedback");
+            Check(Name("ShortcutCount").StartsWith("0/"), "wrong shortcut did not advance");
+            CheckRecallView();
+            CaptureReferenceFrame("collage-recall-error-" + id);
+            if (!simple)
+            {
+                Chord("LCtrl+K");
+                Check(Name("ShortcutCount").StartsWith("0/"), "first stroke alone is insufficient");
+                CheckRecallView();
+                CaptureReferenceFrame("collage-recall-next-part");
+            }
+            Chord(simple ? "RCtrl+Z" : "LCtrl+O");
+            Until(delegate { return Name("ShortcutCount").StartsWith("1/"); }, "real shortcut advances " + id);
+            Key("F10");
+            Until(delegate { return Visible("ShortcutRepeat"); }, "recall result");
+            CaptureReferenceFrame("collage-recall-result-" + id);
+            Invoke("ShortcutRepeat");
+            Until(delegate { return Visible("ShortcutCount") && Name("ShortcutCount").StartsWith("0/") &&
+                Name("ShortcutInstruction") == title; }, "repeat in recall mode");
+            CheckRecallView();
+            Key("F10");
+            Until(delegate { return Visible("ShortcutChoose"); }, "finish retry");
+            Invoke("ShortcutChoose");
+        }
     }
 
     private static void CheckHotkeyCatalog(bool compactPresetControls)

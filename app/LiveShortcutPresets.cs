@@ -109,7 +109,7 @@ namespace TouchTypingStudio
                 footer.Children.Add(pin);
                 footer.Children.Add(start);
                 contents.Children.Add(footer);
-                var names = NamesButton("preset:" + id, 0);
+                var names = NamesButton("preset:" + id, delegate { StartShortcutPreset(id, 0, true); });
                 names.IsEnabled = start.IsEnabled;
                 contents.Children.Add(names);
                 var card = ArcadeCardPanel(contents, fill: ShortcutPresetFill, edge: PlumEdge);
@@ -162,10 +162,10 @@ namespace TouchTypingStudio
             return count + " " + suffix;
         }
 
-        private void StartShortcutPreset(string id, int previousLength = 0)
+        private void StartShortcutPreset(string id, int previousLength = 0, bool namesOnly = false)
         {
             if ((active && practicePause == null) || !EnsureMenuEngine()) return;
-            var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "limit", previousLength);
+            var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "limit", previousLength, "namesOnly", namesOnly);
             if (!answer.Exists) return;
             lastShortcutPreset = id;
             lastShortcutPresetLength = answer.I("limit");

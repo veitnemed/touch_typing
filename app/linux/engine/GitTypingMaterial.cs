@@ -130,22 +130,6 @@ internal static class GitTypingMaterial
     internal static Func<Random, string>[] Blocks(string mode, int level) =>
         (mode == BasicsMode ? Basics : Advanced)[Math.Clamp(level, 0, 2)];
 
-    internal static string[] Names(string mode, int level, Random random)
-    {
-        var names = new List<string>();
-        foreach (var block in Blocks(mode, level))
-        foreach (var line in block(random).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var words = Tokens.Matches(line);
-            int index = CommandIndex(words);
-            string command = words[index].Value;
-            if (command is "stash" or "worktree" or "bisect" && words.Count > index + 1)
-                command += " " + words[index + 1].Value;
-            if (!names.Contains("git " + command)) names.Add("git " + command);
-        }
-        return names.ToArray();
-    }
-
     private static readonly Regex Tokens = new("\"[^\"]*\"|[^ ]+", RegexOptions.CultureInvariant);
 
     internal static PythonHighlight.Span[] Highlight(string row)

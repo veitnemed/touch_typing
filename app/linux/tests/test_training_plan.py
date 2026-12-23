@@ -54,22 +54,45 @@ class PlanTest(unittest.TestCase):
             finally:
                 e.close()
 
-    def test_names_are_typing_only(self):
-        with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
-            e = Engine(False)
-            try:
-                e.call("configure", platform="linux", layout="RU")
-                for mode in ("GitBasics", "GitAdvanced", "preset:vscode", "command:edit-copy"):
-                    state = e.call("typing-start", mode="names:" + mode, layout="EN", level=0)
-                    self.assertEqual(state["mode"], "names:" + mode)
-                    self.assertTrue(state["after"])
-                    self.assertNotIn("Ctrl+", state["after"])
-                    if mode.startswith("Git"):
-                        self.assertTrue(state["after"].startswith("git "))
-                    if mode == "command:edit-copy":
-                        self.assertIn("Скопировать выделение", state["after"])
-            finally:
-                e.close()
+    def test_names_use_shortcut_rules(self):
+        for platform in ("linux", "windows"):
+            with self.subTest(platform=platform), TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
+                e = Engine(False)
+                try:
+                    e.call("configure", platform=platform, layout="EN")
+                    for mode in ("GitBasics", "GitAdvanced", "preset:vscode", "command:edit-copy"):
+                        with self.assertRaises(EngineError):
+                            e.call("typing-start", mode="names:" + mode, layout="EN")
+                    def hidden(s):
+                        self.assertTrue(s["namesOnly"] and s["skill"]["title"])
+                        for field in ("guide", "inputKeys", "targetKeys", "substituteKeys", "highlightMistakeKey", "status", "examHint"):
+                            self.assertFalse(s[field], field)
+                        for field in ("keys", "note", "fingers", "character"):
+                            self.assertFalse(s["skill"][field])
+                        return s
+                    def chord(*keys):
+                        for down in (True, False):
+                            for key in keys if down else reversed(keys):
+                                s = hidden(e.call("shortcut-key", key=key, pressed=down))
+                        return s
+                    for ctrl in ("LCtrl", "RCtrl"):
+                        s = hidden(e.call("shortcut-start", ids=["edit-undo"], namesOnly=True, limit=10))
+                        self.assertIn("Отменить", s["skill"]["title"])
+                        for i in range(4):
+                            self.assertEqual(chord(ctrl, "J")["solved"], 0)
+                        s = chord(ctrl, "Z")
+                        self.assertEqual(s["solved"], 1)
+                        self.assertEqual(s["score"]["correct"], 1)
+                        self.assertEqual(s["score"]["count"], 5)
+                    s = hidden(e.call("shortcut-start", ids=["code-open-folder"], namesOnly=True, limit=10))
+                    self.assertEqual(chord("LCtrl", "K")["step"], 1)
+                    self.assertEqual(chord("RCtrl", "O")["solved"], 1)
+                    s = hidden(e.call("shortcut-start", preset="vscode", namesOnly=True, fixedLength=True))
+                    self.assertEqual(s["preset"], "vscode")
+                    normal = e.call("shortcut-start", ids=["edit-undo"], limit=10)
+                    self.assertTrue(normal["guide"] and normal["targetKeys"])
+                finally:
+                    e.close()
 
     def test_upgrade_and_restart(self):
         for platform in ("linux", "windows"):

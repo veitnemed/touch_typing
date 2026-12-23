@@ -39,11 +39,12 @@ internal sealed class ShortcutRun
     internal ShortcutReviewPlan Review { get; }
     internal ExamHintBudget Exam { get; }
     internal bool Finished => Solved >= Limit || Exam?.Failed == true;
-    internal bool ShowGuide => Exam == null || Exam.Revealed;
+    internal bool NamesOnly { get; set; }
+    internal bool ShowGuide => !NamesOnly && (Exam == null || Exam.Revealed);
     internal bool ExamMode => Exam != null;
-    internal Skill VisibleSkill => !ExamMode ? Skill : Skill with
+    internal Skill VisibleSkill => !ExamMode && !NamesOnly ? Skill : Skill with
     {
-        Title = ExamPrompt(Skill), Keys = "", Note = "", Character = "", Fingers = ""
+        Title = NamesOnly ? ActionPrompt(Skill) : ExamPrompt(Skill), Keys = "", Note = "", Character = "", Fingers = ""
     };
     internal bool Paused { get; private set; }
     internal bool WaitingForInput => !clockStarted && !Finished;
@@ -146,7 +147,7 @@ internal sealed class ShortcutRun
     {
         if (mode is not ("exact" or "substitute" or "waiting"))
             throw new ArgumentException("Выберите проверку исходного сочетания или учебную замену.");
-        if (token != StepToken || !NeedsSystem || mode == InputMode || ExamMode && mode == "substitute") return;
+        if (token != StepToken || !NeedsSystem || mode == InputMode || (ExamMode || NamesOnly) && mode == "substitute") return;
         bool beginsStep = InputMode == "waiting";
         InputMode = mode;
         UpdateSessionClock();
@@ -406,6 +407,25 @@ internal sealed class ShortcutRun
         };
         Attempts.Add(attempt);
         return attempt;
+    }
+
+    private static string ActionPrompt(Skill skill)
+    {
+        string title = skill.Id switch
+        {
+            "terminal-right-paste" => "Вставить в терминал правой рукой",
+            "terminal-right-copy" => "Скопировать из терминала правой рукой",
+            "terminal-right-cut" => "Вырезать в терминале правой рукой",
+            "chord-alt-j" => "Дополнительная команда редактора",
+            "layout-forward" => "Сменить раскладку",
+            "layout-back" => "Вернуться к предыдущей раскладке",
+            _ => ExamPrompt(skill)
+        };
+        // A custom caption can contain its own shortcut.
+        if (skill.Keys.Contains('+') && System.Text.RegularExpressions.Regex.IsMatch(title,
+            @"(?i)(?:\b[lr]?(?:ctrl|shift|alt|super|win)|⊞)\s*\+"))
+            return "Выполните действие из группы «" + skill.Group + "»";
+        return title;
     }
 
     private static string ExamPrompt(Skill skill) => skill.Id switch

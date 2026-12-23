@@ -2289,7 +2289,7 @@ class Studio(Gtk.Application):
             if kind == "typing" and mode != "CodeAssist":
                 launch("true", "True Type", lambda p=pin: self.launch_pin(dict(p, trueType=True, exam=False)))
             if kind != "typing":
-                launch("names", "Названия команд", lambda p=pin: self.start_names(p["kind"]+":"+p["mode"], p))
+                launch("names", "Названия команд", lambda p=pin: self.launch_pin(p, names_only=True))
             launch("start", "Начать", lambda p=pin: self.launch_pin(p))
             name = text(label, "plan-name")
             name.set_ellipsize(Pango.EllipsizeMode.END)
@@ -2328,10 +2328,6 @@ class Studio(Gtk.Application):
                     keycap.set_ellipsize(Pango.EllipsizeMode.END)
                     graphic.append(expand(keycap))
             graphic.set_size_request(-1, 68)
-            if mode in ("GitBasics", "GitAdvanced"):
-                names = button("Названия команд", lambda p=pin: self.start_names(p["mode"], p), "plan-alt")
-                graphic.append(names)
-                actions["names"] = names
             card = add(box(Gtk.Orientation.VERTICAL, 7, "plan-collage"), head, name, detail, expand(graphic, True), foot)
             card.set_size_request(284, 219)
             grid.insert(card, -1)
@@ -2346,23 +2342,11 @@ class Studio(Gtk.Application):
         if error:
             self.message(error)
 
-    def start_names(self, mode, pin=None):
-        if pin or self.mode != "typing":
-            origin = "plan" if pin else self.mode
-            self.navigate("typing")
-            self.typing_origin = (origin, mode, 0)
-        else:
-            self.typing_pick.set_selected(self.typing_indexes[mode])
-            self.remember_typing_origin("names", mode)
-        self.start_typing(replay=dict(mode="names:" + mode, level=pin["level"] if pin else
-                          self.typing_level.get_selected() if mode in self.typing_indexes else 0,
-                          cycles=1, seconds=0, infinite=False, examMode=False, trueType=False))
-
     def edit_plan(self, action, key):
         if self.call("training-plan", action=action, key=key) is not None:
             self.navigate("plan")
 
-    def launch_pin(self, pin):
+    def launch_pin(self, pin, *, names_only=False):
         mode = pin["mode"]
         if pin["kind"] == "typing":
             self.typing_choice = mode
@@ -2386,7 +2370,7 @@ class Studio(Gtk.Application):
             level = pin["level"]
             options = (dict(preset=mode, fixedLength=True) if pin["kind"] == "preset"
                        else dict(ids=[mode], level=max(0, level-1), auto=level == 0, studied=False))
-            if not self.begin_shortcut_run(limit=pin["volume"], **options):
+            if not self.begin_shortcut_run(limit=pin["volume"], namesOnly=names_only, **options):
                 error = self.banner.get_label()
                 self.navigate("plan")
                 self.message(error)
@@ -2885,7 +2869,7 @@ class Studio(Gtk.Application):
             bind_name(pin, "В план · " + preset["title"])
             pin.set_tooltip_text("Добавить в «Мой план» · " + preset["title"])
             pin.set_sensitive(start.get_sensitive())
-            names = button("Названия команд", lambda m=preset["id"]: self.start_names("preset:" + m), "card-names")
+            names = button("Названия команд", lambda m=preset["id"]: self.start_shortcut_preset(m, names_only=True), "card-names")
             names.set_sensitive(bool(count))
             body = add(box(gap=6), heading, preview, metrics, add(row(4), expand(start), names, pin))
             body.set_size_request(230, -1)
@@ -2940,9 +2924,9 @@ class Studio(Gtk.Application):
         self.preset_editor = ShortcutPresetEditor(self)
         self.preset_editor.build()
 
-    def start_shortcut_preset(self, preset, *, length=None):
+    def start_shortcut_preset(self, preset, *, length=None, names_only=False):
         self.navigate("shortcuts")
-        options = {"preset": preset, "fixedLength": True}
+        options = {"preset": preset, "fixedLength": True, "namesOnly": names_only}
         if length is not None:
             options["limit"] = length
         if not self.begin_shortcut_run(**options):
@@ -2968,6 +2952,7 @@ class Studio(Gtk.Application):
         self.technique.connect("notify::selected", lambda *_: self.change_technique())
         self.pin_command_button = bind_name(button("+", self.pin_command, "card-pin"), "В план")
         self.start_button = button("Начать · F5", self.toggle_shortcut, "primary")
+        self.names_command_button = button("Названия команд", lambda: self.toggle_shortcut(names_only=True), "card-names")
         self.preparation = box(Gtk.Orientation.VERTICAL, 14, "hotkey-catalog")
         self.preparation.append(catalog_heading("Горячие клавиши", self.command_section_tabs("shortcuts"),
                                 button("+ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet")))
@@ -2999,7 +2984,7 @@ class Studio(Gtk.Application):
                      self.command_keys, Gtk.Separator(), self.run_picker,
                      add(row(8), expand(add(box(gap=2), text("Сложность", "journey-caption"), self.tier_picker)),
                          add(box(gap=2), text("Объём", "journey-caption"), self.limit_picker)),
-                     self.command_details, add(row(6), expand(self.start_button), self.pin_command_button), self.command_edit)
+                     self.command_details, add(row(6), expand(self.start_button), self.names_command_button, self.pin_command_button), self.command_edit)
         config.set_valign(Gtk.Align.START)
         config.set_size_request(310, -1)
         self.preparation.append(add(row(14), expand(library), config))
@@ -3153,6 +3138,7 @@ class Studio(Gtk.Application):
         studied = sum(item["score"]["correct"] > 0 for item in self.visible_skills())
         self.start_button.set_sensitive(studied >= 2 if series == 2 else chosen is not None)
         self.start_button.set_tooltip_text("Сначала выполните две разные команды." if series == 2 and studied < 2 else "Начать · F5")
+        self.names_command_button.set_sensitive(self.start_button.get_sensitive())
         self.pin_command_button.set_visible(bool(chosen) and series == 0)
         self.command_edit.set_visible(bool(chosen) and series == 0)
         self.hero.set_visible(False)
@@ -3233,7 +3219,7 @@ class Studio(Gtk.Application):
             self.library = updated
             self.update_preview()
 
-    def toggle_shortcut(self):
+    def toggle_shortcut(self, *, names_only=False):
         if self.workout:
             self.stop()
             return
@@ -3245,7 +3231,7 @@ class Studio(Gtk.Application):
         tier = self.tier_picker.get_selected()
         limit = [10, 20, 30][self.limit_picker.get_selected()]
         self.begin_shortcut_run(ids=ids, level=max(tier - 1, 0), auto=tier == 0,
-                                studied=choice == 2, limit=limit)
+                                studied=choice == 2, limit=limit, namesOnly=names_only)
 
     def begin_shortcut_run(self, *, review=False, **options):
         if not self.ensure_menu_engine() or not self.refresh():
@@ -3275,7 +3261,7 @@ class Studio(Gtk.Application):
         self.message()
         self.workout = "shortcuts"
         self.capture_note = ""
-        self.request_exact = bool(options.get("examMode")) or not self.smoke
+        self.request_exact = bool(options.get("examMode") or options.get("namesOnly")) or not self.smoke
         self.shortcut_arcade.reset()
         self.shortcut_arcade.set_scene("exams", preview=self.side_animation_enabled())
         self.shortcut_paint_toggle.set_active(self.library.get("typingPaint", False))
@@ -3354,7 +3340,16 @@ class Studio(Gtk.Application):
             and state["tier"] == 2 and mode == "exact")
         text_step = state["skill"]["action"] in ("layout", "layout-back", "reboot")
         held = self.pressed if text_step else state["held"]
-        self.render_skill(state["skill"], state["guide"], state["step"],
+        names_only = state.get("namesOnly", False)
+        self.command_strip.set_visible(not names_only)
+        if names_only:
+            self.prompt.set_label("Горячие клавиши  ›  Названия команд")
+            self.command_instruction.set_label(state["skill"]["title"])
+            clear(self.tiles)
+            self.guide.set_visible(False)
+            self.detail.set_visible(False)
+        else:
+            self.render_skill(state["skill"], state["guide"], state["step"],
                           held=() if self.paused else held,
                           miss=(state.get("highlightMistakeKey") if not self.paused and not exam
                                 and self.library.get("showMistakeKey", True) else None),
@@ -3389,7 +3384,12 @@ class Studio(Gtk.Application):
             self.detail.set_visible(False)
         self.substitute_button.set_visible(state["needsSystem"] and bool(state["substituteKeys"]))
         self.substitute_button.set_label(("Исходные клавиши" if mode == "substitute" else "Учебная замена") + " · " + state["previewKey"])
-        self.render_scene(state.get("verifiedScene") or state["scene"])
+        if names_only:
+            self.scene_box.set_visible(False)
+            self.detail.set_visible(False)
+            self.substitute_button.set_visible(False)
+        else:
+            self.render_scene(state.get("verifiedScene") or state["scene"])
         self.hero.set_vexpand(not self.guide.get_visible())
         self.hero.set_valign(Gtk.Align.START if self.guide.get_visible() else Gtk.Align.CENTER)
         self.live_status.set_visible(True)
@@ -3414,13 +3414,16 @@ class Studio(Gtk.Application):
         if exam:
             self.finish_button.set_tooltip_text("Завершить экзамен")
         for toggle in self.hint_buttons.values():
-            toggle.set_visible(not exam)
+            toggle.set_visible(not exam and not names_only)
         self.exit_hint.set_visible(True)
         self.live_progress.set_visible(True)
         score = state["score"]
         self.practice_effect(self.shortcut_arcade, state["solved"], score["count"] - score["correct"], fraction,
                              state["tier"], active=not self.paused and not waiting, command=True)
-        if state["held"] and not self.paused:
+        if names_only:
+            self.feedback.set_label("Попробуйте ещё раз" if state["feedback"] == "error" else "")
+            self.feedback.set_visible(state["feedback"] == "error" and not self.paused)
+        elif state["held"] and not self.paused:
             self.feedback.set_visible(True)
             self.feedback.set_label("Нажато: " + " + ".join(key_label(k) for k in state["held"]))
         self.show_practice_pause(self.paused)
@@ -3522,6 +3525,10 @@ class Studio(Gtk.Application):
         return GLib.SOURCE_REMOVE
 
     def capture_unavailable(self):
+        if self.state.get("namesOnly"):
+            self.capture_note = "Для этого действия нужен доступ к системным клавишам."
+            self.pause_live()
+            return
         if self.state.get("examMode"):
             self.capture_note = "Для экзамена разрешите системные клавиши. Пауза и продолжение запросят доступ снова."
             self.pause_live()
@@ -3537,7 +3544,7 @@ class Studio(Gtk.Application):
             self.render_shortcut_state(state)
 
     def choose_substitute(self):
-        if self.workout == "shortcuts" and self.state.get("examMode"):
+        if self.workout == "shortcuts" and (self.state.get("examMode") or self.state.get("namesOnly")):
             if not self.paused:
                 self.set_input_mode("waiting")
                 self.capture_unavailable()
@@ -4077,6 +4084,8 @@ class Studio(Gtk.Application):
             self.guide.set_visible(False)
 
     def hint_key(self, key):
+        if self.workout == "shortcuts" and self.state.get("namesOnly"):
+            return
         if self.workout == "typing" and self.state.get("isExam"):
             return
         toggle = self.hint_buttons[key]
@@ -4175,10 +4184,12 @@ class Studio(Gtk.Application):
         step = state["step"]
         guide = state["guide"]
         tokens = {item["token"] for item in guide["steps"][step]} if guide and step < len(guide["steps"]) else set()
+        tokens.update(state.get("reservedControls") or ())
         return ("F9" if "F4" in tokens else "F4", "F10" if "F7" in tokens else "F7", "F11" if "F8" in tokens else "F8")
 
     def shortcut_finish_key(self):
         reserved = set(self.shortcut_control_keys())
+        reserved.update(self.state.get("reservedControls") or ())
         reserved.update(self.state["skill"].get("keys", "").replace(" → ", "+").split("+"))
         for key in ("F10", "F12", "F11", "F9"):
             if key not in reserved:
@@ -4332,7 +4343,7 @@ class Studio(Gtk.Application):
         elif self.workout == "typing":
             task_keys = "+".join(self.state.get("expectedKeys", ())) if self.state.get("expectedKind") == "command" else ""
         else:
-            if self.state.get("examMode"):
+            if self.state.get("examMode") or self.state.get("namesOnly"):
                 return self.state.get("acceptsNativeLayoutChord", False)
             if self.state["activity"] in ("layout", "layout-back", "layout-after"):
                 return True
@@ -4456,7 +4467,7 @@ class Studio(Gtk.Application):
             if (not exam and key == pause_hint and not (self.pressed & MODIFIERS)) or (self.paused and bare and key == "Space"):
                 self.pause_live()
                 return True
-            if (not exam and not self.paused and key == self.state["previewKey"] and not (self.pressed & MODIFIERS)
+            if (not exam and not self.state.get("namesOnly") and not self.paused and key == self.state["previewKey"] and not (self.pressed & MODIFIERS)
                     and self.state["needsSystem"]):
                 self.switch_capture()
                 return True
@@ -4887,7 +4898,7 @@ class Studio(Gtk.Application):
         self.typing_rows, self.typing_record_labels, self.typing_card_stats = {}, {}, {}
         self.typing_card_grids = []
         self.true_type_buttons = {}
-        self.pin_buttons, self.name_buttons = {}, {}
+        self.pin_buttons = {}
         self.python_level_pickers = {}
         self.python_volume_options = {}
         self.syncing_python_level = False
@@ -5523,15 +5534,6 @@ class Studio(Gtk.Application):
                     item.set_margin_start(9)
                     item.set_margin_end(9)
                     tile.add_overlay(item)
-                if mode in ("GitBasics", "GitAdvanced"):
-                    names = button("Названия команд", lambda m=mode: self.start_names(m), "card-names")
-                    names.set_halign(Gtk.Align.START)
-                    names.set_valign(Gtk.Align.END)
-                    names.set_margin_start(9)
-                    names.set_margin_bottom(10)
-                    self.name_buttons[mode] = names
-                    tile.add_overlay(names)
-                    footer.set_margin_bottom(32)
             grid.attach(card, i % columns, i // columns, 1, 1)
             cards.append(card)
         placeholder = Gtk.Box()
@@ -5675,7 +5677,7 @@ class Studio(Gtk.Application):
         if not origin:
             return
         kind, key, offset = origin
-        widget = (self.name_buttons if kind == "names" else self.true_type_buttons if kind == "true-type" else self.typing_rows).get(key)
+        widget = (self.true_type_buttons if kind == "true-type" else self.typing_rows).get(key)
         scroller = self.typing_origin_scroller
         initial_focus = self.window.get_focus()
         def restore(_scroller, _clock):
@@ -5889,14 +5891,12 @@ class Studio(Gtk.Application):
             return
         if replay:
             mode = replay["mode"]
-            if mode.startswith("names:"):
-                mode = mode[6:] if mode[6:] in self.typing_indexes else self.typing_options[self.typing_pick.get_selected()][0]
-            elif mode not in self.typing_indexes:
+            if mode not in self.typing_indexes:
                 self.navigate("typing")
                 self.message("Это занятие больше недоступно.")
                 return
             self.typing_pick.set_selected(self.typing_indexes[mode])
-            if not getattr(self, "plan_pin", None) and not replay["mode"].startswith("names:"):
+            if not getattr(self, "plan_pin", None):
                 self.typing_level.set_selected(replay.get("level", 0))
         self.typing_choice = self.typing_options[self.typing_pick.get_selected()][0]
         choice = self.typing_cycles.get_selected()
@@ -6998,6 +6998,12 @@ class Studio(Gtk.Application):
         self.open_typing_session("typing-start", started, repeatSource=attempt_id, **self.typing_start_options)
 
     def replay_result(self, kind, settings, exam_mode=None):
+        if kind == "shortcuts" and self.shortcut_start_options.get("namesOnly"):
+            options, pin = self.shortcut_start_options, self.plan_pin
+            self.navigate("shortcuts")
+            self.plan_pin = pin
+            self.begin_shortcut_run(**options)
+            return
         if getattr(self, "plan_pin", None) and exam_mode is None:
             self.launch_pin(self.plan_pin)
             return

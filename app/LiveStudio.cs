@@ -805,11 +805,11 @@ namespace TouchTypingStudio
                 new[] { 10, 20, 40 }[selectedMeasure]);
         }
 
-        private void StartShortcutSeries(IEnumerable<Data> skills, int level, bool adaptive, bool studied, int limit)
+        private void StartShortcutSeries(IEnumerable<Data> skills, int level, bool adaptive, bool studied, int limit, bool namesOnly = false)
         {
             var ids = skills.Select(entry => entry.S("id")).ToArray();
             var answer = Request("shortcut-start", "ids", ids,
-                "level", level, "auto", adaptive, "studied", studied, "limit", limit);
+                "level", level, "auto", adaptive, "studied", studied, "limit", limit, "namesOnly", namesOnly);
             if (answer.Exists)
             {
                 lastShortcutPreset = "";
@@ -896,7 +896,6 @@ namespace TouchTypingStudio
             if (editorButton == null && origin != null) originScroll = origin.VerticalOffset;
             string originButton = editorButton ?? (mode.StartsWith("exam:", StringComparison.Ordinal)
                 ? "TypingExam-" + mode : (trueType ? "TypingTrueType-" : "TypingRow-") + mode);
-            if (mode.StartsWith("names:", StringComparison.Ordinal)) originButton = "Names-" + mode.Substring(6);
             var pin = plannedTyping;
             if (pin != null) originPage = PlanPage;
             const string command = "typing-start";
@@ -1314,10 +1313,10 @@ namespace TouchTypingStudio
             {
                 // System chords must be handled before the desktop consumes them.
                 bool captured = AcquireSystemTypingCapture();
-                if (!captured && IsPracticeExam)
+                if (!captured && (IsPracticeExam || state.B("namesOnly")))
                 {
                     PauseSession();
-                    SetNotice("Для экзамена разрешите захват системных клавиш и продолжите занятие.");
+                    SetNotice("Разрешите захват системных клавиш и продолжите занятие.");
                     return;
                 }
                 string mode = captured ? "exact" : "substitute";
@@ -1393,14 +1392,14 @@ namespace TouchTypingStudio
                 "Завершить и вернуться. Посмотреть результат · " + DisplayLabGesture(EndKey());
             if (IsPracticeExam) stopControl.ToolTip = "Завершить экзамен";
             keyboardControl.Visibility = handsControl.Visibility = mistakeControl.Visibility =
-                IsPracticeExam ? Visibility.Collapsed : Visibility.Visible;
+                IsPracticeExam || state.B("namesOnly") ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetName(keyboardControl, (string)keyboardControl.ToolTip);
             AutomationProperties.SetName(handsControl, (string)handsControl.ToolTip);
             feedback.Visibility = feedback.Text.Length > 0 ? Visibility.Visible :
                 (coding || hotkeys) && !IsPracticeExam ? Visibility.Hidden : Visibility.Collapsed;
             keyHints.Visibility = keyHints.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (sessionKeyboardAid != null)
-                sessionKeyboardAid.Visibility = !IsPracticeExam && (keys || keyAids && library.B("showHands"))
+                sessionKeyboardAid.Visibility = !IsPracticeExam && !state.B("namesOnly") && (keys || keyAids && library.B("showHands"))
                     ? Visibility.Visible : Visibility.Collapsed;
             if (page != HotkeysPage)
             {
@@ -1516,6 +1515,19 @@ namespace TouchTypingStudio
         {
             var skill = state.D("skill");
             titleLabel.Text = skill.S("title", HotkeysPage);
+            if (state.B("namesOnly"))
+            {
+                titleLabel.TextWrapping = TextWrapping.Wrap;
+                titleLabel.TextTrimming = TextTrimming.None;
+                titleLabel.ToolTip = null;
+                tape.Visibility = sceneLabel.Visibility = Visibility.Collapsed;
+                practiceBody.VerticalAlignment = VerticalAlignment.Center;
+                feedback.Foreground = Error;
+                AutomationProperties.SetAutomationId(feedback, "ShortcutRecallError");
+                feedback.Text = state.S("feedback") == "error" ? "Попробуйте ещё раз" : "";
+                keyHints.Text = "";
+                return;
+            }
             if (shortcutReviewStage != null) shortcutReviewStage.Text = ShortcutReviewPosition(state.D("shortcutReview"));
             string presetTitle = state.S("presetTitle");
             titleLabel.ToolTip = HotkeysPage + "  ›  " + (presetTitle.Length > 0 ? presetTitle : skill.S("group"));
@@ -1607,7 +1619,7 @@ namespace TouchTypingStudio
 
         private void ToggleHint(bool keys)
         {
-            if (IsPracticeExam || !keys && page == TypingPage && !library.B("showKeys", true)) return;
+            if (IsPracticeExam || state.B("namesOnly") || !keys && page == TypingPage && !library.B("showKeys", true)) return;
             var reply = Request("settings", keys ? "keys" : "hands", !library.B(keys ? "showKeys" : "showHands", true));
             if (reply.Exists)
             {
@@ -1619,7 +1631,7 @@ namespace TouchTypingStudio
 
         private void ToggleMistakeHint()
         {
-            if (IsPracticeExam || page == TypingPage && !library.B("showKeys", true)) return;
+            if (IsPracticeExam || state.B("namesOnly") || page == TypingPage && !library.B("showKeys", true)) return;
             var reply = Request("settings", "mistakeKeys", !library.B("showMistakeKey", true));
             if (reply.Exists)
             {
@@ -1629,17 +1641,23 @@ namespace TouchTypingStudio
             }
         }
 
+        private bool ShortcutUses(string key)
+        {
+            return state.B("namesOnly") ? state.Items("reservedControls").Any(x => x.Value() == key) :
+                state.S("inputKeys").Split('+').Contains(key);
+        }
+
         private string EndKey()
         {
-            return page == HotkeysPage && (state.S("inputKeys").Split('+').Contains("F10") || HandKey() == "F10") ||
+            return page == HotkeysPage && (ShortcutUses("F10") || HandKey() == "F10") ||
                 page == TypingPage && TypingWantsPhysical("F10") ? "F12" : "F10";
         }
 
         private string HintKey()
-        { return page == HotkeysPage && state.S("inputKeys").Split('+').Contains("F4") ? "F9" : "F4"; }
+        { return page == HotkeysPage && ShortcutUses("F4") ? "F9" : "F4"; }
 
         private string HandKey()
-        { return page == HotkeysPage && state.S("inputKeys").Split('+').Contains("F7") ? "F10" : "F7"; }
+        { return page == HotkeysPage && ShortcutUses("F7") ? "F10" : "F7"; }
 
         private string PauseKey()
         {
@@ -1649,7 +1667,7 @@ namespace TouchTypingStudio
 
         private string PracticePauseAlternate()
         {
-            return page == HotkeysPage && state.S("inputKeys").Split('+').Contains("F8") ||
+            return page == HotkeysPage && ShortcutUses("F8") ||
                 page == TypingPage && TypingWantsPhysical("F8") ? "F6" : "F8";
         }
 
@@ -1816,11 +1834,11 @@ namespace TouchTypingStudio
                 }
                 if (lastShortcutPreset.Length > 0)
                 {
-                    StartShortcutPreset(lastShortcutPreset, lastShortcutPresetLength);
+                    StartShortcutPreset(lastShortcutPreset, lastShortcutPresetLength, state.B("namesOnly"));
                     return;
                 }
                 var items = library.Items("skills").Select(entry => entry.D("skill")).Where(item => lastShortcutIds.Contains(item.S("id")));
-                StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit);
+                StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit, state.B("namesOnly"));
             }
             else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice,
                 new[] { 0, 60, 180, 300, 600, 30 }[selectedTime], lastTypingExam, trueType: lastTrueType);

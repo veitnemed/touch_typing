@@ -91,8 +91,54 @@ class TrueTypeWindow(NativeMixed):
         for _ in range(6):
             yield
 
+    def check_names_only(self):
+        assert self.state["namesOnly"] and self.workout == "shortcuts"
+        assert self.command_instruction.get_label() == self.state["skill"]["title"] != ""
+        assert not self.state["inputKeys"] and not self.state["guide"]
+        assert not self.command_strip.get_visible() and not self.guide.get_visible()
+        assert not any(toggle.get_visible() for toggle in self.hint_buttons.values())
+        assert not self.detail.get_visible() and not self.scene_box.get_visible()
+
+    def recall_commands(self):
+        yield from self.chord("Alt+6")
+        yield from self.activate_button(self.command_library_tab)
+        for skill, title, keys in (("edit-undo", "Отменить последнее изменение", ["RCtrl+Z"]),
+                                   ("code-open-folder", "Открыть папку проекта", ["LCtrl+K", "LCtrl+O"])):
+            self.set_group(skill)
+            for _ in range(8): yield
+            if len(keys) == 1:
+                yield from self.click_card(self.names_command_button)
+            else:
+                yield from self.activate_button(self.names_command_button)
+            self.check_names_only()
+            assert self.command_instruction.get_label() == title
+            yield from self.landmark("names-" + skill)
+            yield from self.chord("RCtrl+J")
+            assert self.state["solved"] == 0 and self.state["score"]["count"] == 1, self.state
+            self.check_names_only()
+            yield from self.landmark("names-error-" + skill)
+            for i, key in enumerate(keys):
+                yield from self.chord(key)
+                self.check_names_only()
+                assert self.state["solved"] == int(i + 1 == len(keys)), self.state
+                if i + 1 < len(keys):
+                    assert self.state["step"] == 1
+                    yield from self.landmark("names-next-part")
+            yield from self.chord("F10")
+            assert self.result_kind == "shortcuts"
+            yield from self.landmark("names-result-" + skill)
+            yield from self.activate_button(self.result_again)
+            self.check_names_only()
+            assert self.state["solved"] == 0 and self.state["skill"]["id"] == skill
+            yield from self.chord("F10")
+            yield from self.chord("Esc")
+            assert self.mode == "shortcuts" and not self.workout
+        print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
+
     def exercise(self):
         self.focus_window()
+        yield from self.os_layout("EN")
+        yield from self.recall_commands()
         yield from self.os_layout("RU")
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
@@ -128,10 +174,12 @@ class TrueTypeWindow(NativeMixed):
             yield from self.collage_frames("plan")
             assert len(self.plan_actions) == 3
             yield from self.activate_button(self.plan_actions[2]["names"])
-            assert self.workout == "typing" and self.state["mode"] == "names:preset:vscode"
-            assert self.state["after"] and "Ctrl+" not in self.state["after"]
+            assert self.workout == "shortcuts" and self.state["preset"] == "vscode"
+            self.check_names_only()
             yield from self.landmark("collage-names")
             yield from self.click_card(self.finish_button)
+            yield from self.until(lambda: self.result_kind == "shortcuts", "shortcut result")
+            yield from self.chord("Esc")
             yield from self.until(lambda: self.mode == "plan" and not self.workout, "Names did not return to plan")
             yield from self.activate_button(self.plan_actions[0]["down"])
             assert self.call("training-plan")["pins"][1]["key"] == pin["key"]

@@ -34,14 +34,9 @@ namespace TouchTypingStudio
             return control;
         }
 
-        private Button NamesButton(string mode, int level)
+        private Button NamesButton(string mode, Action launch)
         {
-            var names = PlumButton("Названия команд", delegate
-            {
-                ComboBox picker;
-                int selected = pythonDifficulty.TryGetValue(mode, out picker) ? picker.SelectedIndex : level;
-                StartTypingAttempt("names:" + mode, selected, 0, 0);
-            });
+            var names = PlumButton("Названия команд", launch);
             names.MinWidth = 0;
             names.Padding = new Thickness(6, 4, 6, 4);
             names.FontSize = 12;
@@ -53,9 +48,8 @@ namespace TouchTypingStudio
         {
             var card = (Button)tile.Children[0];
             var pad = card.Padding;
-            bool git = option.Value == "GitBasics" || option.Value == "GitAdvanced";
             card.MinHeight = 210;
-            card.Padding = new Thickness(pad.Left, 48, pad.Right, git ? 49 : pad.Bottom);
+            card.Padding = new Thickness(pad.Left, 48, pad.Right, pad.Bottom);
             var pin = PinControl("typing", option.Value, option.Caption);
             pin.HorizontalAlignment = HorizontalAlignment.Left;
             pin.VerticalAlignment = VerticalAlignment.Top;
@@ -63,14 +57,6 @@ namespace TouchTypingStudio
             ModeCard(pin, WarmPanel, WarmEdge);
             tile.Children.Add(pin);
             tile.Children.Add(PracticeDifficulty(option));
-            if (git)
-            {
-                var names = NamesButton(option.Value, 0);
-                names.VerticalAlignment = VerticalAlignment.Bottom;
-                names.HorizontalAlignment = HorizontalAlignment.Left;
-                names.Margin = new Thickness(8, 0, 0, 11);
-                tile.Children.Add(names);
-            }
             return tile;
         }
 
@@ -208,13 +194,6 @@ namespace TouchTypingStudio
                 }
                 var graphic = PlanGraphic(pin, source, coding);
                 body.Children.Add(graphic);
-                if (git)
-                {
-                    var names = NamesButton(mode, level);
-                    names.HorizontalAlignment = HorizontalAlignment.Right;
-                    names.VerticalAlignment = VerticalAlignment.Top;
-                    graphic.Children.Add(names);
-                }
                 var launch = Stack(true);
                 actions.Children.Add(new Viewbox { Child = launch, StretchDirection = StretchDirection.DownOnly,
                     HorizontalAlignment = HorizontalAlignment.Left, Height = 42 });
@@ -237,7 +216,10 @@ namespace TouchTypingStudio
                     }));
                 else if (kind != "typing")
                 {
-                    var names = NamesButton(kind + ":" + mode, level);
+                    var names = NamesButton(kind + ":" + mode, delegate {
+                        if (kind == "preset") StartShortcutPreset(mode, volume, true);
+                        else StartShortcutSeries(new[] { source }, Math.Max(0, level-1), level == 0, false, volume, true);
+                    });
                     names.IsEnabled = ready;
                     launch.Children.Add(names);
                 }
