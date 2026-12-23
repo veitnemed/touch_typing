@@ -2318,7 +2318,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("ShortcutInstruction") && Name("ShortcutInstruction") == title; }, "action before answer");
             CheckRecallView();
             CaptureReferenceFrame("collage-recall-" + id);
-            Chord("RCtrl+J");
+            Chord("RCtrl+X");
             Until(delegate { return Visible("ShortcutRecallError"); }, "wrong chord gives neutral feedback");
             Check(Name("ShortcutCount").StartsWith("0/"), "wrong shortcut did not advance");
             CheckRecallView();
@@ -2342,6 +2342,17 @@ internal static partial class LiveUiSmoke
             Key("F10");
             Until(delegate { return Visible("ShortcutChoose"); }, "finish retry");
             Invoke("ShortcutChoose");
+            Until(delegate { return Visible("ShortcutSearch"); }, "return to command catalog");
+            if (simple)
+            {
+                ((ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
+                Until(delegate { return Visible("ShortcutTrain-edit-undo"); }, "ordinary command row");
+                Invoke("ShortcutTrain-edit-undo");
+                Until(delegate { return Visible("ShortcutTape") && Name("ShortcutInstruction") == title; }, "ordinary mode shows shortcut");
+                CaptureReferenceFrame("collage-ordinary-undo");
+                Key("F10");
+                Invoke("ShortcutChoose");
+            }
         }
     }
 

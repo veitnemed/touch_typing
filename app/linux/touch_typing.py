@@ -2288,7 +2288,7 @@ class Studio(Gtk.Application):
                 foot.prepend(expand(b))
             if kind == "typing" and mode != "CodeAssist":
                 launch("true", "True Type", lambda p=pin: self.launch_pin(dict(p, trueType=True, exam=False)))
-            if kind != "typing":
+            if (source or {}).get("canRecall"):
                 launch("names", "Названия команд", lambda p=pin: self.launch_pin(p, names_only=True))
             launch("start", "Начать", lambda p=pin: self.launch_pin(p))
             name = text(label, "plan-name")
@@ -2870,7 +2870,7 @@ class Studio(Gtk.Application):
             pin.set_tooltip_text("Добавить в «Мой план» · " + preset["title"])
             pin.set_sensitive(start.get_sensitive())
             names = button("Названия команд", lambda m=preset["id"]: self.start_shortcut_preset(m, names_only=True), "card-names")
-            names.set_sensitive(bool(count))
+            names.set_visible(preset["canRecall"])
             body = add(box(gap=6), heading, preview, metrics, add(row(4), expand(start), names, pin))
             body.set_size_request(230, -1)
             description = preset.get("description")
@@ -3138,6 +3138,9 @@ class Studio(Gtk.Application):
         studied = sum(item["score"]["correct"] > 0 for item in self.visible_skills())
         self.start_button.set_sensitive(studied >= 2 if series == 2 else chosen is not None)
         self.start_button.set_tooltip_text("Сначала выполните две разные команды." if series == 2 and studied < 2 else "Начать · F5")
+        candidates = ([chosen] if chosen else []) if series == 0 else (
+            self.entries if series == 1 else [e for e in self.visible_skills() if e["score"]["correct"] > 0])
+        self.names_command_button.set_visible(bool(candidates) and all(e["skill"]["canRecall"] for e in candidates))
         self.names_command_button.set_sensitive(self.start_button.get_sensitive())
         self.pin_command_button.set_visible(bool(chosen) and series == 0)
         self.command_edit.set_visible(bool(chosen) and series == 0)

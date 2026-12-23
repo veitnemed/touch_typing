@@ -764,6 +764,8 @@ internal sealed partial class PracticeService
         bool study = Flag(message, "studied");
         var studied = profile.ShortcutHistory.Where(item => item.Correct && !item.IsSubstitute).Select(item => item.Skill).ToHashSet();
         Skill[] selection = Skills().Where(skill => !skill.Hidden && ids.Contains(skill.Id) && (!study || studied.Contains(skill.Id))).ToArray();
+        if (Flag(message, "namesOnly") && (selection.Length == 0 || selection.Any(skill => !skill.CanRecall)))
+            throw new ArgumentException("Выберите команды с названиями действий и сочетаниями клавиш.");
         if (study && selection.Length < 2)
             throw new ArgumentException("Для случайной серии сначала выполните хотя бы два разных упражнения.");
         int tier = Math.Clamp(Number(message, "level"), 0, 2);

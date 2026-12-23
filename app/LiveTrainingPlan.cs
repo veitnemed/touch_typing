@@ -214,7 +214,7 @@ namespace TouchTypingStudio
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), false, true);
                     }));
-                else if (kind != "typing")
+                else if (ready && kind != "typing" && source.B("canRecall"))
                 {
                     var names = NamesButton(kind + ":" + mode, delegate {
                         if (kind == "preset") StartShortcutPreset(mode, volume, true);

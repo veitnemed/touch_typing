@@ -318,6 +318,10 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(reopened.call("shortcut-start", preset=named, fixedLength=True)["skill"]["title"], "Копировать из отчёта")
         library_copy = next(item["skill"] for item in reopened.call("library")["skills"] if item["skill"]["id"] == "edit-copy")
         self.assertEqual(library_copy["title"], "Скопировать выделение")
+        self.assertTrue(self.presets(reopened)[named]["canRecall"])
+        self.assertFalse(self.presets(reopened)[unnamed]["canRecall"])
+        with self.assertRaises(EngineError):
+            reopened.call("shortcut-start", preset=unnamed, namesOnly=True)
         self.assertIsNone(self.presets(reopened)[unnamed]["items"][0]["customTitle"])
         self.assertEqual(reopened.call("shortcut-start", preset=unnamed, fixedLength=True)["skill"]["keys"], "LAlt+F9")
 

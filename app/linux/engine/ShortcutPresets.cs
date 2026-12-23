@@ -117,7 +117,6 @@ internal sealed partial class PracticeService
         return ShortcutPresetSnapshot();
     }
 
-    // Use only visible actions. A chord is never a fallback for a missing name.
     private object ShortcutPresetSnapshot(string selectedId = "")
     {
         var skills = PresetSkills(profile);
@@ -146,6 +145,8 @@ internal sealed partial class PracticeService
                 modified = definition != null && (preset.Title != definition.Title ||
                     items.Any(item => item.weight != 1 || item.CustomTitle != null) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
+                canRecall = selection.Length > 0 && items.Where(item => item.available).All(item =>
+                    (active[item.Id] with { Title = item.CustomTitle ?? item.title }).CanRecall),
                 count = selection.Length, fixedLength = PresetLength,
                 record = record == null ? null : new { record.Accuracy, record.Seconds },
                 sessionLengths = PresetRepetitionOptions.ToDictionary(
@@ -353,6 +354,8 @@ internal sealed partial class PracticeService
             }).ToArray();
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");
+        if (Flag(message, "namesOnly") && selection.Any(item => !item.Skill.CanRecall))
+            throw new ArgumentException("Укажите названия действий для всех сочетаний в наборе.");
         var random = verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared;
         bool fixedLength = Flag(message, "fixedLength");
         string rotationScope = ReferenceEquals(random, Random.Shared) ? "shortcut-preset/" + preset.Id : null;

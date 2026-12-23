@@ -254,6 +254,9 @@ namespace TouchTypingStudio
                 var pin = PinControl("command", id, title);
                 DockPanel.SetDock(pin, Dock.Right);
                 row.Children.Add(pin);
+            }
+            if (!hidden && skill.B("canRecall"))
+            {
                 var names = NamesButton("command:" + id, delegate {
                     selectedSkill = id;
                     StartShortcutSeries(new[] { skill }, Math.Max(0, levelSelect.SelectedIndex - 1),

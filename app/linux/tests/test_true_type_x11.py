@@ -113,7 +113,7 @@ class TrueTypeWindow(NativeMixed):
             self.check_names_only()
             assert self.command_instruction.get_label() == title
             yield from self.landmark("names-" + skill)
-            yield from self.chord("RCtrl+J")
+            yield from self.chord("RCtrl+X")
             assert self.state["solved"] == 0 and self.state["score"]["count"] == 1, self.state
             self.check_names_only()
             yield from self.landmark("names-error-" + skill)
@@ -133,6 +133,14 @@ class TrueTypeWindow(NativeMixed):
             yield from self.chord("F10")
             yield from self.chord("Esc")
             assert self.mode == "shortcuts" and not self.workout
+            if len(keys) == 1:
+                self.set_group(skill)
+                yield from self.activate_button(self.start_button)
+                assert not self.state["namesOnly"] and self.command_strip.get_visible()
+                assert self.state["guide"] and self.tiles.get_first_child()
+                yield from self.landmark("ordinary-undo")
+                yield from self.chord("F10")
+                yield from self.chord("Esc")
         print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
 
     def exercise(self):
@@ -179,7 +187,9 @@ class TrueTypeWindow(NativeMixed):
             yield from self.landmark("collage-names")
             yield from self.click_card(self.finish_button)
             yield from self.until(lambda: self.result_kind == "shortcuts", "shortcut result")
-            yield from self.chord("Esc")
+            back = self.result_again.get_prev_sibling()
+            assert back.get_label() == "К плану"
+            yield from self.click_card(back)
             yield from self.until(lambda: self.mode == "plan" and not self.workout, "Names did not return to plan")
             yield from self.activate_button(self.plan_actions[0]["down"])
             assert self.call("training-plan")["pins"][1]["key"] == pin["key"]

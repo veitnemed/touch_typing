@@ -8,6 +8,14 @@ internal sealed record Skill(string Id, string Group, string Title, string Keys,
     string Action = "keys", string Note = "", string Character = "", string Fingers = "", bool BuiltIn = true,
     bool Hidden = false)
 {
+    // A key drill or a recording labelled with its own gesture has no recall prompt.
+    public bool CanRecall => Keys.Length > 0 && !string.IsNullOrWhiteSpace(Title) &&
+        Group is not (ShortcutCatalog.Modifiers or ShortcutCatalog.Digits or ShortcutCatalog.Symbols or "Отдельные клавиши") &&
+        Id != "super-left" && Action is not ("layout" or "layout-back") &&
+        (Id is "window-layout" or "code-help" ||
+         !Title.Equals(Keys, StringComparison.OrdinalIgnoreCase) && !Gesture.TryParse(Title, out _) &&
+         !System.Text.RegularExpressions.Regex.IsMatch(Title, @"(?i)(?:\b[lr]?(?:ctrl|shift|alt|super|win)|⊞)\s*\+|\bF(?:[1-9]|1[0-9]|2[0-4])\b"));
+
     internal Gesture Gesture => Keys.Length == 0 ? null : Gesture.Parse(Keys);
 }
 

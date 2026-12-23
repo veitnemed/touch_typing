@@ -416,15 +416,8 @@ internal sealed class ShortcutRun
             "terminal-right-paste" => "Вставить в терминал правой рукой",
             "terminal-right-copy" => "Скопировать из терминала правой рукой",
             "terminal-right-cut" => "Вырезать в терминале правой рукой",
-            "chord-alt-j" => "Дополнительная команда редактора",
-            "layout-forward" => "Сменить раскладку",
-            "layout-back" => "Вернуться к предыдущей раскладке",
             _ => ExamPrompt(skill)
         };
-        // A custom caption can contain its own shortcut.
-        if (skill.Keys.Contains('+') && System.Text.RegularExpressions.Regex.IsMatch(title,
-            @"(?i)(?:\b[lr]?(?:ctrl|shift|alt|super|win)|⊞)\s*\+"))
-            return "Выполните действие из группы «" + skill.Group + "»";
         return title;
     }
 
