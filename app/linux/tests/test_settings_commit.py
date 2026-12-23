@@ -35,6 +35,24 @@ class SettingsCommit(EditorCase):
             for key, value in desired.items():
                 self.assertEqual(value, after[self.change.get(key, key)], key)
 
+    def test_mouse_actions_default_off_persist_independently_and_reset_together(self):
+        fields = ("restrictMouseMinimize", "restrictMouseMaximize", "restrictMouseClose", "restrictMouseHome")
+        # An old profile contains no mouse fields at all.
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text('<StudioProfile><CustomName>Старый профиль</CustomName></StudioProfile>', encoding="utf-8")
+        engine = self.open()
+        for field in fields:
+            self.assertIs(engine.call("library")[field], False)
+        for index, field in enumerate(fields):
+            settings = engine.call("settings", **{field: True})
+            self.assertEqual([settings[key] for key in fields], [i <= index for i in range(len(fields))])
+        self.assertTrue(all(self.open().call("library")[key] for key in fields))
+        reset = dict.fromkeys(fields, False)
+        self.assertTrue(all(self.blocked(**reset)[key] for key in fields))
+        self.assertFalse(any(engine.call("settings", **reset)[key] for key in fields))
+        self.assertFalse(any(self.open().call("library")[key] for key in fields))
+        self.assertIn("Старый профиль", self.path.read_text(encoding="utf-8"))
+
     def test_reject_only_my_edits_and_keep_the_other_launchers_saved_settings(self):
         self.engine.call("settings", hands=False, keys=False, lightTheme=False)
         self.open().call("settings", keys=True, lightTheme=True)

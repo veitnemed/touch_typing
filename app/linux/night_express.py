@@ -325,19 +325,25 @@ class ExpressCanvas(ReferenceCanvas):
         label(w - 83, 4, "−", 15)
         label(w - 52, 5, "□", 12)
         label(w - 20, 4, "×", 15)
-        hit(w - 26, 0, 26, 25, lambda: self.owner.host.window.close())
+        def window_mouse_action(field, action):
+            def run():
+                if not self.owner.host.mouse_restricted(field):
+                    action()
+            return run
+
+        hit(w - 26, 0, 26, 25, window_mouse_action("restrictMouseClose", self.owner.host.window.close))
         hit(
             w - 59,
             0,
             30,
             25,
-            lambda: (
+            window_mouse_action("restrictMouseMaximize", lambda: (
                 self.owner.host.window.unmaximize()
                 if self.owner.host.window.is_maximized()
                 else self.owner.host.window.maximize()
-            ),
+            )),
         )
-        hit(w - 90, 0, 30, 25, lambda: self.owner.host.window.minimize())
+        hit(w - 90, 0, 30, 25, window_mouse_action("restrictMouseMinimize", self.owner.host.window.minimize))
         rect(0, 25, 36, h - 25, BAR)
         rule(35, 25, 1, h - 25)
         # Activity bar: thin vector strokes, matching the native editor icons.

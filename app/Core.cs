@@ -102,6 +102,7 @@ namespace TouchTypingStudio
         public bool ShowHands = Environment.OSVersion.Platform == PlatformID.Win32NT;
         public bool LightTheme;
         public bool MonochromeKeyboard;
+        public bool RestrictMouseMinimize, RestrictMouseMaximize, RestrictMouseClose, RestrictMouseHome;
         public bool LiveShowKeys;
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;

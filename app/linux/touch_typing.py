@@ -98,6 +98,13 @@ READING_PREVIEWS = {
     ("en", "marks"): '“Last ferry, 6:15!”',
     ("en", "longwords"): "interconnected",
 }
+MOUSE_RESTRICTIONS = (
+    ("restrictMouseMinimize", "Свернуть окно"),
+    ("restrictMouseMaximize", "Развернуть или восстановить окно"),
+    ("restrictMouseClose", "Закрыть окно"),
+    ("restrictMouseHome", "Перейти на главную по логотипу"),
+)
+MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
@@ -641,6 +648,9 @@ class Studio(Gtk.Application):
         self.check_message = ""
         self.check_widgets = None
         self.window = None
+        self.mouse_restrictions_bypassed = os.environ.get("NABIRASHKA_MOUSE_UNRESTRICTED") == "1"
+        self.mouse_reset_pending = False
+        self.mouse_reset_keycode = None
         self.workout = None
         self.result_kind = None
         self.state = None
@@ -799,6 +809,7 @@ class Studio(Gtk.Application):
                             text("NABIRASHKA_", "reference-wordmark")))
         bind_name(brand, "Nabirashka · Главная")
         brand.set_tooltip_text("На главный экран · Alt+0")
+        self.guard_mouse_button(bar, brand, "restrictMouseHome")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
         quick_menu = Gtk.MenuButton()
@@ -884,9 +895,12 @@ class Studio(Gtk.Application):
         controls = row(1, "reference-window-controls")
         controls.set_valign(Gtk.Align.CENTER)
         maximize = lambda: self.window.unmaximize() if self.window.is_maximized() else self.window.maximize()
-        for caption, name, action in (("−", "Свернуть", self.window.minimize), ("□", "Развернуть", maximize),
-                                      ("×", "Закрыть", self.window.close)):
-            control = button(caption, action)
+        self.window_action_controls = {}
+        for caption, name, action, field in (("−", "Свернуть", self.window.minimize, "restrictMouseMinimize"),
+                                             ("□", "Развернуть", maximize, "restrictMouseMaximize"),
+                                             ("×", "Закрыть", self.window.close, "restrictMouseClose")):
+            control = self.window_action_controls[field] = button(caption, action)
+            self.guard_mouse_button(controls, control, field)
             bind_name(control, name)
             control.set_tooltip_text(name)
             controls.append(control)
@@ -1314,6 +1328,24 @@ class Studio(Gtk.Application):
             hardware.append(add(box(gap=4), text(label, "journey-caption"), picker))
         hardware_pickers["fnMode"].set_sensitive(self.library.get("keyboardProfile") == "matebook-d16")
         content.append(columns(hardware, aids))
+        mouse = section("Управление мышью", "hand", "settings-blue")
+        mouse.append(text("Не выполнять эти действия по клику в основном окне Набирашки. Клавиатура работает как раньше. "
+                          "Док, панель задач, системные меню и другие окна не меняются.", "journey-caption", wrap=True))
+        self.mouse_restriction_controls = {}
+        for field, caption in MOUSE_RESTRICTIONS:
+            control = Gtk.CheckButton(label=caption)
+            control.set_active(self.mouse_restricted(field))
+            control.set_sensitive(not self.mouse_restrictions_bypassed)
+            control.connect("toggled", lambda widget, key=field: self.change_mouse_restriction(key, widget.get_active()))
+            control.connect("notify::has-focus", lambda widget, _: reveal_setting(widget) if widget.has_focus() else None)
+            self.mouse_restriction_controls[field] = control
+            mouse.append(control)
+        reset = button("Снять все ограничения · " + MOUSE_RESET_CHORD, self.reset_mouse_restrictions, "reference-quiet")
+        reset.set_halign(Gtk.Align.START)
+        mouse.append(reset)
+        if self.mouse_restrictions_bypassed:
+            mouse.append(text("Приложение запущено без ограничений мыши.", "journey-caption", wrap=True))
+        content.append(mouse)
         self.shortcut_length_picker = None
         presets = self.call("shortcut-presets") if self.ensure_menu_engine() else None
         if presets and "sessionLength" in presets:
@@ -1396,6 +1428,62 @@ class Studio(Gtk.Application):
         diagnostics.add_css_class("settings-diagnostics")
         content.append(add(box(Gtk.Orientation.VERTICAL, 0, "studio-settings-card"), diagnostics))
         back.grab_focus()
+
+    def mouse_restricted(self, field):
+        return (not self.mouse_restrictions_bypassed and not self.mouse_reset_pending
+                and self.library.get(field) is True)
+
+    def guard_mouse_button(self, scope, widget, field):
+        # Claim the sequence on an ancestor, before the Gtk.Button's own
+        # capture controller. A controller on the button is already too late.
+        guard = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+
+        def pressed(gesture, _count, x, y):
+            if (self.mouse_restricted(field) and gesture.get_current_sequence() is None
+                    and inside_widget(scope.pick(x, y, Gtk.PickFlags.DEFAULT), widget)):
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+        guard.connect("pressed", pressed)
+        scope.add_controller(guard)
+
+    def sync_mouse_restriction_controls(self):
+        if self.mode == "settings":
+            for field, widget in self.mouse_restriction_controls.items():
+                widget.set_active(self.mouse_restricted(field))
+
+    def change_mouse_restriction(self, field, enabled):
+        if self.mouse_restricted(field) == enabled:
+            return
+        payload = ({key: False for key, _ in MOUSE_RESTRICTIONS} if self.mouse_reset_pending else {})
+        payload[field] = enabled
+        updated = self.call("settings", **payload)
+        if updated and not self.engine.storage_error:
+            self.library = updated
+            self.mouse_reset_pending = False
+        self.sync_mouse_restriction_controls()
+
+    def reset_mouse_restrictions(self):
+        # If profile storage is unavailable, mouse access is still restored now.
+        self.mouse_reset_pending = True
+        updated = self.call("settings", **{field: False for field, _ in MOUSE_RESTRICTIONS})
+        if updated and not self.engine.storage_error:
+            self.library = updated
+            self.mouse_reset_pending = False
+            self.message("Ограничения мыши сняты.")
+        else:
+            self.message("Ограничения сняты до выхода, но сброс не сохранён. Повторите сброс в настройках.")
+        self.sync_mouse_restriction_controls()
+
+    def handle_mouse_reset_key(self, keyval, keycode, modifiers):
+        if keycode == self.mouse_reset_keycode:
+            return True
+        mask = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+        if (keyval == Gdk.KEY_F11 and modifiers & Gtk.accelerator_get_default_mod_mask() == mask
+                and (self.mouse_reset_pending or any(self.library.get(key) is True for key, _ in MOUSE_RESTRICTIONS))):
+            self.mouse_reset_keycode = keycode
+            self.reset_mouse_restrictions()
+            return True
+        return False
 
     def update_scale_status(self):
         scale = self.ui_scale
@@ -3521,6 +3609,7 @@ class Studio(Gtk.Application):
         self.pending_super = self.layout_chord_source = None
         self.physical_keyboard.clear()
         self.control_keycodes.clear()
+        self.mouse_reset_keycode = None
         self.practice_pause_armed = None
         if self.recording:
             self.capture_keys = []
@@ -4048,6 +4137,8 @@ class Studio(Gtk.Application):
                 self.refresh_typing_records()
 
     def key_pressed(self, controller, keyval, keycode, modifiers):
+        if self.handle_mouse_reset_key(keyval, keycode, modifiers):
+            return True
         if popup := self.active_control_popup():
             # A native popover is its own GTK event target on X11. Its own
             # controller handles focused menu keys on both backends.
@@ -4411,6 +4502,9 @@ class Studio(Gtk.Application):
         return False
 
     def key_released(self, _controller, keyval, keycode, modifiers):
+        if keycode == self.mouse_reset_keycode:
+            self.mouse_reset_keycode = None
+            return
         selection = self.selection
         if selection:
             key = self.physical_keyboard.release(keyval, keycode)

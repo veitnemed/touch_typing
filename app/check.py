@@ -29,7 +29,7 @@ ENGINE_SUITES = (
 GTK_SUITES = (
     "test_diagnostic_route_x11", "test_catalog_review_x11",
     "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
-    "test_bilingual_pause_native", "test_paint_x11", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
+    "test_bilingual_pause_native", "test_paint_x11", "test_home_focus_x11", "test_mouse_restrictions_x11", "test_typing_progress_x11", "test_ui_scale_x11",
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",

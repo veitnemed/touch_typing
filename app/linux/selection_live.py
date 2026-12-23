@@ -1598,10 +1598,12 @@ class SelectionLive(Gtk.Box):
         self.window_title.set_width_chars(1)
         self.window_title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         controls = row(0, "selection-vscode-controls")
-        for label, callback, accessible in (("−", self.host.window.minimize, "Свернуть"),
-                ("□", lambda: self.host.window.unmaximize() if self.host.window.is_maximized() else self.host.window.maximize(), "Развернуть"),
-                ("×", self.host.window.close, "Закрыть")):
+        for label, callback, accessible, field in (("−", self.host.window.minimize, "Свернуть", "restrictMouseMinimize"),
+                ("□", lambda: self.host.window.unmaximize() if self.host.window.is_maximized() else self.host.window.maximize(),
+                 "Развернуть", "restrictMouseMaximize"),
+                ("×", self.host.window.close, "Закрыть", "restrictMouseClose")):
             control = self.view_signals.button(label, callback)
+            self.host.guard_mouse_button(controls, control, field)
             control.set_focusable(False)
             bind_name(control, accessible)
             controls.append(control)

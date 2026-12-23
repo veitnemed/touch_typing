@@ -739,6 +739,7 @@ internal sealed partial class PracticeService
             profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSideAnimation,
             profile.TypingSounds, profile.TypingPaint,
             profile.TypingCodeSplash,
+            profile.RestrictMouseMinimize, profile.RestrictMouseMaximize, profile.RestrictMouseClose, profile.RestrictMouseHome,
             typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
             typingCodeLibrary = PythonCompletion.Library(profile.TypingCodeLibrary),
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
@@ -865,6 +866,10 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("typingCodeSplash", out var codeSplash)) current.TypingCodeSplash = codeSplash.GetBoolean();
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
+            if (message.TryGetProperty("restrictMouseMinimize", out var minimize)) current.RestrictMouseMinimize = minimize.GetBoolean();
+            if (message.TryGetProperty("restrictMouseMaximize", out var maximize)) current.RestrictMouseMaximize = maximize.GetBoolean();
+            if (message.TryGetProperty("restrictMouseClose", out var close)) current.RestrictMouseClose = close.GetBoolean();
+            if (message.TryGetProperty("restrictMouseHome", out var home)) current.RestrictMouseHome = home.GetBoolean();
             if (selectedKeyboard != null) current.KeyboardProfile = selectedKeyboard;
             if (selectedFnMode != null) current.FnMode = selectedFnMode;
             if (message.TryGetProperty("paired", out var paired)) current.RightHandChord = paired.GetBoolean();

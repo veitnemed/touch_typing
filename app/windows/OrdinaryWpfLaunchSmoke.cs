@@ -312,6 +312,62 @@ internal static partial class LiveUiSmoke
             "The secondary action accepts a physical pointer click");
     }
 
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+
+    private static bool MouseOption(string id)
+    {
+        return ((TogglePattern)Find(id).GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
+    }
+
+    private static void CheckMouseRestrictions()
+    {
+        string[] fields = { "restrictMouseMinimize", "restrictMouseMaximize", "restrictMouseClose", "restrictMouseHome" };
+        Invoke("ReferenceNav-settings");
+        Until(delegate { return Exists("StudioMouseReset"); }, "mouse settings in the ordinary EXE");
+        foreach (string field in fields)
+        {
+            Check(!MouseOption(field), "opt-in default " + field);
+            Find(field).SetFocus();
+            Key("Space");
+            Until(delegate { return MouseOption(field); }, "keyboard enabled " + field);
+        }
+        CaptureReferenceFrame("mouse-opt-in");
+        Chord("Alt+1");
+        Until(delegate { return Visible("HomeClass-chrome"); }, "Live before protected clicks");
+        foreach (string id in new[] { "StudioWindow-minimize", "StudioWindow-maximize", "StudioWindow-close", "DashboardBrand" })
+        {
+            Check(!IsIconic(trainer) && !IsZoomed(trainer), "normal test window before " + id);
+            ClickArcadeAction(Find(id));
+            Wait(360);
+            Check(!app.HasExited && !IsIconic(trainer) && !IsZoomed(trainer) &&
+                  GetForegroundWindow() == trainer && Visible("HomeClass-chrome"), "mouse blocked " + id);
+        }
+        Find("DashboardBrand").SetFocus();
+        Key("Space");
+        Until(delegate { return Visible("Dashboard-live"); }, "protected logo still accepts Space");
+        Find("StudioWindow-maximize").SetFocus();
+        Key("Space");
+        Until(delegate { return IsZoomed(trainer); }, "protected maximize still accepts Space");
+        Find("StudioWindow-maximize").SetFocus();
+        Key("Space");
+        Until(delegate { return !IsZoomed(trainer); }, "keyboard restores the protected window");
+        Chord("Ctrl+Shift+F11");
+        Invoke("ReferenceNav-settings");
+        Until(delegate { return Exists("StudioMouseReset"); }, "check emergency reset");
+        foreach (string field in fields) Check(!MouseOption(field), "emergency reset cleared " + field);
+        Chord("Alt+1");
+        Until(delegate { return Visible("HomeClass-chrome"); }, "Live after reset");
+        ClickArcadeAction(Find("DashboardBrand"));
+        Until(delegate { return Visible("Dashboard-live"); }, "same physical pointer target works after reset");
+        ClickArcadeAction(Find("StudioWindow-maximize"));
+        Until(delegate { return IsZoomed(trainer); }, "maximize by mouse after reset");
+        TypingProofClient.Fit(app, trainer);
+        Chord("Alt+1");
+        Until(delegate { return Visible("HomeClass-chrome"); }, "restore launch route");
+        Console.WriteLine("PASS WPF mouse: four guarded clicks, Space, Ctrl+Shift+F11 and restored pointer");
+    }
+
     private static void CheckTrueTypeLesson(bool keyboardErrorLabel)
     {
         const string lesson = "lesson:stamina-en-25";
@@ -768,7 +824,7 @@ internal static partial class LiveUiSmoke
         return records;
     }
 
-    private static void CheckTypingKeypadProgress()
+    private static void CheckTypingKeypadProgress(bool byTarget)
     {
         var before = ReadTypingKeyMap("EN");
         uint pid;
@@ -796,9 +852,11 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-EN"); }, "the keypad exercise finishes");
             var after = ReadTypingKeyMap("EN");
             string pad = "NumPad" + digit;
-            Check(after[pad][0] == before[pad][0] + 1 && after[pad][1] == before[pad][1] + 1 &&
-                  after[digit.ToString()].SequenceEqual(before[digit.ToString()]),
-                "the keypad success only colors the separate keypad switch");
+            string target = byTarget ? digit.ToString() : pad;
+            string other = byTarget ? pad : digit.ToString();
+            Check(after[target][0] == before[target][0] + 1 && after[target][1] == before[target][1] + 1 &&
+                  after[other].SequenceEqual(before[other]),
+                "keypad input counts once on " + target + " and leaves " + other + " unchanged");
         }
         finally
         {
@@ -2791,6 +2849,7 @@ internal static partial class LiveUiSmoke
                     "the isolated desktop permits client-area animation before the application starts");
             }
             AttachOrdinaryWpf(executable, hasTrainingHistory);
+            if (applicationVersion >= new Version(3, 4, 14)) CheckMouseRestrictions();
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
             if (hasTrainingHistory)
             {
@@ -2856,7 +2915,7 @@ internal static partial class LiveUiSmoke
             if (hasLockedShell) CheckLockedShell(applicationVersion, fileVersion.ProductVersion);
             else if (hasTypingThemes) CheckTypingThemePolicy();
             bool hasPhysicalKeyProgress = applicationVersion >= new Version(2, 8, 5);
-            if (hasPhysicalKeyProgress) CheckTypingKeypadProgress();
+            if (hasPhysicalKeyProgress) CheckTypingKeypadProgress(applicationVersion >= new Version(3, 4, 14));
             if (hasTrueType) CheckTrueTypeLesson(hasPhysicalKeyProgress);
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();

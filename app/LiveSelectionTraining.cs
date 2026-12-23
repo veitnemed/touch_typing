@@ -177,6 +177,7 @@ namespace TouchTypingStudio
         {
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             string demoKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
+            if (RouteCapturedMouseResetKey(demoKey, down, selectionModifiers)) return;
             if (demoKey == "F7" && !selectionState.B("finished"))
             {
                 if (down && !repeat) { if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo(); }

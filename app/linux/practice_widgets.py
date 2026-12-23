@@ -235,6 +235,8 @@ class ControlPopover(Gtk.Popover):
             self.controls[0].grab_focus()
 
     def key_pressed(self, _controller, keyval, keycode, modifiers):
+        if self.host.handle_mouse_reset_key(keyval, keycode, modifiers):
+            return True
         if keycode in self.host.control_keycodes:
             return True
         if self.sections and Gdk.KEY_0 <= keyval <= Gdk.KEY_9:
@@ -258,7 +260,7 @@ class ControlPopover(Gtk.Popover):
         return True
 
     def key_released(self, controller, keyval, keycode, modifiers):
-        if keycode in self.host.physical_keyboard.down:
+        if keycode in self.host.physical_keyboard.down or keycode == self.host.mouse_reset_keycode:
             self.host.key_released(controller, keyval, keycode, modifiers)
         else:
             self.host.control_keycodes.discard(keycode)

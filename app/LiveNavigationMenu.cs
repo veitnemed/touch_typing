@@ -220,6 +220,7 @@ namespace TouchTypingStudio
             var top = ResponsiveColumns(ArcadeCardPanel(fields, new Thickness(20)), ArcadeCardPanel(aids, new Thickness(20)), 850, 0);
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
+            panel.Children.Add(BuildMouseRestrictionSettings());
             panel.Children.Add(BuildShortcutPresetSettings());
             panel.Children.Add(BuildTypingEffectsSettings());
             var dictionaries = ArcadeCard(OpenComponents);

@@ -156,7 +156,8 @@ class EditorWindow(DesktopWindow):
             assert operation in ("selection-start", "selection-demo-end")
             return state
 
-        view = SelectionLive(SimpleNamespace(window=window, call=compact_session))
+        view = SelectionLive(SimpleNamespace(window=window, call=compact_session,
+                                            guard_mouse_button=self.guard_mouse_button))
         assert requests == ["selection-start"]
         assert not view.demo_active
         window.set_child(view)

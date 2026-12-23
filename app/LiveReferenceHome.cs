@@ -92,6 +92,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(brandButton, "DashboardBrand");
             AutomationProperties.SetName(brandButton, "Nabirashka · Главная");
             brandButton.Click += delegate { NavigateReference(DashboardPage); };
+            GuardMouseButton(brandButton, "restrictMouseHome");
             var quickMenu = ReferenceButton(null, 7);
             quickMenu.Content = ReferenceLabel("▾", 13, Ui.Brush("#C5BBD4"), true);
             quickMenu.Background = Brushes.Transparent;
@@ -103,7 +104,13 @@ namespace TouchTypingStudio
             referenceNavigation = StudioMenu(quickMenu);
             referenceNavigation.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
-                HandleSectionShortcut(e, e.Key == Key.System ? e.SystemKey : e.Key);
+                var key = e.Key == Key.System ? e.SystemKey : e.Key;
+                if (key == Key.F11 && RouteMouseResetKey(true, Keyboard.Modifiers)) e.Handled = true;
+                else HandleSectionShortcut(e, key);
+            };
+            referenceNavigation.PreviewKeyUp += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.F11 && RouteMouseResetKey(false, Keyboard.Modifiers)) e.Handled = true;
             };
             quickMenu.ContextMenu = referenceNavigation;
             quickMenu.Click += delegate { referenceNavigation.IsOpen = true; };
@@ -265,7 +272,7 @@ namespace TouchTypingStudio
                 referenceHome.Background = Brushes.Transparent;
         }
 
-        private static Button ReferenceHeaderButton(string name, string glyph, Action action)
+        private Button ReferenceHeaderButton(string name, string glyph, Action action)
         {
             var b = ReferenceButton(action, 7);
             b.Content = ReferenceIcon(glyph, glyph == "minimize" || glyph == "maximize" || glyph == "close" ? 13 : 20, color: Ui.Brush("#C5BBD4"));
@@ -274,6 +281,9 @@ namespace TouchTypingStudio
             b.Margin = new Thickness(2, 0, 0, 0);
             AutomationProperties.SetName(b, name);
             b.ToolTip = name;
+            AutomationProperties.SetAutomationId(b, "StudioWindow-" + glyph);
+            string field = glyph == "minimize" ? "restrictMouseMinimize" : glyph == "maximize" ? "restrictMouseMaximize" : "restrictMouseClose";
+            GuardMouseButton(b, field);
             return b;
         }
 

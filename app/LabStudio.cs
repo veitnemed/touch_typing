@@ -454,6 +454,7 @@ namespace TouchTypingStudio
         {
             if (!labActive || paused || !IsActive) return;
             string key = ScanKey(scan, extended, vk);
+            if (RouteCapturedMouseResetKey(key, down, pressed)) return;
             if (HandlePaintActivation(PaintActivationKey(key), down, nativeRepeat, !pressed.Any(IsModifier))) return;
             if (state.S("routeKind") == "exam")
             {

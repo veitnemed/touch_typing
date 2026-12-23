@@ -78,7 +78,11 @@ internal static class TypingReviewTests
         Check(TypingReviewPlan.TrainingObservations(slow).All(m => m.Count > 0) &&
             TypingReviewPlan.TrainingObservations(slow).Length == 4,
             "slow keys and both sides of a transition become training material");
-        Check(!TypingReviewPlan.ValidTiming(new("pair", "a+", "EN", 950, 8, 0)) &&
+        Check(new[] { "a+", "aB", "):", "a ", " b" }.All(pair =>
+            TypingReviewPlan.ValidTiming(new("pair", pair, "EN", 950, 8, 0))),
+            "preserve shifted signs, case and word boundaries");
+        Check(new[] { "a\n", "a\t", "  ", "a", "abc" }.All(pair =>
+            !TypingReviewPlan.ValidTiming(new("pair", pair, "EN", 950, 8, 0))) &&
             !TypingReviewPlan.ValidTiming(new("key", "a", "EN", 950, 1, 0)),
             "ignore malformed or statistically unsupported timing observations");
         Check(TypingReviewPlan.TrainingObservations([new("key", "\n", "EN", 800, 4, 0)])

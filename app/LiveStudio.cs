@@ -143,6 +143,7 @@ namespace TouchTypingStudio
             Deactivated += delegate
             {
                 if (cancelShortcutPresetCapture != null) cancelShortcutPresetCapture();
+                mouseResetHeld = false;
                 typingPaintArmedKey = Key.None;
                 if (selectionRunning) PauseSelection();
                 PauseOnDeactivation();
@@ -847,7 +848,7 @@ namespace TouchTypingStudio
         {
             if (!active || paused || labActive) return;
             string key = ScanKey(scan, extended, vk);
-            if (key.Length == 0) return;
+            if (key.Length == 0 || RouteCapturedMouseResetKey(key, down, pressed)) return;
             if (HandlePaintActivation(PaintActivationKey(key), down, repeat, !pressed.Any(IsModifier))) return;
             if (page == HotkeysPage) { HandleLiveKey(key, down, repeat, value); return; }
             if (page != TypingPage || !state.B("requiresSystemCapture")) return;
@@ -2182,6 +2183,11 @@ namespace TouchTypingStudio
 
         private void FilterTypingPhysical(ref MSG msg, ref bool handled)
         {
+            // Some practice screens consume raw keyboard input before WPF routed events.
+            if (!handled && nativeWindow != null && !nativeWindow.IsDisposed && msg.hwnd == nativeWindow.Handle &&
+                IsActive && (msg.message == 0x100 || msg.message == 0x101) && msg.wParam.ToInt32() == 0x7a &&
+                RouteMouseResetKey(msg.message == 0x100, Keyboard.Modifiers))
+            { handled = true; return; }
             if (handled || nativeWindow == null || nativeWindow.IsDisposed || msg.hwnd != nativeWindow.Handle ||
                 !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery)
                 return;

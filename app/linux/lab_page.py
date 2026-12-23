@@ -193,6 +193,8 @@ class LabPage(Gtk.Box):
         )
         options.controls = (*self.aids.values(), *options_actions)
         options_content = add(box(gap=8), aids_menu, *options_actions)
+        host.guard_mouse_button(options_content, options_actions[-2], "restrictMouseMinimize")
+        host.guard_mouse_button(options_content, options_actions[-1], "restrictMouseMaximize")
         options_content.add_css_class("reference-config-content")
         options.set_child(options_content)
         self.settings_menu = Gtk.MenuButton(label="Ещё")
