@@ -115,7 +115,7 @@ namespace TouchTypingStudio
             button.Background = primary ? PrimaryFill : quiet ? ReferenceField : Brushes.Transparent;
             button.BorderBrush = primary ? PrimaryFill : quiet ? ReferenceEdge : Brushes.Transparent;
             if (quiet) button.Margin = new Thickness(0, 7, 0, 0);
-            if (primary) button.ToolTip = "Продолжить · Пробел";
+            if (primary && id == "LabPauseContinue") button.ToolTip = "Продолжить · Пробел";
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);
             return button;
@@ -196,9 +196,24 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
-            string back = "В каталог";
+            string back = practiceCatalog == PlanPage ? "В план" : "В каталог";
             practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
             practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
+            foreach (var button in new[] { practiceResume, practiceRestart, practiceFinish })
+            {
+                button.BorderThickness = new Thickness(1);
+                button.MinHeight = 39;
+                Action<bool> highlight = selected =>
+                {
+                    button.Background = selected ? PrimaryFill : ReferenceField;
+                    button.BorderBrush = selected ? PrimaryFill : ReferenceEdge;
+                    ((TextBlock)button.Content).Foreground = selected ? PrimaryInk : ReferenceText;
+                };
+                highlight(false);
+                button.GotKeyboardFocus += delegate { highlight(true); };
+                button.LostKeyboardFocus += delegate { highlight(false); };
+            }
+            practiceRestart.Margin = new Thickness(0, 0, 8, 0);
             practicePause.Children.Add(BuildPausePanel("Пауза", "PracticePauseTitle", "Стрелки — выбор  ·  Enter или пробел — нажать\nEsc — " + back.ToLowerInvariant(),
                 practiceResume, null, null, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);

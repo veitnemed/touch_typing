@@ -172,6 +172,8 @@ namespace TouchTypingStudio
                         if (Request("training-plan", "action", action, "key", pin.S("key")).Exists)
                             ShowPage(PlanPage);
                     });
+                    move.MinWidth = 34;
+                    move.MinHeight = 34;
                     move.IsEnabled = action == "up" ? i > 0 : action == "down" ? i+1 < pins.Length : true;
                     move.ToolTip = action == "up" ? "Выше" : action == "down" ? "Ниже" : "Убрать";
                     AutomationProperties.SetName(move, move.ToolTip + " · " + title);
