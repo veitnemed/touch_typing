@@ -1,0 +1,65 @@
+"""Round-trip a legacy profile through the production plan commands."""
+from tempfile import TemporaryDirectory
+import os
+import unittest
+from unittest.mock import patch
+
+from platform_linux import Engine, EngineError
+
+
+class PlanTest(unittest.TestCase):
+    def test_upgrade_and_restart(self):
+        for platform in ("linux", "windows"):
+            with self.subTest(platform=platform), TemporaryDirectory() as root, patch.dict(
+                    os.environ, NABIRASHKA_DEV_PROFILE=root):
+                current = os.environ["TOUCH_TYPING_ENGINE"]
+                with patch.dict(os.environ, TOUCH_TYPING_ENGINE=os.getenv("PRE_PLAN_ENGINE", current)):
+                    old = Engine(False)
+                    try:
+                        old.call("configure", platform=platform, layout="RU")
+                        old.call("mode-options", scope="typing", mode="Project", level=2, length=3, timer=1)
+                        old.call("settings", typingPracticeLayout="EN")
+                    finally:
+                        old.close()
+
+                def plan(action="", **options):
+                    return engine.call("training-plan", action=action, **options)["pins"]
+
+                engine = Engine(False)
+                try:
+                    lib = engine.call("configure", platform=platform, layout="RU")
+                    self.assertEqual(lib["typingPracticeLayout"], "EN")
+                    self.assertEqual(plan(), [])
+                    args = dict(kind="typing", mode="Project", title="Код", layout="EN", trueType=True)
+                    entry, = plan("pin", **args)
+                    self.assertEqual((entry["level"], entry["volume"], entry["seconds"]), (2, 3, 60))
+                    self.assertEqual(plan("pin", **args), [entry])
+                    args["trueType"] = False
+                    self.assertEqual(len(plan("pin", **args)), 2)
+                    engine.call("mode-options", scope="typing", mode="Project", level=0)
+                    shortcut = plan("pin", kind="command", mode="edit-copy", title="Копировать",
+                                    level=2, count=20)[-1]
+                    chosen = engine.call("shortcut-presets")["presets"][0]
+                    preset = plan("pin", kind="preset", mode=chosen["id"], title=chosen["title"])[-1]
+                    self.assertEqual(preset["volume"], chosen["fixedLength"])
+                    self.assertEqual(plan("up", key=entry["key"])[0], entry)
+                    self.assertEqual(plan("down", key=preset["key"])[-1], preset)
+                    plan("up", key=preset["key"])
+                    data = plan("down", key=entry["key"])
+                    self.assertEqual(data[1:], [entry, preset, shortcut])
+                    with self.assertRaises(EngineError):
+                        plan("pin", kind="command", mode="edit-copy", title="Копировать", count=-1)
+                finally:
+                    engine.close()
+                engine = Engine(False)
+                try:
+                    engine.call("configure", platform=platform, layout="RU")
+                    self.assertEqual(plan(), data)
+                    for pin in data:
+                        plan("remove", key=pin["key"])
+                        plan("remove", key=pin["key"])
+                    self.assertEqual(plan(), [])
+                    self.assertEqual(engine.call("mode-options", scope="typing", mode="Project")["level"], 0)
+                finally:
+                    engine.close()
+
