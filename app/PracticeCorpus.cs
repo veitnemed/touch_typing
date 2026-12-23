@@ -100,10 +100,34 @@ namespace TouchTypingStudio
             return level < 3 ? PythonDrills.CodeLevels[level].Blocks : AdvancedPython[level - 3];
         }
 
+        // One extra entry in the ordinary rotation. Full alphabet drills have
+        // a separate coverage rule. A single sentence does not have a quota.
+        private static readonly string[][] RussianNotes =
+        {
+            new[] { "У подъезда расцвела сирень.", "Поезд въехал в тоннель.", "Съёмка началась утром.", "Мы съели весь пирог." },
+            new[] { "Мы съехали с шоссе, чтобы купить мёда.", "Кто объяснит, как добраться до причала?",
+                "Когда поезд подъехал к станции, уже светало.", "На доске висит объявление о наборе в хор." },
+            new[] { "На въезде в город стоял указатель: \"До центра 5 км\".",
+                "В 17:30 диктор объявил посадку на рейс 206.", "В среду съёмка начнётся в 9:15, сразу после репетиции.",
+                "Объём бака уменьшили с 40 до 35 литров, чтобы освободить место." }
+        };
+
+        private static readonly string[][] EnglishNotes =
+        {
+            new[] { "The lake froze overnight.", "The pizza is ready.", "A bee buzzed past me.", "The zip on my coat broke." },
+            new[] { "When the fog lifted, we saw the horizon.", "Could you put the berries in the freezer?",
+                "We solved the puzzle before the train arrived.", "A jazz trio played while we waited for dinner." },
+            new[] { "The quiz starts at 18:30, and each team gets 12 questions.",
+                "At 7:15 the first rays of sunlight reached the frozen lake.", "A sign by the lift read: \"Jazz tonight at 8.\"",
+                "We ordered 3 pizzas for 9 people, so everyone had a second slice." }
+        };
+
         public static Func<Random, string>[] Prose(ContinuousKind kind, int level)
         {
             bool ru = kind == ContinuousKind.Russian;
+            var notes = (ru ? RussianNotes : EnglishNotes)[level];
             return TypingPassageTheme.All.Select(scene => (Func<Random, string>)(r => scene.Sentence(r, ru, level)))
+                .Concat(new Func<Random, string>[] { r => notes[r.Next(notes.Length)] })
                 .ToArray();
         }
 

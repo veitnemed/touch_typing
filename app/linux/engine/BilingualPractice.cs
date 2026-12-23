@@ -33,6 +33,8 @@ internal static class BilingualPractice
 
     private static readonly Sentence[] Russian =
     [
+        new("Эхо стихло", " в глубине пещеры", ", и мы снова услышали капли воды"),
+        new("Юля нашла ключ", " в кармане старой куртки", ", когда собиралась на прогулку"),
         new("Зацвела сирень", " у нашего подъезда", ", и во дворе запахло весной"),
         new("Кот уснул", " на тёплом подоконнике", ", пока за окном шумел дождь"),
         new("Лодка качнулась", " на высокой волне", ", но вёсла остались внутри"),
@@ -61,6 +63,8 @@ internal static class BilingualPractice
 
     private static readonly Sentence[] English =
     [
+        new("A sail appeared", " beyond the harbour wall", ", and the children ran to the pier"),
+        new("We picked plums", " in the garden after lunch", ", then made jam together"),
         new("The team won", " the opening match", ", so the fans stayed to celebrate"),
         new("A kite rose", " above the red roofs", ", and its tail caught the light"),
         new("The dog waited", " beside the front gate", ", hoping for a walk"),
