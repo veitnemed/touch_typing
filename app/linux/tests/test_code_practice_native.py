@@ -124,12 +124,34 @@ class CodePracticeNative(NativeMixed):
             return "Shift+" + character
         return character.upper()
 
+    def check_punctuation(self):
+        import string
+        symbols = "a" + string.punctuation
+        catalog = self.call("typing-save-set", title="ASCII keyboard", content=symbols * 12)
+        mode = catalog["typing"]["sets"][-1]["id"]
+        yield from self.chord("Alt+2")
+        self.typing_pick.set_selected(self.typing_indexes[mode])
+        yield from self.chord("F5")
+        for _ in range(45):
+            if self.workout == "typing":
+                break
+            yield
+        assert self.state["mode"] == mode and self.state["after"].startswith(symbols)
+        for pos, char in enumerate(symbols):
+            yield from self.chord(self.code_chord(char))
+            assert self.state["progressDone"] == pos + 1 and not self.state["errors"], (pos, char, self.last_event)
+        self.capture_widget_png(out / "ascii-punctuation.png")
+        print("PASS EN keyboard: all 32 ASCII punctuation characters", flush=True)
+        yield from self.chord("F10")
+        yield from self.chord("Esc")
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
         Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
         assert tuple(CodePracticeView.progress_color(progress) for progress in (0, .5, 1)) == (
             "#ba87e9", "#d485ea", "#f192c7")
+        yield from self.check_punctuation()
         yield from self.start_card("Project")
         view = self.code_view
         assert self.library["typingCodeSplash"] and self.code_splash_toggle.get_active()

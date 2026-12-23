@@ -43,7 +43,10 @@ def explore(server, menu, desktop, env, app, proof):
 
         visit("01-type", "Return", card=True)
         visit("02-exercise", "F5")
-        visit("03-pause", "x", "q", "z", "Escape")
+        # The first English lesson draws its opening letter from df/jk.
+        # An idle miss must not start a result. Reach the opening letter,
+        # then force a real miss before interrupting the exercise.
+        visit("03-pause", "x", "d", "f", "j", "k", "z", "Escape")
         visit("04-result", "F10")
         visit("05-return", "Escape", "Alt_L+0", home=True)
         visit("06-hotkeys", "Tab", "Return", card=True)

@@ -218,7 +218,8 @@ def run(server, env, app, menu, desktop, proof, target, published):
         press(server, "F5")
         if old < (3, 2, 2):
             picture(window, proof / "01-input.png")
-        for key in ("x", "q", "z", "Escape"):
+        keys = ("x", "d", "f", "j", "k", "z") if old >= (3, 5, 2) else ("x", "q", "z")
+        for key in (*keys, "Escape"):
             press(server, key)
         if old < (3, 2, 2):
             picture(window, proof / "01-pause.png")
