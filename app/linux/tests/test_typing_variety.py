@@ -139,6 +139,20 @@ class TypingVariety(unittest.TestCase):
             self.assertEqual(len(set(texts)), 10, mode)
             self.assertEqual(state["errors"], 0)
 
+    def test_fixed_word_rounds_and_basic_alphabets(self):
+        for layout, basic, first, letters in (("ru", 1, 21, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"),
+                                               ("en", 25, 49, "abcdefghijklmnopqrstuvwxyz")):
+            basic_text = "".join(self.engine.call("typing-start", mode=f"lesson:stamina-{layout}-{n}",
+                                                  seed=7)["after"] for n in range(basic, basic + 8))
+            self.assertLessEqual(set(letters), set(basic_text))
+            for n in range(first, first + 4):
+                for index in range(5):
+                    text = self.engine.call("typing-start", mode=f"lesson:stamina-{layout}-{n}",
+                                            round=index)["after"]
+                    self.assertLessEqual(set(letters), set(text.lower()), (n, index))
+                    for word in text.split():
+                        self.assertTrue(word.istitle() if n == first + 3 else word.islower())
+
     def test_word_lesson_rounds_cover_the_alphabet_without_repeating_words(self):
         alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": "abcdefghijklmnopqrstuvwxyz"}
         for layout, start in (("RU", 21), ("EN", 49)):

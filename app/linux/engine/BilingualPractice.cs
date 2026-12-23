@@ -48,7 +48,15 @@ internal static class BilingualPractice
         new("Ветер стих", " перед самым закатом", ", и над полем поднялись ласточки"),
         new("Автобус свернул", " к городскому рынку", ", где нас уже ждали друзья"),
         new("Лыжня петляет", " между высокими елями", ", а потом выходит к озеру"),
-        new("В саду тихо", " даже в конце рабочего дня", ", когда весь город спешит домой")
+        new("В саду тихо", " даже в конце рабочего дня", ", когда весь город спешит домой"),
+        new("Щенок зевнул", " у меня на коленях", ", а потом уткнулся носом в рукав"),
+        new("Съёмка началась", " ранним утром на площади", ", пока город ещё спал"),
+        new("Подъехал трамвай", " с яркой надписью на боку", ", и очередь у остановки растаяла"),
+        new("Ёж зашуршал", " в куче сухих листьев", ", когда мы подошли к калитке"),
+        new("На кухне тихо", " после шумного обеда", ", только скрипит половица"),
+        new("Я ищу фонарь", " на верхней полке в шкафу", ", чтобы заглянуть под кровать"),
+        new("Хлеб остыл", " на деревянной доске", ", и я отрезал себе горбушку"),
+        new("Рыбак смотал леску", " перед самым ливнем", ", но до дома добежать не успел")
     ];
 
     private static readonly Sentence[] English =
@@ -68,7 +76,15 @@ internal static class BilingualPractice
         new("The tide turned", " shortly after midnight", ", leaving shells on the sand"),
         new("Our robot moved", " along the blue line", ", but it missed the final turn"),
         new("A cyclist waved", " from the stone bridge", ", then vanished around the bend"),
-        new("The potter worked", " on a new set of bowls", ", using clay from a nearby quarry")
+        new("The potter worked", " on a new set of bowls", ", using clay from a nearby quarry"),
+        new("A bee buzzed", " beside my ear", ", and I nearly dropped the cup"),
+        new("The lake froze", " during the night", ", trapping a leaf in the ice"),
+        new("Zoe found a coin", " in her coat pocket", ", so she bought a postcard"),
+        new("A fox paused", " at the edge of the wood", ", then slipped through the fence"),
+        new("The quiz began", " just after lunch", ", and our team got the first question right"),
+        new("I lost my watch", " on the beach", ", but a child found it in the sand"),
+        new("We shared a peach", " on the way home", ", taking a bite each"),
+        new("A jazz band played", " outside the station", ", and a small crowd gathered")
     ];
 
     // Numbers label places and objects. This keeps both sentences grammatical

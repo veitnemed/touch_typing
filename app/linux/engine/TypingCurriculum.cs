@@ -92,7 +92,7 @@ internal static class TypingCurriculum
     {
         string[] basics = english
             ? ["df jk", "as l;", "vb nm", "tg yh", "er ui", "qw op", "xc , .", "z ! ? /"]
-            : ["ва ол", "фы дж", "ми ть", "еп нр", "ук гш", "чс бю", "йц щз", "я эхъ"];
+            : ["ва ол", "фы дж", "ми ть", "еп нр", "ук гш", "чс бю", "йц щз", "я эхъ ё"];
         string[] marks = english ? [", . ; :", "( ) ' \"", "! ? - /"] : [". , ; :", "! ? \" -", @"( ) \ /"];
         string[] shifted = english ? ["% ^ & *", "# $ ( )", "! @ _ +"] : ["% : ? *", "№ ; ( )", "! \" _ +"];
         string[] numberRow = ["56 78", "34 90", "12 -="];
@@ -176,7 +176,7 @@ internal static class TypingCurriculum
     }
 
     private static Exercise Words(int number, string title, string[] words, string[] freshWords, string alphabet) =>
-        new(number, title, "words", string.Join(" · ", words.Take(3)), random => Shuffled(words, random),
+        new(number, title, "words", string.Join(" · ", words.Take(3)), random => TypingWordBank.CoveredTokens(freshWords, alphabet, random),
             FreshTokens: random => TypingWordBank.CoveredTokens(freshWords, alphabet, random));
 
     private static Exercise MarkLesson(int number, string title, string group, string symbols, string[] words,
