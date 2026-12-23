@@ -2140,7 +2140,11 @@ class Studio(Gtk.Application):
 
     def pin_exercise(self, kind, mode, title, **options):
         if kind == "typing":
-            options.update(layout=self.practice_layout(), exam=self.typing_exam_toggle.get_active())
+            # These generators start on the active keyboard, regardless of the reading filter.
+            layout = self.practice_layout()
+            if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits"):
+                layout = self.native_layout() or self.sources.guess(self.layout)
+            options.update(layout=layout, exam=self.typing_exam_toggle.get_active())
         result = self.call("training-plan", action="pin", kind=kind, mode=mode, title=title, **options)
         if result is not None:
             self.message(f"В плане · {title}   —   Меню → Мой план")
@@ -3104,7 +3108,9 @@ class Studio(Gtk.Application):
         state = self.call("shortcut-review-start", session=session)
         if state is not None:
             preset = self.shortcut_preset
+            pin = getattr(self, "plan_pin", None)
             self.navigate("shortcuts")
+            self.plan_pin = pin
             self.accept_shortcut_run(state, {"preset": preset, "review": True})
 
     def accept_shortcut_run(self, state, options):
@@ -3190,7 +3196,7 @@ class Studio(Gtk.Application):
         waiting = mode == "waiting"
         self.update_capture(state["needsSystem"] and mode != "substitute" and not self.paused)
         blind = not state.get("examHint", False) if exam else (
-            not review and not self.shortcut_preset and self.tier_picker.get_selected() in (0, 3)
+            not review and not self.shortcut_preset
             and state["tier"] == 2 and mode == "exact")
         text_step = state["skill"]["action"] in ("layout", "layout-back", "reboot")
         held = self.pressed if text_step else state["held"]

@@ -16,8 +16,10 @@ namespace TouchTypingStudio
             var control = PlumButton(alternate ? "＋ True Type" : "В план", delegate
             {
                 bool command = kind == "command";
+                bool activeLayout = id == "Bilingual" || id == "BilingualDigits" || id == "BilingualSymbols" ||
+                    id == "Digits" || id == "TopRow" || id == "WordsDigits";
                 var result = Request("training-plan", "action", "pin", "kind", kind, "mode", id,
-                    "title", title, "layout", TypingPracticeLayout(), "trueType", alternate,
+                    "title", title, "layout", activeLayout ? CurrentLayout() : TypingPracticeLayout(), "trueType", alternate,
                     "exam", kind == "typing" && typingExamToggle.IsChecked == true,
                     "level", command ? Math.Max(0, levelSelect.SelectedIndex) : 0,
                     "count", command ? new[] { 10, 20, 40 }[Math.Max(0, measureSelect.SelectedIndex)] : 0);
