@@ -2686,3 +2686,7 @@ window.save-dialog.light-dialog button.suggested-action:hover { background: #c9b
 .arcade-window .small-training-window .practice-pause-panel .pause-hint { font-size: 16px; }
 .arcade-window .small-training-window .practice-pause-panel button,
 .arcade-window .small-training-window .amber-result button { font-size: 17px; }
+
+.arcade-window .practice-pause-layer .practice-pause-panel button.reference-primary:focus {
+  outline: 3px solid #35204f; outline-offset: -5px;
+}

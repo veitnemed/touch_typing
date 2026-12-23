@@ -3808,6 +3808,7 @@ class Studio(Gtk.Application):
         if not paused:
             self.practice_pause_armed = None
         if paused and not was_paused:
+            self.window.set_focus_visible(True)
             self.practice_resume.grab_focus()
         elif recovery and not was_recovering:
             self.typing_recovery_keys.update(self.physical_keyboard.down)

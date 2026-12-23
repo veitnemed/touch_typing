@@ -182,6 +182,11 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Esc")
         assert self.paused
         yield from self.collage_frames("pause")
+        assert self.window.get_focus() is self.practice_resume
+        yield from self.chord("Enter")
+        assert not self.paused and self.workout == "typing"
+        yield from self.chord("Esc")
+        assert self.paused and self.window.get_focus() is self.practice_resume
         for key, expected in (("Right", self.practice_restart), ("Down", self.practice_finish)):
             yield from self.chord(key)
             assert self.window.get_focus() is expected
