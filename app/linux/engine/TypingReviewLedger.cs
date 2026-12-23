@@ -74,6 +74,10 @@ internal static class TypingReviewLedger
         result.ConfusionEvidence = TypingConfusions.Serialize(TypingConfusions.Rank(confusions));
         if (m.Length > 0) result.ErrorEvidence = TypingReviewPlan.Save(m);
         bool mistakeEligible = TypingReviewPlan.Eligible(result.Count, result.Errors, result.Completed, !string.IsNullOrEmpty(result.ReviewOf));
+        // Two distinct misses in at least ten observations can identify a local
+        // weakness even when the entire exercise meets the 98% target.
+        mistakeEligible |= result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) &&
+            m.Any(hit => hit.Reliable && hit.Failed >= 2 && hit.Priority >= 10);
         bool slowEligible = result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) && slow.Length > 0;
         if (Find(p, sourceId) != null) return;
         if (result.IsExam)
@@ -184,7 +188,7 @@ internal static class TypingReviewLedger
             .GroupBy(m => (m.Kind, m.Value)).Select(g => new {
                 g.Key, Layouts = g.GroupBy(m => m.Layout).Select(l => new ReviewMiss(g.Key.Kind, g.Key.Value, l.Key, l.Sum(m => m.Count))),
                 Recent = recent.Where(m => m.Kind == g.Key.Kind && m.Value == g.Key.Value).Sum(m => m.Count),
-                Total = g.Sum(m => m.Count)
+                Total = g.Sum(m => m.Priority)
             }).OrderByDescending(x => x.Recent).ThenByDescending(x => x.Total)
             .ThenBy(x => x.Key.Value, StringComparer.Ordinal).ToArray();
         if (pool.Length == 0) return;
@@ -214,6 +218,15 @@ internal static class TypingReviewLedger
             ConfusionEvidence = TypingConfusions.Serialize(confusions),
             SystemCapture = chosen.Any(m => m.Kind == "command" && Gesture.TryParse(m.Value, out var gesture) && gesture.Chords.Any(c => c.UsesSystem))
         });
+    }
+
+    internal static string FocusSummary(IEnumerable<ReviewMiss> entries, bool windows)
+    {
+        var target = entries.Where(m => m.Reliable && TypingReviewPlan.Valid(m))
+            .OrderByDescending(m => m.Priority).ThenByDescending(m => m.Positions).FirstOrDefault();
+        if (target == null) return "";
+        string key = new TypingAtom(target.Kind, target.Value, target.Layout).LabelFor(windows);
+        return $"«{key}» · с ошибкой в {target.Failed} из {target.Positions} позиций";
     }
 
     internal static object[] ErrorBars(IEnumerable<ReviewMiss> observations, long total, bool windows)
@@ -267,7 +280,7 @@ internal static class TypingReviewLedger
             textWpm = textRate is double speed ? Math.Round(speed / 5) : (double?)null,
             hasCommands = textCount.HasValue ? textCount < row.Count : mightIncludeCommands,
             reviewRequiresCapture = canTrain && !isReview && ticket is { Completed: false, SystemCapture: true },
-            errorBars = ErrorBars(counts, row.Errors, windows),
+            errorBars = ErrorBars(counts, row.Errors, windows), focusSummary = FocusSummary(counts, windows),
             confusions = TypingConfusions.Display(TypingConfusions.Read(row.ConfusionEvidence)),
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             reviewStage = isReview ? Stage(row.ReviewOf) : 0, reviewTotalStages = isReview ? ticket?.ExamBaseline != null ? 2 : 3 : 0,

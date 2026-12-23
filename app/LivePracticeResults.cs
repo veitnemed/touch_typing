@@ -153,7 +153,12 @@ namespace TouchTypingStudio
                     card.Children.Add(summary);
                 }
             }
-            else if (misses > 0) card.Children.Add(ResultErrorBars(score, misses));
+            else if (misses > 0)
+            {
+                card.Children.Add(ResultErrorBars(score, misses));
+                if (score.S("focusSummary").Length > 0)
+                    card.Children.Add(ReferenceLabel(score.S("focusSummary"), 14, ReferenceMuted, false));
+            }
             else if (!shortcuts && count > 0 && score.B("finished"))
             {
                 var clean = ReferenceLabel("Ни одной ошибки", 15, SystemParameters.HighContrast ? SystemColors.WindowTextBrush : WarmAccent, true);

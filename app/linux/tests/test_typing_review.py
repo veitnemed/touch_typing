@@ -261,6 +261,20 @@ class TypingReviewProtocol(unittest.TestCase):
         with self.assertRaises(EngineError):
             self.start_review(next_id)
 
+    def test_concentrated_errors_survive_high_overall_accuracy(self):
+        # 4/390 on a versus 2/10 on z, with two wrong presses on the first z.
+        result = self.main("a" * 39 + "z", chars=10, errors={0:1, 1:1, 2:1, 3:1, 39:2, 79:1})
+        self.assertGreater(result["accuracy"], 98)
+        self.assertTrue(result["reviewAvailable"])
+        self.assertEqual(result["errors"], 7)
+        self.assertEqual(result["focusSummary"], "«z» · с ошибкой в 2 из 10 позиций")
+        self.reopen()
+        history = self.eng.call("typing-history-result", sourceId=result["attemptId"])["state"]
+        self.assertEqual(history["focusSummary"], result["focusSummary"])
+        self.start_review(result["attemptId"])
+        weights = json.loads(self.ticket(result["attemptId"]).findtext("Weights"))
+        self.assertIn(("z", 10, 2), [(w["value"], w["positions"], w["failed"]) for w in weights])
+
     def test_finished_high_accuracy_keeps_symbol_shares_without_offering_review(self):
         source = self.main("f", chars=100, errors={0:1})
         self.assertFalse(source["reviewAvailable"])

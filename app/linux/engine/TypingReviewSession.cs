@@ -55,6 +55,7 @@ internal sealed class TypingReviewSession
         if (result == null) return null;
         var payload = JsonSerializer.SerializeToNode(result, Program.Json).AsObject();
         var state = payload["state"].AsObject();
+        state["focusSummary"] = TypingReviewLedger.FocusSummary(entries, windows);
         state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(entries, state["errors"].GetValue<long>(), windows), Program.Json);
         state["confusions"] = JsonSerializer.SerializeToNode(TypingConfusions.Display(confusions), Program.Json);
         state["attemptId"] = attemptId; state["isReview"] = false;

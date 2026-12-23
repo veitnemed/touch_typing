@@ -6645,6 +6645,8 @@ class Studio(Gtk.Application):
             panel.append(feedback)
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
+            if state.get("focusSummary"):
+                panel.append(text(state["focusSummary"], "stamina-summary", wrap=True))
         shortcut_mistakes = result.get("shortcutMistakes", []) if kind == "shortcuts" else []
         if shortcut_mistakes:
             panel.append(shortcut_mistake_rows(shortcut_mistakes[:3]))

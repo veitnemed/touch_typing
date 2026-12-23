@@ -9,7 +9,11 @@ namespace TouchTypingStudio;
 
 // Serialized source observations and generated plans are deliberately separate from
 // historical aggregate key statistics. A symbol and a command have different identities.
-internal sealed record ReviewMiss(string Kind, string Value, string Layout, long Count);
+internal sealed record ReviewMiss(string Kind, string Value, string Layout, long Count, int Positions = 0, int Failed = 0)
+{
+    internal bool Reliable => Positions >= 10 && Failed > 0 && Failed <= Positions;
+    internal decimal Priority => Reliable ? 100m * Failed / Positions : Count;
+}
 internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false, bool FocusedRound = false)
 {
     // The old two-round format saved 75–100-key focused drafts. Continue them
@@ -107,7 +111,7 @@ internal static class TypingReviewPlan
         var focus = new List<Focus>();
         foreach (var miss in observations.Where(Valid).Concat(TrainingObservations(slow))
             .GroupBy(m => (m.Kind, m.Value, m.Layout))
-            .Select(group => (group.Key.Kind, group.Key.Value, group.Key.Layout, Weight: group.Sum(m => (decimal)m.Count)))
+            .Select(group => (group.Key.Kind, group.Key.Value, group.Key.Layout, Weight: group.Sum(m => m.Priority)))
             .OrderByDescending(m => m.Weight).ThenBy(m => m.Layout, StringComparer.Ordinal)
             .ThenBy(m => m.Kind, StringComparer.Ordinal).ThenBy(m => m.Value, StringComparer.Ordinal).Take(selectedKeys ? 64 : 24))
         {

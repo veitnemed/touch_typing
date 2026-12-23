@@ -234,6 +234,18 @@ internal sealed partial class TypingRun
     // Authored navigation tokens become physical gestures rather than literal control characters.
     internal IEnumerable<ReviewMiss> ReviewMisses()
     {
+        // Completed fixed rounds have a per-position trace. Do not estimate
+        // missing denominators for continuous input or old, partial drafts.
+        var positions = new Dictionary<char, (int Total, int Failed)>();
+        if (classic?.Finished == true && !IsExam && MistakeCounts.Count > 0)
+            foreach (var attempt in classic.CompletedAttempts)
+                for (int i = 0; i < attempt.Position; i++)
+                {
+                    char key = attempt.Target[i];
+                    if (!MistakeCounts.ContainsKey(key) || attempt.StrokeAt(i) is not { Automatic: false }) continue;
+                    var counts = positions.GetValueOrDefault(key);
+                    positions[key] = (counts.Total + 1, counts.Failed + (attempt.ErrorsAt(i) > 0 ? 1 : 0));
+                }
         foreach (var hit in MistakeCounts)
         {
             char c = hit.Key;
@@ -242,7 +254,11 @@ internal sealed partial class TypingRun
             if (lang == Layout.Neutral) lang = PreferredLayout;
             string layout = lang == Layout.Russian ? "RU" : "EN";
             if (command != null) yield return new ReviewMiss("command", command, layout, hit.Value);
-            else yield return new ReviewMiss("text", c.ToString(), layout, hit.Value);
+            else
+            {
+                var counts = positions.GetValueOrDefault(c);
+                yield return new ReviewMiss("text", c.ToString(), layout, hit.Value, counts.Total, counts.Failed);
+            }
         }
     }
 }
