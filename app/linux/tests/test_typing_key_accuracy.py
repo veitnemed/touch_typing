@@ -107,6 +107,23 @@ class TypingKeyAccuracy(unittest.TestCase):
         scores = self.engine.call("library")["typingHistory"]
         self.assertEqual(sum(row["sourceId"] == "review/" + source_id for row in scores), 1)
 
+    def test_new_context_for_control(self):
+        import re
+        for lang, key in [("RU", "6"), ("EN", ";")]:
+            state = self.selected([key], layout=lang, layer="symbols")
+            rehearsed = set()
+            for stage in (1, 2, 3):
+                self.assertEqual(state["reviewStage"], stage)
+                passage, result = self.finish_selection(state)
+                times = set(re.findall(r"\d\d:\d\d", passage))
+                self.assertGreaterEqual(len(times), 4, passage)
+                self.assertNotIn(" :", passage)
+                if stage == 3:
+                    self.assertTrue(times.isdisjoint(rehearsed))
+                else:
+                    rehearsed.update(times)
+                    state = self.engine.call("typing-review-start", sourceId=result["nextReviewId"], layout=lang)
+
     def test_exact_selected_symbol(self):
         for lang, key, layer, target in [("EN", "A", "symbols", "A"), ("RU", "A", "symbols", "Ф"),
                                          ("EN", ";", "symbols", ":"), ("RU", "6", "symbols", ":"),

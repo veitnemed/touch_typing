@@ -111,8 +111,16 @@ internal static class TypingReviewPlan
             .OrderByDescending(m => m.Weight).ThenBy(m => m.Layout, StringComparer.Ordinal)
             .ThenBy(m => m.Kind, StringComparer.Ordinal).ThenBy(m => m.Value, StringComparer.Ordinal).Take(selectedKeys ? 64 : 24))
         {
-            focus.Add(new Focus(Weight(miss.Weight), Targets(miss.Kind, miss.Value, miss.Layout, vocabulary, selectedKeys)
-                .Select(group => new Choice([group])).ToArray(), miss.Value));
+            var choices = Targets(miss.Kind, miss.Value, miss.Layout, vocabulary, selectedKeys)
+                .Select(group => new Choice([group])).ToArray();
+            if (miss.Kind == "text" && Contexts(miss.Value, miss.Layout, TypingReviewLedger.Stage(sourceId)) is { Length: > 0 } phrases)
+            {
+                // Keep one compact fallback for a crowded multi-key selection.
+                var contextual = phrases.Select(phrase => new Choice(phrase.Split(' ')
+                    .Select(word => Group.Text(miss.Layout, word)).ToArray()));
+                choices = contextual.Append(choices[0]).ToArray();
+            }
+            focus.Add(new Focus(Weight(miss.Weight), choices, miss.Value));
         }
         foreach (var pair in slow.Where(item => item.Kind == "pair").DistinctBy(item => (item.Value, item.Layout))
             .OrderByDescending(item => item.MedianMs).ThenBy(item => item.Layout, StringComparer.Ordinal)
@@ -179,6 +187,9 @@ internal static class TypingReviewPlan
         bool Add(Focus target, int reserved)
         {
             var fit = target.Choices.Where(choice => choice.Cost <= remaining - reserved && remaining - choice.Cost - reserved != 1).ToArray();
+            if (target.Choices[0].Groups.Length > 1 && target.Choices[^1].Groups.Length == 1 &&
+                (target.Repetitions > 0 || fit.Length > 1))
+                fit = fit.Where(choice => choice.Groups.Length > 1).ToArray();
             if (fit.Length == 0) return false;
             var fresh = fit.Where(choice => choice.Groups.All(group => !recent[choice.Layout].Contains(group.Label)))
                 .ToArray();
@@ -215,6 +226,39 @@ internal static class TypingReviewPlan
         }
     }
 
+    // The last round deliberately uses different phrases from both practice rounds.
+    private static string[] Contexts(string key, string layout, int stage)
+    {
+        bool ru = layout == "RU", control = stage == 3;
+        string phrases = key switch
+        {
+            "." => ru ? control ? "Идёт снег.|Ветер стих.|Мост открыт.|Море тихое.|Лёд растаял.|Свет погас."
+                               : "Поезд ушёл.|Чай остыл.|Дождь прошёл.|Настал май.|Уже утро.|Пора домой.|Лес шумит.|Кот спит."
+                      : control ? "Snow fell.|The wind died down.|The bridge is open.|The sea is calm.|Ice melted.|Lights went out."
+                                : "The train left.|Tea got cold.|Rain stopped.|It is May.|Dawn broke.|Time to go.|Trees sway.|The cat sleeps.",
+            ":" => ru ? control ? "Сбор в 09:45|Старт в 07:20|Обед в 12:05|Вылет в 18:50|Ужин в 20:00|Отбой в 22:40"
+                               : "Рейс в 08:25|Поезд в 06:40|Вход с 10:00|Сеанс в 19:05|Урок в 11:20|Закат в 21:50|Обед в 13:15"
+                      : control ? "Meet at 09:45|Start at 07:20|Lunch at 12:05|Fly at 18:50|Dinner at 20:00|Sleep at 22:40"
+                                : "Flight at 08:25|Train at 06:40|Open at 10:00|Film at 19:05|Class at 11:20|Sunset at 21:50|Lunch at 13:15",
+            "," => ru ? control ? "Да, успеем.|Нет, рано.|Вижу, спасибо.|Олег, заходи.|Маша, лови!|Лена, подожди!"
+                               : "Миша, иди сюда.|Мама, смотри!|Да, конечно.|Нет, спасибо.|Вера, привет!|Папа, лови!"
+                      : control ? "Yes, we can.|No, too soon.|Thanks, Sam.|Ben, come in.|Amy, catch!|Wait, Jo!"
+                                : "Hi, Tom!|Look, Mum!|Yes, please.|No, thanks.|Hello, Jane!|Dad, look!",
+            "?" => ru ? control ? "Кто там?|Чей зонт?|Как дела?|Где вход?|Пора идти?|Ты дома?"
+                               : "Как зовут кота?|Ты готов?|Где ключи?|Кто идёт?|Куда едем?|Чай будешь?"
+                      : control ? "Who is there?|Whose hat is it?|How are you?|Where is it?|Time to go?|Are you home?"
+                                : "What time is it?|Are you ready?|Where are my keys?|Who came?|Can we go?|Want tea?",
+            "!" => ru ? control ? "Доброе утро!|Счастливо доехать!|Как красиво!|Смотри под ноги!|До встречи!|Удачи тебе!"
+                               : "Как тихо!|В добрый путь!|Пора вставать!|Добрый день!|Вот это да!|Спасибо за помощь!"
+                      : control ? "Good morning!|Safe travels!|How lovely!|Watch your step!|See you soon!|Good luck!"
+                                : "How quiet!|Have fun!|Wake up!|Good evening!|Well done!|Thanks for helping!",
+            "№" when ru => control ? "Место № 8|Ряд № 5|Билет № 42|Дом № 6|Окно № 9|Вагон № 7"
+                                   : "Стол № 4|Рейс № 85|Школа № 7|Зал № 9|Заказ № 62|Вход № 2",
+            _ => ""
+        };
+        return phrases.Split('|', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     private static double Weight(decimal count) => Math.Sqrt((double)Math.Clamp(count, 1, 10_000));
 
     private static Group[] Targets(string kind, string value, string layout, TypingReviewWords vocabulary, bool selected = false)
@@ -226,9 +270,9 @@ internal static class TypingReviewPlan
             {
                 if (options.Length < 12)
                     options = options.Concat(TypingReviewWords.Pseudo(layout, value).Take(28)).ToArray();
-                if (selected)
+                if (selected && options.Length < 12)
                     options = options.Concat(TypingReviewWords.Pseudo(layout, value, compact: true).Take(16)).ToArray();
-                if (char.IsLower(value[0]) && options.Count(word => word.Count(c => c == value[0]) > 1) < 6)
+                if (options.Length < 12 && char.IsLower(value[0]) && options.Count(word => word.Count(c => c == value[0]) > 1) < 6)
                     options = options.Concat(TypingReviewWords.Pseudo(layout, value, repeated: true).Take(16)).ToArray();
             }
             if (options.Length > 0)
