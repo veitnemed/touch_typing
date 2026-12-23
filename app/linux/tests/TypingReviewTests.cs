@@ -49,6 +49,23 @@ internal static class TypingReviewTests
             singleLengths.Add(one.Units.Length); singleGroups.Add(string.Join(",", one.GroupEnds));
         }
         Check(singleLengths.Count > 40 && singleGroups.Count > 250, "single-symbol attempts vary in length and grouping");
+        foreach (string layout in new[] { "EN", "RU" })
+        for (int seed = 0; seed < 200; seed++)
+        {
+            string id = "verification-" + seed;
+            var rehearsed = new HashSet<string>();
+            for (int stage = 1; stage <= 3; stage++, id = "focus/" + id)
+            {
+                var deck = TypingReviewPlan.Build(id, [new("text", ":", layout, 1)],
+                    focusLength: 150 + seed % 51, selectedKeys: true);
+                string passage = string.Concat(deck.Units.Select(unit => unit.Value));
+                var times = System.Text.RegularExpressions.Regex.Matches(passage, @"\d\d:\d\d")
+                    .Select(match => match.Value).ToHashSet();
+                Check(times.Count >= 4, $"{layout} {id} needs four different times: {passage}");
+                if (stage == 3) Check(!rehearsed.Overlaps(times), $"{layout} {id} repeated practice material");
+                else rehearsed.UnionWith(times);
+            }
+        }
         var weightedSymbols = Enumerable.Range(0, 40).SelectMany(seed => TypingReviewPlan.Build("weights/" + seed,
             [new("text", "7", "EN", 40), new("text", "%", "EN", 5)]).Units).ToArray();
         Check(weightedSymbols.Count(unit => unit.Value == "7") > weightedSymbols.Count(unit => unit.Value == "%") * 2,

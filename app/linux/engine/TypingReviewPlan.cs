@@ -214,6 +214,14 @@ internal static class TypingReviewPlan
                 (target.Repetitions > 0 || fit.Length > 1))
                 fit = fit.Where(choice => choice.Groups.Length > 1).ToArray();
             if (fit.Length == 0) return false;
+            // Time phrases share "at" or "в". Prefer unseen times before
+            // comparing individual words, without changing the fit budget.
+            if (target.Key == ":" && fit[0].Groups.Length > 1)
+            {
+                var unseen = fit.Where(choice => !groups.Any(group =>
+                    group.Layout == choice.Layout && group.Label == choice.Groups[^1].Label)).ToArray();
+                if (unseen.Length > 0) fit = unseen;
+            }
             var fresh = fit.Where(choice => choice.Groups.All(group => !recent[choice.Layout].Contains(group.Label)))
                 .ToArray();
             if (fresh.Length == 0)
