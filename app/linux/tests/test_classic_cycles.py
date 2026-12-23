@@ -48,7 +48,8 @@ class ClassicCycles(unittest.TestCase):
         before = s
         self.assertEqual(self.key("not a keystroke")["progressDone"], 0)
         self.assertEqual(self.key("!")["progressDone"], 0)
-        s = self.through(before, total - 1)
+        self.assertEqual(self.through(before, 1)["errors"], 0)
+        s = self.through(self.key("!"), total - 1)
         self.assertFalse(s["finished"])
         self.assertEqual(s["errors"], 1)
         end = self.through(s, total)
@@ -239,6 +240,7 @@ class ClassicCycles(unittest.TestCase):
         first = self.e.call("typing-start", mode=mode, round=0)["after"]
         s = self.e.call("typing-start", mode=mode, round=4, infinite=True, seed=42)
         self.assertEqual((s["round"], s["after"]), (5, last))
+        s = self.through(s, 1)
         self.key("x")
         s = self.through(s, len(last))
         self.assertEqual((s["round"], s["before"], s["after"], s["errors"]), (1, "", first, 1))

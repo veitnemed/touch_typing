@@ -67,10 +67,11 @@ class ReviewWindow(TypingCycles):
             yield
         assert self.state["mode"] == selected and self.state["progressDone"] == 0
         self.save_typing_error_pause(0)
+        yield from self.type_words(1)
         rank, mistakes = [], {}
         while self.workout == "typing" and len(rank) < 3:
             c = self.state["after"][0]
-            if c != " " and c not in rank:
+            if c in "sav" and c not in rank and c == "sav"[len(rank)]:
                 misses = [4, 3, 1][len(rank)]
                 for _ in range(misses):
                     yield from self.chord("X")
@@ -161,11 +162,14 @@ class ReviewWindow(TypingCycles):
             assert stage.paint_enabled and not stage.paint_field.serial and not self.state["progressDone"]
         yield from self.landmark("review-02-generated-drill")
         yield from self.chord("1")
+        assert self.state["errors"] == 0 and not self.state["errorPause"]
+        yield from self.review_key()
+        yield from self.chord("1")
         assert self.state["errorPause"]["durationMs"] == 2000, self.state["errorPause"]
         if review_has_paint:
             assert stage.paint_field.active[-1].kind == "error"
         yield from self.wait_for_error_recovery()
-        for i in range(12):
+        for i in range(11):
             yield from self.review_key()
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
         if hasattr(self, "practice_restart"):

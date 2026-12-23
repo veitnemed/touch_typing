@@ -33,7 +33,9 @@ class FirstCorrectInput(unittest.TestCase):
             self.assertTrue(state["waitingForInput"])
             self.assertEqual((state["progressDone"], state["seconds"]), (0, 0))
             self.assertEqual((state["trueTypeInput"], state["trueTypeTarget"], state["expected"]),
-                             (char, text[0], text[0]))
+                             ("", "", text[0]))
+            self.assertEqual(state["errors"], 0)
+            self.assertEqual(state["inputOutcome"]["kind"], "skip")
             self.assertFalse(state["trueTypeBlocked"])
         mistakes = state["errors"]
         self.engine.call("typing-pause")
@@ -50,16 +52,23 @@ class FirstCorrectInput(unittest.TestCase):
         self.assertEqual(state["trueTypeTarget"], text[1:3])
         self.assertEqual(state["trueTypeInput"], "~" + text[2])
 
-    def test_unstarted_error_checkpoint_preserves_gate_and_feedback(self):
-        initial = self.start(trueType=True)
-        source = initial["after"]
-        self.key("~")
-        self.engine.call("typing-suspend")
-        resumed = self.engine.call("typing-continue", id=initial["id"])
-        self.assertEqual((resumed["waitingForInput"], resumed["seconds"], resumed["errors"], resumed["trueTypeTarget"]),
-                         (True, 0, 1, source[0]))
-        state = self.key(source[0])
-        self.assertEqual((state["waitingForInput"], state["progressDone"], state["trueTypeInput"]), (False, 1, ""))
+    def test_unstarted_misses_leave_no_draft_history_or_accuracy(self):
+        for mode in ("English", "Digits", "TopRow", "WordsDigits", "Russian", "CodeAssist", "Project"):
+            for tt in ([False] if mode == "CodeAssist" else [False, True]):
+                with self.subTest(mode=mode, trueType=tt):
+                    initial = self.start(mode, trueType=tt)
+                    for _ in range(4):
+                        s = self.key("~" if initial["after"][0] != "~" else "?")
+                        self.assertEqual((s["progressDone"], s["count"], s["errors"], s["seconds"]), (0, 0, 0, 0))
+                        self.assertTrue(s["waitingForInput"])
+                        self.assertIsNone(s["errorPause"])
+                        self.assertEqual(s["after"], initial["after"])
+                    self.engine.call("typing-suspend")
+                    lib = self.engine.call("library")
+                    self.assertFalse(lib["typing"]["draft"])
+                    self.assertFalse(lib["typingHistory"])
+                    for layout in ("RU", "EN"):
+                        self.assertEqual(self.engine.call("typing-key-accuracy", layout=layout), {})
 
     def test_text_and_mixed_timers_ignore_initial_errors_then_expire_after_success(self):
         for mode, extra in (("English", {}), ("English", {"trueType": True}),
@@ -70,9 +79,8 @@ class FirstCorrectInput(unittest.TestCase):
                 self.key("~")
                 time.sleep(1.05)
                 state = self.engine.call("typing-state")
-                opening_errors = 0 if initial["isExam"] else 1
                 self.assertEqual((state["waitingForInput"], state["seconds"], state["errors"], state["finished"]),
-                                 (True, 0, opening_errors, False))
+                                 (True, 0, 0, False))
                 first = initial["after"][0]
                 state = self.key(first, initial.get("wantedLayout", "EN"))
                 self.assertEqual((state["waitingForInput"], state["progressDone"]), (False, 1))

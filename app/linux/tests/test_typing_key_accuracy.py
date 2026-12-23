@@ -35,8 +35,8 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.assertEqual(self.accuracy("RU"), {})
         start = self.custom("aAфФ aAфФ " * 45)
         self.assertTrue(start["after"].startswith("aAфФ "))
-        self.key("z")
         self.key("a")
+        self.key("z")
         self.key("A")
         self.engine.call("typing-pause")
         self.key("ф", "RU")  # a key while the modal is open
@@ -52,9 +52,9 @@ class TypingKeyAccuracy(unittest.TestCase):
             "A": {"correct": 2, "attempts": 3}, "Space": {"correct": 1, "attempts": 1},
         })
         for layout in ("EN", "RU"):
-            self.assertEqual(self.accuracy(layout, fresh, layer="base")["A"]["attempts"], 2)
+            self.assertEqual(self.accuracy(layout, fresh, layer="base")["A"]["attempts"], 2 if layout == "RU" else 1)
             self.assertEqual(self.accuracy(layout, fresh, layer="symbols")["A"], {
-                "correct": 1, "attempts": 1, "legacyCorrect": 0, "legacyAttempts": 0,
+                "correct": 1, "attempts": 1 if layout == "RU" else 2, "legacyCorrect": 0, "legacyAttempts": 0,
             })
         self.assertNotIn("Space", self.accuracy("RU", fresh, layer="symbols"))
 
@@ -190,14 +190,18 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.assertTrue(start["typedActions"])
         digit = start["after"][0]
         self.key("!")
-        self.key(digit)
-        self.assertEqual(self.accuracy("RU"), {digit: {"correct": 1, "attempts": 2}})
+        second = self.key(digit)["after"][0]
+        self.key("!")
+        scores = self.accuracy("RU")
+        self.assertEqual(scores[digit]["correct"], 1)
+        self.assertEqual(scores[second]["attempts"] - scores[second]["correct"], 1)
+        self.assertEqual(sum(row["attempts"] for row in scores.values()), 2)
         self.assertEqual(self.accuracy(), {})
 
     def test_correct_pad_strikes_use_the_reported_key_without_moving_mistakes(self):
         self.custom("88888 " * 70)
-        self.key("9", physicalKey="NumPad9")
         self.key("8", physicalKey="NumPad8")
+        self.key("9", physicalKey="NumPad9")
         self.assertEqual(self.accuracy(layer="base", byTarget=True),
                          {"8": {"correct": 1, "attempts": 2, "legacyCorrect": 0, "legacyAttempts": 0}})
         self.key("8", physicalKey="8")
@@ -259,6 +263,8 @@ class TypingKeyAccuracy(unittest.TestCase):
         baseline = self.accuracy()
         review = self.engine.call("typing-review-start", sourceId=start["id"], layout="EN")
         self.assertEqual(review["expectedKind"], "text")
+        review = self.key(review["after"][0])
+        baseline = self.accuracy()
         cap = review["key"]
         expected = review["after"][0]
         missed = self.key("!" if expected != "!" else "@")
@@ -270,7 +276,7 @@ class TypingKeyAccuracy(unittest.TestCase):
         time.sleep((missed["errorPause"]["remainingMs"] + 30) / 1000)
         self.engine.call("typing-recovery-resume")
         accepted = self.key(expected)
-        self.assertEqual(accepted["progressDone"], 1)
+        self.assertEqual(accepted["progressDone"], 2)
         self.assertEqual(accepted["inputOutcome"]["kind"], "correct")
         self.engine.call("typing-suspend")
         previous = baseline.get(cap, {"correct": 0, "attempts": 0})

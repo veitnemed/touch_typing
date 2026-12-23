@@ -34,6 +34,8 @@ class TypingInputOutcomeTests(unittest.TestCase):
         })
         self.assertEqual(self.engine.call("ping"), "ok")
         self.assertIsNone(self.custom("a" * 400)["inputOutcome"])
+        self.assertEqual(self.key("v", "V")["inputOutcome"]["kind"], "skip")
+        self.key("a", "A")
         missed = self.key("v", "V")
         self.assertEqual(missed["inputOutcome"], {
             "kind": "miss", "physicalKey": "V", "expectedKey": "A",
@@ -43,19 +45,20 @@ class TypingInputOutcomeTests(unittest.TestCase):
         self.assertIsNone(self.engine.call("typing-state")["inputOutcome"])
         accepted = self.key("a", "A")
         self.assertEqual(accepted["inputOutcome"]["kind"], "correct")
-        self.assertEqual(accepted["progressDone"], 1)
+        self.assertEqual(accepted["progressDone"], 2)
         accuracy = self.engine.call("typing-key-accuracy", layout="EN")
-        self.assertEqual(accuracy, {"A": {"correct": 1, "attempts": 2}})
+        self.assertEqual(accuracy, {"A": {"correct": 2, "attempts": 3}})
 
     def test_penalty_applies_only_to_the_scored_miss(self):
         self.custom("a" * 400, pauseOnError=True)
+        self.key("a", "A")
         missed = self.key("x", "X")
         self.assertTrue(missed["inputOutcome"]["errorPauseStarted"])
         self.assertIsNotNone(missed["errorPause"])
         would_match = self.key("a", "A")
         self.assertEqual(would_match["inputOutcome"]["kind"], "skip")
         self.assertFalse(would_match["inputOutcome"]["errorPauseStarted"])
-        self.assertEqual((would_match["errors"], would_match["progressDone"]), (1, 0))
+        self.assertEqual((would_match["errors"], would_match["progressDone"]), (1, 1))
 
     def test_exam_outcomes_hide_the_target_and_ignore_duplicate_misses(self):
         start = self.start("exam:en-letters")

@@ -412,7 +412,7 @@ internal sealed partial class TypingRun
         bool recovering = errorPause?.Pending == true;
         bool matches = (recovering || waitingForInput || IsExam && examMistakeAtCurrent) && Attempt.Accepts(character);
         if (recovering && (!matches || switchRequired)) return skipped;
-        if (IsExam && waitingForInput && (!matches || switchRequired)) return skipped;
+        if (waitingForInput && (!matches || switchRequired)) return skipped;
         if (IsExam && examMistakeAtCurrent && !matches)
         {
             // Legacy exams can still reveal a hint after repeated attempts.

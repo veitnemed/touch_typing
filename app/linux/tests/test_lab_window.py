@@ -57,6 +57,50 @@ class LabWindowTest(Studio):
         if operation == "lab-start":
             payload["seed"] = int(os.environ.get("TOUCH_TYPING_QA_SEED", "7"))
         return super().call(operation, **payload)
+    def engine_options(self, operation, payload):
+        if getattr(self, "receipt_probe", False) and operation == "typing-start":
+            payload["seed"] = 12
+        return super().engine_options(operation, payload)
+
+    def type_receipt(self, chord, output):
+        # Only the starting material is seeded. Both backends send real desktop key events.
+        self.receipt_probe = True
+        self.python_level_pickers["CodeAssist"].set_selected(1)
+        self.typing_rows["CodeAssist"].grab_focus()
+        yield from chord("Enter")
+        for _ in range(100):
+            yield
+            if self.workout == "typing":
+                break
+        yield from self.wait_for_typing_reply()
+        assert self.state["mode"] == "CodeAssist" and self.state["level"] == 1
+        prefix = 'from string import Template\n\nreceipt = Template("item: $name")'
+        assert self.state["after"].startswith(prefix), self.state["after"][:80]
+        labels = {" ": "Space", "\n": "Enter", "=": "=", "(": "Shift+9", ")": "Shift+0",
+                  '"': "Shift+'", ":": "Shift+;", "$": "RShift+4"}
+        for n, char in enumerate(prefix):
+            if n in (54, 55, 56):
+                for _ in range(4):
+                    yield
+                self.capture_widget_png(output / f"receipt-{n}.png")
+            if n == 54:
+                assert "Пробел" in self.typing_detail.get_label()
+            if n == 55:
+                assert "Shift + 4" in self.typing_detail.get_label()
+            label = labels.get(char, ("Shift+" if char.isupper() else "") + char.upper())
+            yield from chord(label)
+            for _ in range(100):
+                yield
+                if self.state["progressDone"] >= n + 1 or self.state["errors"]:
+                    break
+            yield from self.wait_for_typing_reply()
+            assert self.state["progressDone"] == n + 1 and not self.state["errors"], (
+                n, label, self.last_character, self.layout, self.state["after"][:12], self.state["inputOutcome"])
+            if char == "$":
+                assert self.last_character == "$" and self.state["after"].startswith("name")
+        self.receipt_probe = False
+        print("PASS CodeAssist EN medium: 54 Space, 55 RShift+4, 56 name, zero errors", flush=True)
+
     def wait_for_typing_reply(self):
         session = getattr(self, "typing_session", None)
         deadline = time.monotonic() + 6
@@ -849,6 +893,18 @@ class LabWindowTest(Studio):
         self.navigate("typing")
         self.show_typing_section("free")
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
+        from platform_linux import Engine
+        self.engine.close()
+        self.engine = Engine(verify=True)
+        assert self.refresh()
+        if self.native_layout() != "EN":
+            yield from chord("LSuper+Space")
+            for _ in range(120):
+                yield
+                if self.window.is_active() and self.native_layout() == "EN":
+                    break
+        assert self.native_layout() == "EN"
+        yield from self.type_receipt(chord, output)
         print("PASS GTK Wayland hotkeys: original capture, revocation, native Win+Space verification, retry and release", flush=True)
 
     def await_lesson_capture(self, chord):

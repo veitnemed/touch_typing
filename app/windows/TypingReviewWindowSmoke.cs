@@ -198,7 +198,15 @@ internal static partial class LiveUiSmoke
                 Check(Name("TypingCount") == n + "/391", "errors do not advance the primary position");
                 EnterReviewedText(text, n, n + 1, 391);
             }
-            EnterReviewedText(text, modern ? 9 : 8, 391, 391);
+            int dollar = text.IndexOf('$');
+            Check(dollar > 9, "the text includes the dollar sign");
+            EnterReviewedText(text, modern ? 9 : 8, dollar, 391);
+            Check(Name("TypingTape")[0] == '$', "the active target is a dollar sign");
+            Send(Character('$'));
+            Until(delegate { return Name("TypingCount") == (dollar + 1) + "/391" && Name("TypingTape")[0] == 'n'; },
+                "Shift+4 types the dollar sign once on EN");
+            CaptureReferenceFrame("review-wpf-dollar");
+            EnterReviewedText(text, dollar + 1, 391, 391);
             Until(delegate { return Visible("PracticeResult") && Visible("TypingStartReview"); }, "below 98 percent review offer", 20000);
             Check(Name("ResultMetric-accuracy").Contains("97,99%"), "actual visible accuracy stays below 98 percent");
             Check(Visible("TypingErrorBars"), "this attempt's errors are visible on the result");

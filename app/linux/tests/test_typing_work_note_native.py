@@ -60,8 +60,8 @@ class Notes(NativeMixed):
         assert 350 <= len(note) <= 550 and filename
         assert self.state["progressTotal"] == len(note)
         yield from self.chord("T")
-        assert (self.state["progressDone"], self.state["errors"], self.last_event["text"]) == (0, 1, "t")
-        yield from self.wait_for_error_recovery()
+        assert (self.state["progressDone"], self.state["errors"], self.last_event["text"]) == (0, 0, "t")
+        assert not self.state["errorPause"] and self.state["waitingForInput"]
         pos, group, witnessed = 0, xkb_group(), set()
         cyrillic = re.search("[А-Яа-яЁё]", note[filename.end():])
         assert cyrillic
@@ -90,7 +90,7 @@ class Notes(NativeMixed):
             assert pos > start
             x.XFlush(ptr)
             yield from self.wait_progress(pos)
-            assert self.state["errors"] == 1 and self.state["after"] == note[pos:]
+            assert self.state["errors"] == 0 and self.state["after"] == note[pos:]
         assert witnessed == set(markers.values())
         for _ in range(20):
             if self.result_kind == "typing":
@@ -98,6 +98,22 @@ class Notes(NativeMixed):
             yield
         assert self.result_kind == "typing" and not self.workout
         yield from self.landmark("05-completed-note")
+        yield from self.os_layout("EN")
+        import string
+        symbols = "a" + string.punctuation
+        self.library = self.call("typing-save-set", title="ASCII keyboard", content=symbols * 12)
+        mode = self.library["typing"]["sets"][-1]["id"]
+        self.navigate("typing")
+        self.show_typing_section("free")
+        self.typing_pick.set_selected(self.typing_indexes[mode])
+        yield from self.chord("F5")
+        assert self.state["after"].startswith(symbols)
+        from test_code_practice_native import CodePracticeNative
+        for pos, c in enumerate(symbols):
+            yield from self.chord(CodePracticeNative.code_chord(c))
+            assert self.state["progressDone"] == pos + 1 and not self.state["errors"], (pos, c, self.last_event)
+        yield from self.landmark("06-ascii-punctuation")
+        print("PASS EN keyboard: all 32 ASCII punctuation characters", flush=True)
         print(f"PASS GTK ordinary card: whole note {len(note)} chars; one wrong glyph refused; "
               "RU/EN, filename, email, punctuation and terminal full stop accepted.", flush=True)
 

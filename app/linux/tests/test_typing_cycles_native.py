@@ -144,11 +144,15 @@ class TypingCycles(QA):
         assert 350 <= first <= 550 and 350 <= second <= 550
         yield from self.chord("1")
         assert self.state["progressDone"] == 0 and self.typing_counter.get_label() == f"0/{total}"
+        assert self.state["errors"] == 0 and self.state["errorPause"] is None
+        yield from self.type_words(1)
+        yield from self.chord("1")
+        assert self.state["errors"] == 1 and self.state["progressDone"] == 1
         yield from self.wait_for_error_recovery()
         if not hasattr(self.typing_recovery_view, "resume"):
             yield from self.chord("Space")
-            assert self.state["progressDone"] == 0 and self.typing_recovery_prompt.get_mapped()
-        yield from self.type_words(first - 1)
+            assert self.state["progressDone"] == 1 and self.typing_recovery_prompt.get_mapped()
+        yield from self.type_words(first - 2)
         assert self.state["errorPause"] is None
         yield from self.landmark("03-before-boundary")
         yield from self.type_words(1)

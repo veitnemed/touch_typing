@@ -414,26 +414,30 @@ internal static partial class LiveUiSmoke
             if (hasLockedShell)
             {
                 Send(Character(wrong));
-                Until(delegate { return Find("TypingTape").Current.ItemStatus == "На исправление: " + initial; },
-                    "the first mistyped glyph paints the expected symbol");
+                Wait(180);
+                Check(Find("TypingTape").Current.ItemStatus == "" && Name("TypingTape")[0] == initial &&
+                      !Visible("TypingRecoveryCountdown"), "ignored opening input has no correction");
                 if (keyboardErrorLabel)
-                    Check(!Visible("TypingRecoveryCountdown") &&
-                          Find("TypingKeyboard").Current.HelpText.Contains("Ошибка: " + char.ToUpperInvariant(wrong)),
-                        "True Type highlights the physical miss without opening a penalty");
-                Check(Name("TypingTape")[0] == initial, "the opening error leaves the cursor on the first required symbol");
+                    Check(!Find("TypingKeyboard").Current.HelpText.Contains("Ошибка: "), "no opening miss highlight");
                 CaptureReferenceFrame("ordinary-wpf-true-type-opening");
                 Wait(1300);
                 Check(Name("PracticeClock") == "00:00" && Name("TypingCount").StartsWith("0/"),
                     "an initial typo leaves the session waiting for its first correct symbol");
-                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "the first typo starts one soft alarm");
+                Check(String.IsNullOrEmpty(Find("TypingErrorAlarm").Current.ItemStatus), "no opening alarm");
                 Send(Character(wrong));
-                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "repeated initial typos leave the alarm count unchanged");
+                Wait(120);
+                Check(String.IsNullOrEmpty(Find("TypingErrorAlarm").Current.ItemStatus), "no repeated alarm");
                 Send(Character(initial));
                 Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the first correct symbol starts True Type");
                 accepted = 1;
                 initial = Name("TypingTape")[0];
+                wrong = initial == 'x' ? 'q' : 'x';
                 Send(Character(wrong));
-                Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2"; }, "a new correction span receives a new alarm");
+                Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1"; }, "a new correction span receives the first alarm");
+                Check(Find("TypingTape").Current.ItemStatus == "На исправление: " + initial, "real correction highlights expected glyph");
+                if (keyboardErrorLabel)
+                    Check(Find("TypingKeyboard").Current.HelpText.Contains("Ошибка: " + char.ToUpperInvariant(wrong)),
+                        "after starting, True Type highlights the physical miss");
                 Wait(750);
                 CaptureReferenceFrame("ordinary-wpf-true-type-soft-alarm");
                 Wait(1450);
@@ -470,7 +474,7 @@ internal static partial class LiveUiSmoke
                     Check(signal > 1200, "the smooth True Type alarm visibly covers a large central area above the keyboard");
                 }
                 for (int i = 0; i < 10; i++) Send(Character(wrong));
-                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2", "later typos in one correction span never restart the alarm");
+                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "later typos in one correction span never restart the alarm");
             }
             else for (int i = 0; i < 11; i++) Send(Character(wrong));
             Until(delegate { return Name("TypingLayoutCue").StartsWith("Backspace"); }, "the eleventh pending glyph blocks forward input");
@@ -589,19 +593,15 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("ordinary-wpf-paint-before");
         char opening = Name("TypingTape")[0];
         Send(Character(opening == 'x' ? 'q' : 'x'));
-        Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 1 "); },
-            "a wrong opening key creates the first red mark");
-        Check(Name("PracticeClock") == "00:00" && Name("TypingCount") == initialCount,
-            "the red opening error does not start the session clock or advance the lesson");
-        CaptureReferenceFrame("ordinary-wpf-paint-opening-error");
-        for (int correction = 0; correction < 10 && Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); correction++)
-            Key("Backspace");
-        Check(!Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "),
-            "the opening error can be corrected before starting the lesson");
+        Wait(200);
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 0 ") &&
+              Name("PracticeClock") == "00:00" && Name("TypingCount") == initialCount &&
+              Find("TypingTape").Current.ItemStatus == "", "opening miss creates no paint, correction, time or progress");
+        CaptureReferenceFrame("ordinary-wpf-paint-opening-ignored");
         Invoke("TypingPaintToggle");
         Invoke("TypingPaintToggle");
         Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 0 "),
-            "switching Paint off clears the opening error before the normal paint proof");
+            "switching Paint off keeps a clean canvas before the normal paint proof");
         for (int i = 0; i < 24; i++) Send(Character(Name("TypingTape")[0]));
         Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 24 "); }, "each actual typed symbol leaves one paint mark");
         string status = Find("TypingPaintCanvas").Current.ItemStatus;

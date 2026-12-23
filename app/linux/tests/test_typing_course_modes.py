@@ -47,10 +47,11 @@ class CourseModes(unittest.TestCase):
 
     def teach_miss(self, mode):
         s = self.start(mode)
-        miss = self.engine.call("typing-key", text="~", layout=s["wantedLayout"])
-        self.assertEqual((miss["progressDone"], miss["errors"]), (0, 1))
         s = self.advance(s)
-        self.assertEqual(s["progressDone"], 1)
+        miss = self.engine.call("typing-key", text="~", layout=s["wantedLayout"])
+        self.assertEqual((miss["progressDone"], miss["errors"]), (1, 1))
+        s = self.advance(s)
+        self.assertEqual(s["progressDone"], 2)
         self.engine.call("typing-stop", layout=s["wantedLayout"])
 
     def test_bilingual_practice_requires_switches_and_tracks_a_whole_attempt(self):
@@ -461,13 +462,15 @@ class CourseModes(unittest.TestCase):
                                      (notes[0], [len(note) for note in notes[:2]], "RU"))
                     first, second = s["cycleLengths"]
                     wrong = self.engine.call("typing-key", text="T", layout="EN")
-                    self.assertEqual((wrong["progressDone"], wrong["errors"]), (0, 1))
+                    self.assertEqual((wrong["progressDone"], wrong["errors"]), (0, 0))
                     route = []
                     for i in range(first + second):
                         current = notes[0] if i < first else notes[1]
                         pos = i if i < first else i - first
                         self.assertEqual(s["after"], current[pos:])  # no truncation, extra blank, or duplicate note
                         wanted = s["wantedLayout"]
+                        if i == 1:
+                            self.assertEqual(self.engine.call("typing-key", text="~", layout=wanted)["errors"], 1)
                         if not route or route[-1] != wanted:
                             route.append(wanted)
                         s = self.advance(s)

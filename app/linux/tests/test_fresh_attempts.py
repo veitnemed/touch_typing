@@ -106,6 +106,7 @@ class FreshAttempts(unittest.TestCase):
         legacy = self.open(fresh=False)
         source = legacy.call("typing-save-set", title="Свой текст", content="a" * 400)
         state = legacy.call("typing-start", mode=source["typing"]["sets"][-1]["id"], layout="EN")
+        legacy.call("typing-key", text="a", layout="EN")
         for _ in range(12):
             legacy.call("typing-key", text="x", layout="EN")
         while not state["finished"]:
@@ -114,13 +115,14 @@ class FreshAttempts(unittest.TestCase):
         self.assertTrue(attempt["reviewAvailable"])
         source_id = attempt["attemptId"]
         start_legacy = legacy.call("typing-review-start", sourceId=source_id, layout="EN")
+        start_legacy = legacy.call("typing-key", text=start_legacy["after"][0], layout="EN")
         missed = legacy.call("typing-key", text="1", layout="EN")
         self.assertEqual(missed["errorPause"]["durationMs"], 2000)
         time.sleep((missed["errorPause"]["remainingMs"] + 40) / 1000)
         legacy.call("typing-recovery-resume", layout="EN")
         legacy.call("typing-key", text=start_legacy["after"][0], layout="EN")
         legacy.call("typing-pause")
-        self.assertEqual(legacy.call("library")["typing"]["reviewDrafts"][0]["position"], 1)
+        self.assertEqual(legacy.call("library")["typing"]["reviewDrafts"][0]["position"], 2)
 
         engine = self.open()
         other_window = self.open()

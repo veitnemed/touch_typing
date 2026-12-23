@@ -52,8 +52,9 @@ class FeedbackWindow(NativeMixed):
             if enforce_highlight:
                 assert self.state.get("errorPause") is None
                 cell = self.guide.board.cells[wrong][0]
-                assert cell.has_css_class("miss"), (lang, self.state["errors"], self.typing_miss_key, cell.get_css_classes())
-            assert self.state["waitingForInput"] and self.state["progressDone"] == self.state["seconds"] == 0
+                assert not cell.has_css_class("miss"), (lang, self.state["errors"], self.typing_miss_key, cell.get_css_classes())
+            assert self.state["waitingForInput"] and self.state["progressDone"] == self.state["seconds"] == self.state["errors"] == 0
+            assert not any(event[0] == "alarm" for event in self.typing_arcade.events)
             yield from self.delay(1100)
             assert self.state["seconds"] == 0
             self.screenshot("264-" + lang.lower() + "-waiting")
@@ -62,7 +63,7 @@ class FeedbackWindow(NativeMixed):
             waiting = Picture(waiting_file)
             pivot = waiting.width // 3
             red = lambda rgb: rgb[0] > 120 and rgb[0] - rgb[1] > 70 and rgb[0] - rgb[2] > 35
-            assert sum(map(red, waiting.region(pivot, 0, pivot + 45, waiting.height))) > 10
+            assert sum(map(red, waiting.region(pivot, 0, pivot + 45, waiting.height))) == 0
             assert sum(map(red, waiting.region(pivot - 45, 0, pivot, waiting.height))) == 0
             assert self.typing_text.waiting_first and self.state["key"] == wanted
 
@@ -92,6 +93,8 @@ class FeedbackWindow(NativeMixed):
             wanted = self.state["key"]
             wrong = "Q" if wanted != "Q" else "W"
             yield from self.chord(wrong)
+            if enforce_highlight:
+                assert self.guide.board.cells[wrong][0].has_css_class("miss")
             alarm = next(event for event in self.typing_arcade.events if event[0] == "alarm")
             assert len(self.typing_text.target_tail) == 1 and self.typing_text.target_tail != self.typing_text.typed_tail
             self.capture_widget_png(out / "264-expected-first.png", self.typing_text)

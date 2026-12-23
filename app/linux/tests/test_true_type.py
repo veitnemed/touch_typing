@@ -35,7 +35,11 @@ class TrueTypeTests(unittest.TestCase):
             with self.subTest(mode=entry["id"]):
                 layout = "RU" if entry.get("language") == "RU" else "EN"
                 initial = self.start(entry["id"], layout=layout)
-                target = initial["after"]
+                first = initial["after"][0]
+                ignored = self.key("!" if first != "!" else "#", layout)
+                self.assertEqual((ignored["errors"], ignored["trueTypeInput"], ignored["progressDone"]), (0, "", 0))
+                started = self.key("\b" if first == "⌫" else first, initial["wantedLayout"])
+                target = started["after"]
                 actual = "!" if target[0] != "!" else "#"
                 typo = self.key(actual, layout)
                 self.assertEqual((typo["trueType"], typo["trueTypeInput"], typo["after"], typo["errorPause"]),
@@ -43,7 +47,7 @@ class TrueTypeTests(unittest.TestCase):
                 restored = self.key("\b", layout)
                 self.assertEqual(restored["after"], target)
                 key = "\b" if target[0] == "⌫" else target[0]
-                self.assertGreater(self.key(key, restored["wantedLayout"])["progressDone"], 0)
+                self.assertGreater(self.key(key, restored["wantedLayout"])["progressDone"], started["progressDone"])
 
     def test_limit_counts_from_oldest_mismatch_not_most_recent(self):
         opening = self.start()["after"]
@@ -124,12 +128,14 @@ class TrueTypeTests(unittest.TestCase):
                 self.assertTrue(state["trueType"] and state["infinite"])
                 expected = state["after"][0]
                 wrong = "!" if expected != "!" else "#"
-                self.assertEqual(self.key(wrong, layout)["trueTypeInput"], wrong)
+                self.assertEqual(self.key(wrong, layout)["trueTypeInput"], "")
                 self.assertEqual(self.key("\b", layout)["after"], state["after"])
 
     def test_ordinary_training_counts_errors_and_exams_wait_for_correct_input(self):
         state = self.start(trueType=False)
         self.assertFalse(state["trueType"])
+        self.assertIsNone(self.key("!")["errorPause"])
+        self.key(state["after"][0])
         self.assertIsNotNone(self.key("!")["errorPause"])
         for mode in ("lesson:stamina-en-25", "exam:en-letters"):
             with self.subTest(mode=mode):

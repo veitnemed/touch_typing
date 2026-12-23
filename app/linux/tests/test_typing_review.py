@@ -100,7 +100,7 @@ class TypingReviewProtocol(unittest.TestCase):
                                  content="ж" * 400 + "\n\n" + "7%" * 250)
         state = self.eng.call("typing-start", mode=original["typing"]["sets"][-1]["id"], seed=1, cycles=2)
         self.assertEqual(state["cycleLengths"], [400, 500])
-        hits = {0: ("ж", 20), 400: ("7", 10), 401: ("%", 6)}
+        hits = {1: ("ж", 20), 400: ("7", 10), 401: ("%", 6)}
         while not state["finished"]:
             expected = state["after"][0]
             if state["progressDone"] in hits:
@@ -182,7 +182,7 @@ class TypingReviewProtocol(unittest.TestCase):
             self.start_review(review_id)
         self.assertEqual(ledger.read_bytes(), before)
         # Only source-specific mistakes: a second attempt's sole 'a' must not be diluted by these errors.
-        other = self.main("a", errors={0:25})
+        other = self.main("a", errors={1:25})
         self.assertNotEqual(other["attemptId"], id)
         self.start_review(other["attemptId"])
         other_plan = json.loads(self.ticket(other["attemptId"]).findtext("Plan"))
@@ -191,17 +191,17 @@ class TypingReviewProtocol(unittest.TestCase):
 
     def test_true_threshold_97_5_but_not_exact_98_or_abandoned(self):
         # 390/(390+10)=97.5; 392/(392+8)=98 with finite, pre-planned lengths.
-        src = self.main("e", errors={0:10}, chars=390)
+        src = self.main("e", errors={1:10}, chars=390)
         self.assertEqual(src["accuracy"], 97.5)
         self.assertTrue(src["reviewAvailable"])
         self.assertEqual(src["accuracyLabel"], "97,5%")
-        under = self.main("e", errors={0:8}, chars=391)
+        under = self.main("e", errors={1:8}, chars=391)
         self.assertTrue(under["reviewAvailable"])
         self.assertAlmostEqual(under["accuracy"], 100*391/399)
         self.assertEqual(under["accuracyLabel"], "97,99%")
         self.assertEqual(self.eng.call("typing-history-result", sourceId=under["attemptId"])["state"]["accuracyLabel"], "97,99%")
         self.assertEqual(next(r for r in self.eng.call("library")["typingHistory"] if r["sourceId"] == under["attemptId"])["accuracyLabel"], "97,99%")
-        equal = self.main("e", errors={0:8}, chars=392)
+        equal = self.main("e", errors={1:8}, chars=392)
         self.assertEqual((equal["accuracy"], equal["accuracyLabel"]), (98.0, "98%"))
         self.assertFalse(equal["reviewAvailable"])
         with self.assertRaises(EngineError):
@@ -215,7 +215,7 @@ class TypingReviewProtocol(unittest.TestCase):
     def test_error_bars_and_full_focus_rounds_after_reopening(self):
         # Four candidates, including a Cyrillic character. Recent difficulty on D
         # must displace an originally more frequent mistake on Б in the focused set.
-        source = self.main("aБcD", chars=25, errors={0: 12, 1: 6, 2: 4, 3: 2})
+        source = self.main("aБcD", chars=25, errors={4: 12, 1: 6, 2: 4, 3: 2})
         source_id = source["attemptId"]
         bars = source["errorBars"]
         self.assertEqual([(b["symbol"], b["count"]) for b in bars], [("a",12),("Б",6),("c",4),("D",2)])
@@ -263,7 +263,7 @@ class TypingReviewProtocol(unittest.TestCase):
 
     def test_concentrated_errors_survive_high_overall_accuracy(self):
         # 4/390 on a versus 2/10 on z, with two wrong presses on the first z.
-        result = self.main("a" * 39 + "z", chars=10, errors={0:1, 1:1, 2:1, 3:1, 39:2, 79:1})
+        result = self.main("a" * 39 + "z", chars=10, errors={4:1, 1:1, 2:1, 3:1, 39:2, 79:1})
         self.assertGreater(result["accuracy"], 98)
         self.assertTrue(result["reviewAvailable"])
         self.assertEqual(result["errors"], 7)
@@ -277,9 +277,9 @@ class TypingReviewProtocol(unittest.TestCase):
 
     def test_local_rate_survives_retries_and_followup(self):
         cases = [
-            ("a" * 10 + "b" + "d" * 389, {0:1, 1:1, 10:21}, {"a"}),
+            ("a" * 10 + "b" + "d" * 389, {2:1, 1:1, 10:21}, {"a"}),
             ("a" * 10 + "b" * 100 + "c" * 100 + "d" * 190,
-             {0:1, 1:1, 10:1, 11:1, 12:1, 13:1, 14:1, 110:1}, {"a","b"}),
+             {2:1, 1:1, 10:1, 11:1, 12:1, 13:1, 14:1, 110:1}, {"a","b"}),
         ]
         for passage, mistakes, focus in cases:
             with self.subTest(focus=focus):
@@ -296,14 +296,14 @@ class TypingReviewProtocol(unittest.TestCase):
                     self.assertEqual((a["positions"], a["failed"]), (10, 2))
 
     def test_finished_high_accuracy_keeps_symbol_shares_without_offering_review(self):
-        source = self.main("f", chars=100, errors={0:1})
+        source = self.main("f", chars=100, errors={1:1})
         self.assertFalse(source["reviewAvailable"])
         self.assertEqual(source["errorBars"], [{"symbol": "f", "count": 1, "share": 100, "label": "100%"}])
         self.assertEqual(self.eng.call("typing-history-result", sourceId=source["attemptId"])["state"]["errorBars"],
                          source["errorBars"])
 
     def test_top_five_percentages_use_every_error_as_denominator(self):
-        result = self.main("abcdef", chars=25, errors={0:6,1:5,2:4,3:3,4:2,5:1})
+        result = self.main("abcdef", chars=25, errors={6:6,1:5,2:4,3:3,4:2,5:1})
         self.assertEqual(result["errors"], 21)
         bars = result["errorBars"]
         self.assertEqual([bar["symbol"] for bar in bars], list("abcde"))
@@ -312,7 +312,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertLess(sum(bar["share"] for bar in bars), 100)
 
     def test_single_symbol_focus_rehearses_missed_space_in_its_original_context(self):
-        source = self.main("ж", chars=400, errors={0:20})
+        source = self.main("ж", chars=400, errors={1:20})
         state = self.start_review(source["attemptId"])
         missed = False
         while not state["finished"]:
@@ -333,7 +333,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertTrue(any("ж" in word for word in words))
 
     def test_equal_source_miss_weights_do_not_create_artificial_weakest_key(self):
-        source = self.main("a", "b", errors={0: 20, 400: 20})
+        source = self.main("a", "b", errors={1: 20, 400: 20})
         self.assertTrue(source["reviewAvailable"])
         state = self.start_review(source["attemptId"])
         plan = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))
@@ -343,7 +343,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertGreaterEqual(sum("b" in word for word in words), len(words) // 3)
 
     def test_bilingual_review_space_switch_and_word_initial_case(self):
-        source = self.main("A", "Б", errors={0: 20, 400: 20})
+        source = self.main("A", "Б", errors={1: 20, 400: 20})
         state = self.start_review(source["attemptId"])
         plan = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))
         ends = plan["groupEnds"]
@@ -370,7 +370,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertEqual(state["errors"], 0)
 
     def test_save_failure_is_retryable_without_a_second_completion(self):
-        source = self.main("a", errors={0:20})
+        source = self.main("a", errors={1:20})
         id = source["attemptId"]
         state = self.start_review(id)
         total = state["progressTotal"]
@@ -394,9 +394,10 @@ class TypingReviewProtocol(unittest.TestCase):
     def test_a_failed_source_save_never_offers_a_phantom_correction(self):
         original = self.eng.call("typing-save-set", title="Durable source", content="a" * 390)
         state = self.eng.call("typing-start", mode=original["typing"]["sets"][-1]["id"])
+        self.eng.call("typing-key", text="a")
         for _ in range(10):
             self.eng.call("typing-key", text="z")
-        for _ in range(state["progressTotal"] - 1):
+        for _ in range(state["progressTotal"] - 2):
             self.eng.call("typing-key", text="a")
         barrier = self.root / "TouchTypingStudio-QA" / "progress.xml.writing"
         barrier.mkdir()
@@ -411,7 +412,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertTrue(self.result()["reviewAvailable"])
 
     def test_second_window_cannot_rewind_or_duplicate_a_review(self):
-        source = self.main("a", errors={0:20})
+        source = self.main("a", errors={1:20})
         id = source["attemptId"]
         state = self.start_review(id)
         second = Engine(verify=True)
@@ -440,8 +441,8 @@ class TypingReviewProtocol(unittest.TestCase):
         for mode in ("English", "Digits"):
             with self.subTest(mode=mode):
                 state = self.eng.call("typing-start", mode=mode, infinite=True, seconds=1)
-                self.eng.call("typing-key", text="ж")
                 self.eng.call("typing-key", text=state["after"][0])
+                self.eng.call("typing-key", text="ж")
                 time.sleep(1.04)
                 self.assertTrue(self.eng.call("typing-state")["finished"])
                 self.assertTrue(self.result()["reviewAvailable"])
@@ -469,7 +470,7 @@ class TypingReviewProtocol(unittest.TestCase):
                     first = self.eng.call("typing-physical", key="F13", pressed=False)
                 else:
                     first = self.eng.call("typing-key", text="?")
-                self.assertEqual((first["waitingForInput"], first["errors"]), (True, 0 if first["isExam"] else 1))
+                self.assertEqual((first["waitingForInput"], first["errors"]), (True, int(first.get("expectedKind") == "command")))
                 self.assertEqual(first["seconds"], 0)
                 if first.get("expectedKind") == "command":
                     self.physical(first["expectedKeys"])
@@ -481,13 +482,14 @@ class TypingReviewProtocol(unittest.TestCase):
                 self.assertEqual(after["finished"], mode != "exam:en-letters")
 
     def test_review_waits_for_its_own_first_input_and_resumes_saved_time(self):
-        source = self.main("a", errors={0: 30})["attemptId"]
+        source = self.main("a", errors={1: 30})["attemptId"]
         before = self.start_review(source)
         self.assertTrue(before["waitingForInput"] and before["running"])
         time.sleep(1.05)
         self.assertEqual(self.eng.call("typing-state")["seconds"], 0)
         wrong = self.eng.call("typing-key", text="?")
         self.assertTrue(wrong["waitingForInput"])
+        self.assertEqual(wrong["errors"], 0)
         self.review_step(wrong)
         time.sleep(1.05)
         paused = self.eng.call("typing-pause")
@@ -497,7 +499,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.reopen()
         restored = self.start_review(source)
         self.assertTrue(restored["running"] and not restored["waitingForInput"])
-        self.assertEqual((restored["seconds"], restored["errors"]), (paused["seconds"], 1))
+        self.assertEqual((restored["seconds"], restored["errors"]), (paused["seconds"], 0))
 
     def test_existing_classic_and_mixed_drafts_keep_active_time(self):
         for mode in ("English", "Digits"):
@@ -519,7 +521,7 @@ class TypingReviewProtocol(unittest.TestCase):
                 self.eng.call("typing-stop")
 
     def test_damaged_new_draft_never_breaks_existing_profile_or_silently_starts_over(self):
-        src = self.main("a", errors={0:20})
+        src = self.main("a", errors={1:20})
         self.start_review(src["attemptId"])
         self.eng.close()
         path = self.root / "TouchTypingStudio-QA" / "progress.xml"

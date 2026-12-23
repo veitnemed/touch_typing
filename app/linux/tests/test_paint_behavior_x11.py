@@ -170,13 +170,8 @@ class PaintBehavior(PaintWindow):
             assert self.state["waitingForInput"] and self.state["seconds"] == 0
             yield from self.chord("Z")
             assert self.state["waitingForInput"] and self.state["seconds"] == 0
-            assert self.state["errors"] == 1 and self.state["progressDone"] == 0
-            assert field.active[-1].kind == "error"
-            while self.state["errorPause"]["remainingMs"] > 0:
-                yield
-            if hasattr(self.typing_recovery_view, "resume"):
-                yield from self.chord("Space")
-                assert self.state["waitingForInput"] and field.serial == 1
+            assert self.state["errors"] == self.state["progressDone"] == field.serial == 0
+            assert not self.state["errorPause"]
             yield from self.chord("A")
             assert not self.state["waitingForInput"] and self.state["progressDone"] == 1
             assert field.active[-1].kind == "ink"

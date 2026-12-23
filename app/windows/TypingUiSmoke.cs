@@ -39,14 +39,17 @@ internal static partial class LiveUiSmoke
             total = TypingNumbers()[1];
             Check(first >= 350 && first <= 550 && total-first >= 350 && total-first <= 550, "both cycle lengths set at start");
             Key("1"); Check(TypingNumbers()[0] == 0, "wrong character did not advance accepted progress");
-            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong character shows its own pause surface");
+            Check(!Visible("TypingRecoveryCountdown") && Name("PracticeClock") == "00:00", "opening miss stays idle");
+            ReachTyping(1);
+            Key("1");
+            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong character after start shows its own pause surface");
             Key("Space");
-            Check(Visible("TypingRecoveryCountdown") && TypingNumbers()[0] == 0, "early Space cannot continue or type");
+            Check(Visible("TypingRecoveryCountdown") && TypingNumbers()[0] == 1, "early Space cannot continue or type");
             CaptureReferenceFrame("typing-error-pause");
             if (!WaitForTypingRecovery())
             {
                 Key("Space");
-                Check(TypingNumbers()[0] == 0 && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");
+                Check(TypingNumbers()[0] == 1 && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");
             }
             ReachTyping(first); Check(TypingNumbers()[1] == total, "whole-session denominator at cycle boundary");
             Check(!Visible("TypingRecoveryReady"), "the first correct character continues typing");

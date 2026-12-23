@@ -364,11 +364,11 @@ internal sealed partial class MixedTypingRun
 
     private bool Miss()
     {
-        if (errorPause?.Pending == true) return false;
+        // Shortcut attempts still count for feedback. Text practice starts on the first matching character.
+        if (errorPause?.Pending == true || (WaitingForInput && !Expected.Command)) return false;
         var atom = Expected;
         if (Exam != null && !atom.Command)
         {
-            if (WaitingForInput) return false;
             if (mistakeAtCurrent)
             {
                 if (Exam.Reject() && Exam.Failed) watch.Stop();

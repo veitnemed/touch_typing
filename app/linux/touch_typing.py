@@ -6261,6 +6261,10 @@ class Studio(Gtk.Application):
             detail = "Начните строку, чтобы принять отступ"
         elif code and code.get("rightExit", code["column"] in code.get("closing", ())) and not switch:
             detail = "Закрывающий символ уже вставлен · нажмите → или сам символ"
+        elif code and not exam and not switch and state.get("after", "").startswith(" ") and not state.get("trueTypeInput"):
+            detail = "Пробел" + (" перед «" + state["after"][1] + "»" if state["after"][1:2].strip() else "")
+        elif code and not exam and not switch and state.get("after", "").startswith("$") and not state.get("trueTypeInput"):
+            detail = "$  ·  Shift + 4  ·  EN"
         elif code and code.get("help") and not switch and not exam:
             detail = code["help"]
         if state.get("trueTypeBlocked"):

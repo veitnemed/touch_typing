@@ -260,6 +260,9 @@ class CodePracticeNative(NativeMixed):
             assert picker.get_selected() == index
         picker.set_selected(0)
         assert self.library["typingCodeLibrary"] == "python"
+        yield from self.type_receipt(self.chord, out)
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
         levels = getattr(self, "python_level_pickers", {})
         if "CodeAssist" in levels:
             levels["CodeAssist"].set_selected(1)
