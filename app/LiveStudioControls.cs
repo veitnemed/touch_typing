@@ -799,6 +799,8 @@ namespace TouchTypingStudio
                     dc.DrawRectangle(ShortcutBoard ? ShortcutPressed : GuideHighlight,null,new Rect(Math.Round(rectangle.Right-4),y,2,h));
                 }
             }
+            if (Accuracy != null && Accuracy.D(id).N("attempts") > 0)
+                label = label.Split('\n')[0] + "\n" + Accuracy.D(id).S("attempts");
             bool twoLines = label.Contains("\n");
             double textSize = id == "LSuper" ? 18 : twoLines ? 9 : special ? 12 : 20;
             textSize = Math.Max(4, Math.Min(textSize, (rectangle.Height - 1) * (twoLines ? .39 : .8)));

@@ -101,7 +101,7 @@ class TypingProgress(NativeMixed):
         for _ in range(6):
             yield from self.chord("Right")
         assert view.selected == "H"
-        assert view.details.get_label() == f"{view.keys['H'][0].get_label()} · 95% · 95 из 100 верно"
+        assert view.details.get_label() == f"{view.keys['H'][0].get_label().splitlines()[0]} · 95% · 95 из 100 верно"
         yield from self.landmark("typing-progress-colors")
         self.assert_keyboard_fits()
         assert [item[0] for item in view.suggestions] == ["A", "S", "D"]
@@ -152,7 +152,7 @@ class TypingProgress(NativeMixed):
         yield from self.chord("Esc")
         yield from self.open_progress()
         trained = self.typing_progress_view.keys[key][0]
-        assert trained.has_css_class("accuracy-strong")
+        assert trained.has_css_class("accuracy-untested") and trained.get_label().endswith("\n1")
         assert "100% · 1 из 1 верно" in trained.get_tooltip_text()
         assert self.progress_language_buttons["RU"].grab_focus()
         yield from self.chord("Enter")
@@ -173,9 +173,10 @@ class TypingProgress(NativeMixed):
         assert self.progress_language_buttons["EN"].grab_focus()
         yield from self.chord("Enter")
         view = self.typing_progress_view
-        assert view.accuracy[pad]["correct"] == view.accuracy[pad]["attempts"] == 1
-        assert view.accuracy.get(digit) == before.get(digit)
-        assert view.keys[pad][0].has_css_class("accuracy-strong")
+        assert pad not in view.accuracy
+        assert view.accuracy[digit]["attempts"] == before.get(digit, {}).get("attempts", 0) + 1
+        assert view.accuracy[digit]["correct"] == before.get(digit, {}).get("correct", 0) + 1
+        assert view.keys[pad][0].has_css_class("accuracy-untested")
 
         self.library = self.call("settings", keyboardProfile="standard")
         yield from self.chord("Alt+2")

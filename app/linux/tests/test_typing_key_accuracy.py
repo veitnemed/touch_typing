@@ -90,7 +90,7 @@ class TypingKeyAccuracy(unittest.TestCase):
         return "".join(passage), self.engine.call("typing-result")["state"]
 
     def test_custom_revision_restarts_and_saves_exactly_once(self):
-        state = self.selected(["A", "O", "A"], layout="RU", layer="symbols", wordsOnly=True)
+        state = self.selected(["A", "O", "A"], layout="RU", layer="base", wordsOnly=True)
         source_id = state["attemptId"]
         self.assertEqual((state["reviewStage"], state["wantedLayout"], state["progressDone"]), (1, "RU", 0))
         state = self.key(state["after"][0], "RU")
@@ -106,6 +106,17 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.assertEqual(self.engine.call("typing-result")["state"]["attemptId"], result["attemptId"])
         scores = self.engine.call("library")["typingHistory"]
         self.assertEqual(sum(row["sourceId"] == "review/" + source_id for row in scores), 1)
+
+    def test_exact_selected_symbol(self):
+        for lang, key, layer, target in [("EN", "A", "symbols", "A"), ("RU", "A", "symbols", "Ф"),
+                                         ("EN", ";", "symbols", ":"), ("RU", "6", "symbols", ":"),
+                                         ("EN", ".", "base", "."), ("RU", "/", "base", ".")]:
+            with self.subTest(lang=lang, target=target):
+                if layer == "symbols":
+                    with self.assertRaises(EngineError):
+                        self.selected([key], layout=lang, layer=layer, wordsOnly=True)
+                passage, _ = self.finish_selection(self.selected([key], layout=lang, layer=layer))
+                self.assertGreaterEqual(passage.count(target), 4)
 
     def test_custom_target_layers_and_invalid_selection_keep_the_live_attempt(self):
         state = self.selected(["1", "3", "A"], layout="RU", layer="symbols")
@@ -160,6 +171,8 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.custom("88888 " * 70)
         self.key("9", physicalKey="NumPad9")
         self.key("8", physicalKey="NumPad8")
+        self.assertEqual(self.accuracy(layer="base", byTarget=True),
+                         {"8": {"correct": 1, "attempts": 2, "legacyCorrect": 0, "legacyAttempts": 0}})
         self.key("8", physicalKey="8")
         self.key("8", physicalKey="NumPad9")  # contradictory hardware detail is ignored
         self.key("8")  # compatibility with clients that only send the symbol

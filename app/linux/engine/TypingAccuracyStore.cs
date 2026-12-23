@@ -48,18 +48,21 @@ internal sealed class TypingAccuracyStore : IDisposable
 
     internal void Add(IEnumerable<TypingAccuracyEntry> batch) => Access(batch);
 
-    internal Dictionary<string, object> Read(string layout, string layer) => Access([])
+    internal Dictionary<string, object> Read(string layout, string layer, bool byTarget = false) => Access([])
         .Where(row => row.Layout == layout && (layer.Length == 0 || row.Layer == layer || layer == "base" && row.Layer == null))
-        .GroupBy(row => row.Key, StringComparer.Ordinal)
+        // Misses already use the target digit. Merge successful keypad strikes
+        // only for the target view, keeping raw physical records intact.
+        .GroupBy(row => byTarget && row.Key.Length == 7 && row.Key.StartsWith("NumPad", StringComparison.Ordinal)
+            && char.IsAsciiDigit(row.Key[6]) ? row.Key[6..] : row.Key, StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => Sample(group, layer), StringComparer.Ordinal);
 
     private static object Sample(IEnumerable<TypingAccuracyEntry> rows, string layer)
     {
         if (layer.Length == 0) return new { Correct = rows.Sum(row => row.Correct), Attempts = rows.Sum(row => row.Attempts) };
-        var known = rows.SingleOrDefault(row => row.Layer == layer);
-        var legacy = rows.SingleOrDefault(row => row.Layer == null);
-        return new { Correct = known?.Correct ?? 0, Attempts = known?.Attempts ?? 0,
-            LegacyCorrect = legacy?.Correct ?? 0, LegacyAttempts = legacy?.Attempts ?? 0 };
+        var known = rows.Where(row => row.Layer == layer);
+        var legacy = rows.Where(row => row.Layer == null);
+        return new { Correct = known.Sum(row => row.Correct), Attempts = known.Sum(row => row.Attempts),
+            LegacyCorrect = legacy.Sum(row => row.Correct), LegacyAttempts = legacy.Sum(row => row.Attempts) };
     }
 
     private TypingAccuracyEntry[] Access(IEnumerable<TypingAccuracyEntry> batch)

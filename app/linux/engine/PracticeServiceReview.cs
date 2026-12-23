@@ -76,6 +76,8 @@ internal sealed partial class PracticeService
             throw new ArgumentException("Выберите хотя бы одну клавишу.");
         var layout = language == "RU" ? Layout.Russian : Layout.English;
         bool wordsOnly = Flag(message, "wordsOnly");
+        if (wordsOnly && layer != "base")
+            throw new ArgumentException("Для строчных слов выберите слой «Основа».");
         var caps = TypingKeyboard.Rows.SelectMany(row => row).ToDictionary(cap => cap.PhysicalName, StringComparer.Ordinal);
         var targets = new HashSet<char>();
         foreach (var item in list.EnumerateArray())

@@ -490,23 +490,34 @@ class TypingProgressView(Gtk.Box):
         elif self.history_only:
             self.details.set_label("В истории есть ошибки. Точность по клавишам появится после новых нажатий.")
         else:
-            self.details.set_label("Выберите клавишу, чтобы увидеть точность." if self.accuracy else
+            self.details.set_label("Число под знаком — попытки. Цвет от 10 попыток. Цифры включают NumPad." if self.accuracy else
                                    "Точность появится после первых нажатий в разделе «Печать». Клавиши уже можно выбрать для тренировки.")
         bind_name(self.guide.board, "Клавиатура · " + self.details.get_label())
 
     def paint(self, layout, accuracy, layer="base"):
         self.layout, self.layer = layout, layer
         self.accuracy = accuracy
+        # Repaint original legends before writing the current layer's counts.
+        self.guide.board._painted.clear()
+        for cell, _ in self.keys.values():
+            if getattr(cell, "_attempt_count", False):
+                cell.remove_css_class("small-legend")
+                cell._attempt_count = False
         self.guide.paint(self.profile, layout, held=("LShift",) if layer == "symbols" else ())
         for key, (cell, _) in self.keys.items():
             sample = accuracy.get(key, {}) if accuracy is not None else {}
             percent = self.percentage(sample)
             for band in self.bands:
                 cell.remove_css_class("accuracy-" + band["id"])
-            cell.add_css_class("accuracy-" + self.band(percent))
+            attempts = sample.get("attempts", 0)
+            cell.add_css_class("accuracy-" + self.band(percent if attempts >= 10 else None))
             detail = ("нет данных" if percent is None else
                       f"{percent}% · {sample['correct']} из {sample['attempts']} верно")
             caption = " ".join(cell.get_label().splitlines())
+            if attempts:
+                cell._attempt_count = not cell.has_css_class("small-legend")
+                cell.set_label(cell.get_label().splitlines()[0] + "\n" + str(attempts))
+                cell.add_css_class("small-legend")
             selectable = "можно выбрать для тренировки" if self.target(key) else "нельзя выбрать для тренировки"
             label = f"{caption} · {detail}"
             if sample.get("historyMisses"):

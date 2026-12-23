@@ -30,11 +30,11 @@ internal sealed partial class PracticeService
         if (typingAccuracy.Error is { } error) Console.Error.WriteLine(error);
     }
 
-    private object ReadTypingKeyAccuracy(string language, string layer, bool includeHistory)
+    private object ReadTypingKeyAccuracy(string language, string layer, bool includeHistory, bool byTarget)
     {
         if (language is not ("RU" or "EN")) throw new ArgumentException("Выберите раскладку RU или EN.");
         if (layer is not ("" or "base" or "symbols")) throw new ArgumentException("Выберите слой «Основа» или «Символы».");
-        var measured = typingAccuracy.Read(language, layer);
+        var measured = typingAccuracy.Read(language, layer, byTarget);
         if (!includeHistory || layer.Length == 0 || measured.Count != 0) return measured;
 
         // Older profiles recorded the expected symbol on mistakes but not how

@@ -4871,7 +4871,8 @@ class Studio(Gtk.Application):
                          self.body.get_height() or self.window.get_height())
 
     def remember_word_filter(self, control):
-        self.progress_words_only = control.get_active()
+        if self.progress_layer == "base":
+            self.progress_words_only = control.get_active()
 
     def select_progress_layer(self, layer):
         self.progress_layer = layer
@@ -4896,9 +4897,12 @@ class Studio(Gtk.Application):
                 choice.remove_css_class("selected")
             set_pressed(choice, selected)
         stats = self.call("typing-key-accuracy", layout=self.progress_language, layer=self.progress_layer,
-                          includeHistory=True) if self.ensure_menu_engine() else None
+                          includeHistory=True, byTarget=True) if self.ensure_menu_engine() else None
         if stats is not None and not self.engine.storage_error:
             self.message()
+        check = self.typing_progress_view.words_only
+        check.set_sensitive(self.progress_layer == "base")
+        check.set_active(self.progress_layer == "base" and self.progress_words_only)
         self.typing_progress_view.paint(self.progress_language, stats, self.progress_layer)
 
     def start_key_review(self, language, layer, keys, words_only):

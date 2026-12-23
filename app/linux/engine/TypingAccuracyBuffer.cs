@@ -120,7 +120,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         }
     }
 
-    internal Dictionary<string, object> Read(string layout, string layer)
+    internal Dictionary<string, object> Read(string layout, string layer, bool byTarget = false)
     {
         Flush();
         lock (sync)
@@ -129,7 +129,7 @@ internal sealed class TypingAccuracyBuffer : IDisposable
         }
         try
         {
-            var result = store.Read(layout, layer);
+            var result = store.Read(layout, layer, byTarget);
             Volatile.Write(ref error, null);
             return result;
         }

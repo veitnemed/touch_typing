@@ -838,8 +838,9 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Name("TypingProgressKey-1").StartsWith("!", StringComparison.Ordinal); },
                 "the Shift layer displays the shifted symbol on the same key");
             Invoke("TypingProgressKey-1");
-            Check(!Find("TypingProgressStartReview").Current.IsEnabled, "word-only exercises reject symbol selections");
-            ((TogglePattern)Find("TypingProgressWordsOnly").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            Check(!Find("TypingProgressWordsOnly").Current.IsEnabled &&
+                ((TogglePattern)Find("TypingProgressWordsOnly").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.Off,
+                "Shift layer excludes lowercase-only conversion");
             Check(Find("TypingProgressStartReview").Current.IsEnabled, "symbol exercise can start from the map");
             Invoke("TypingProgressStartReview");
             Until(delegate { return Visible("TypingTape") && Name("TypingCount").StartsWith("0/"); },

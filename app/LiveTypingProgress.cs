@@ -37,6 +37,7 @@ namespace TouchTypingStudio
 
         internal int Band(Data sample)
         {
+            if (sample.N("attempts") < 10) return 0;
             int value = Percentage(sample);
             for (int band = bands.Length - 1; band > 0; band--)
                 if (value >= bands[band].I("minimum")) return band;
@@ -186,8 +187,8 @@ namespace TouchTypingStudio
             {
                 var selected = chosen();
                 selected.RemoveWhere(key => !buttons.ContainsKey(key) || target(key).Length != 1);
-                progressWordsOnly = wordsOnly.IsChecked == true;
-                bool invalid = progressWordsOnly && selected.Any(key => !char.IsLetter(target(key)[0]));
+                if (progressLayer == "base") progressWordsOnly = wordsOnly.IsChecked == true;
+                bool invalid = wordsOnly.IsChecked == true && selected.Any(key => !char.IsLetter(target(key)[0]));
                 startReview.IsEnabled = selected.Count > 0 && !invalid;
                 var ranked = (from key in buttons.Keys
                               let sample = board.Accuracy.D(key)
@@ -196,7 +197,7 @@ namespace TouchTypingStudio
                               let misses = attempts > 0 ? attempts - correct : sample.N("historyMisses")
                               where correct >= 0 && misses > 0
                               let value = target(key)
-                              where value.Length == 1 && (!progressWordsOnly || char.IsLetter(value[0]))
+                              where value.Length == 1 && (wordsOnly.IsChecked != true || char.IsLetter(value[0]))
                               select new { Key = key, Name = value == " " ? "Пробел" : value, Misses = misses, Attempts = attempts })
                     .OrderByDescending(item => item.Misses).ThenBy(item => item.Attempts)
                     .ThenBy(item => item.Key, StringComparer.Ordinal).Take(3).ToArray();
@@ -286,6 +287,8 @@ namespace TouchTypingStudio
                         description += " · до обновления " + sample.S("legacyCorrect") + " из " + sample.S("legacyAttempts");
                     AutomationProperties.SetName(button, description);
                     AutomationProperties.SetItemStatus(button, palette.Title(palette.Band(sample)));
+                    if (sample.N("attempts") > 0 && sample.N("attempts") < 10)
+                        AutomationProperties.SetItemStatus(button, "Мало попыток");
                     button.ToolTip = description;
                 });
                 if (!board.Accuracy.Exists)
@@ -295,7 +298,7 @@ namespace TouchTypingStudio
                     return;
                 }
                 details.Text = selectedKey != null && buttons.ContainsKey(selectedKey) ?
-                    AutomationProperties.GetName(buttons[selectedKey]) : any ? "Выберите клавишу, чтобы увидеть точность." :
+                    AutomationProperties.GetName(buttons[selectedKey]) : any ? "Число под знаком — попытки. Цвет от 10 попыток. Цифры включают NumPad." :
                     history ? "В истории есть ошибки. Точность по клавишам появится после новых нажатий." :
                     "Точность появится после первых нажатий в разделе «Печать».";
                 updateSelection();
@@ -303,9 +306,11 @@ namespace TouchTypingStudio
             Action<string> selectLanguage = delegate(string language)
             {
                 progressLanguage = language;
+                wordsOnly.IsEnabled = progressLayer == "base";
+                wordsOnly.IsChecked = wordsOnly.IsEnabled && progressWordsOnly;
                 foreach (var choice in languages) SetTypingLanguageState(choice.Value, choice.Key == progressLanguage);
                 foreach (var choice in layers) SetTypingLanguageState(choice.Value, choice.Key == progressLayer);
-                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer, "includeHistory", true) : Data.Empty;
+                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer, "includeHistory", true, "byTarget", true) : Data.Empty;
                 board.Update(library.Items("keyboard"), language, new Data[0], progressLayer == "symbols" ? new[] { "LShift" } : new string[0], "", true, false, false,
                     library.S("keyboardProfile"), library.S("fnMode"));
                 layoutKeys();
