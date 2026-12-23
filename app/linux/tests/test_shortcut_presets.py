@@ -28,6 +28,34 @@ class ShortcutPresetsTest(unittest.TestCase):
     def presets(self, engine=None):
         return {row["id"]: row for row in (engine or self.engine).call("shortcut-presets")["presets"]}
 
+    def test_builtin_caption_survives_restart_and_reset_without_binding_changes(self):
+        e = self.engine
+        name = "Отменить правку"
+        for bad in ("Ctrl+Z", "Вернуть через Ctrl + Z", "Нажать F1", "Правка ⌘Z", ""):
+            with self.assertRaises(EngineError):
+                e.call("shortcut-title", id="edit-undo", title=bad)
+        e.call("shortcut-title", id="edit-undo", title=name)
+        e.close()
+        e = self.open_engine()
+        s = e.call("shortcut-start", ids=["edit-undo"], namesOnly=True)
+        self.assertEqual(s["skill"]["title"], name)
+        self.assertFalse(s["examMode"] or s["guide"])
+        for key in ("X", "Z"):
+            for k in ("RCtrl", key):
+                s = e.call("shortcut-key", key=k, pressed=True)
+            for k in (key, "RCtrl"):
+                s = e.call("shortcut-key", key=k, pressed=False)
+            self.assertEqual(s["solved"], int(key == "Z"))
+        e.call("shortcut-result")
+        entry = next(x for x in self.presets(e)["editing"]["items"] if x["id"] == "edit-undo")
+        self.assertEqual((entry["title"], entry["keys"]), (name, "Ctrl+Z"))
+        e.call("shortcut-hide", id="edit-undo", hide=True)
+        e.call("shortcut-title", id="edit-undo", reset=True)
+        row = next(x for x in e.call("library")["skills"] if x["skill"]["id"] == "edit-undo")
+        self.assertTrue(row["skill"]["hidden"])
+        self.assertEqual(row["skill"]["title"], "Отменить последнее изменение")
+        self.assertEqual(row["score"]["correct"], 1)
+
     def test_profile_with_retired_lcd_preference_keeps_other_settings(self):
         self.engine.close()
         self.profile.write_text("<StudioProfile><ShowKeys>false</ShowKeys>"

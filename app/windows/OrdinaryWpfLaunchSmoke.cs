@@ -2300,6 +2300,51 @@ internal static partial class LiveUiSmoke
             "only the action is displayed, with no target or aids");
     }
 
+    private static void EditRecallTitle(string search)
+    {
+        Until(delegate { return Visible("ShortcutSearch"); }, "command search for title");
+        ((ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern)).SetValue(search);
+        Until(delegate { return Visible("ShortcutActions-edit-undo"); }, "undo action menu");
+        Invoke("ShortcutActions-edit-undo");
+        Until(delegate { return FindNavigationItem("ShortcutEdit-edit-undo") != null; }, "open editor action");
+        ((InvokePattern)FindNavigationItem("ShortcutEdit-edit-undo").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Until(delegate { return Exists("ShortcutTitleSave"); }, "title-only editor");
+        Check(((ValuePattern)Find("ShortcutEditorKeys").GetCurrentPattern(ValuePattern.Pattern)).Current.IsReadOnly,
+            "the editor cannot change the binding");
+    }
+
+    private static void CheckTitleRestart(string executable, bool history)
+    {
+        const string title = "Отменить правку";
+        EditRecallTitle("Отменить последнее изменение");
+        ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
+        Invoke("ShortcutTitleSave");
+        Until(delegate { return Exists("ShortcutTitleReset"); }, "title saved");
+        CaptureReferenceFrame("collage-recall-editor");
+        RequestClose(); UntilExit(); app.Dispose(); app = null;
+        AttachOrdinaryWpf(executable, history);
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutGroups"); }, "reopened hotkeys");
+        Invoke("ShortcutGroups");
+        Until(delegate { return Visible("ShortcutSearch"); }, "reopened catalog");
+        ((ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern)).SetValue(title);
+        Until(delegate { return Visible("Names-command:edit-undo"); }, "saved caption is searchable");
+        Invoke("Names-command:edit-undo");
+        Until(delegate { return Name("ShortcutInstruction") == title; }, "saved title after relaunch");
+        CheckRecallView();
+        CaptureReferenceFrame("collage-recall-reopened");
+        Chord("RCtrl+Z");
+        Until(delegate { return Name("ShortcutCount").StartsWith("1/"); }, "original shortcut after rename");
+        Key("F10");
+        Until(delegate { return Visible("ShortcutChoose"); }, "renamed command result");
+        Invoke("ShortcutChoose");
+        EditRecallTitle(title);
+        Invoke("ShortcutTitleReset");
+        Until(delegate { return ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).Current.Value
+            == "Отменить последнее изменение"; }, "restore the built-in caption");
+        Console.WriteLine("PASS WPF title after relaunch, unchanged shortcut, reset");
+    }
+
     private static void CheckRecallCommands()
     {
         Chord("Alt+6");
@@ -3099,6 +3144,7 @@ internal static partial class LiveUiSmoke
                 ReadTypingKeyMap("RU");
                 CheckRemovedActivityShortcut();
                 CheckCollageDisplay();
+                CheckTitleRestart(executable, hasTrainingHistory);
                 return 0;
             }
             if (applicationVersion >= new Version(3, 4, 14)) CheckMouseRestrictions();

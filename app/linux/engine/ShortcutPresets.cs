@@ -146,7 +146,7 @@ internal sealed partial class PracticeService
                     items.Any(item => item.weight != 1 || item.CustomTitle != null) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
                 canRecall = selection.Length > 0 && items.Where(item => item.available).All(item =>
-                    (active[item.Id] with { Title = item.CustomTitle ?? item.title }).CanRecall),
+                    (active[item.Id] with { Title = item.CustomTitle ?? item.title, Renamed = item.CustomTitle != null || active[item.Id].Renamed }).CanRecall),
                 count = selection.Length, fixedLength = PresetLength,
                 record = record == null ? null : new { record.Accuracy, record.Seconds },
                 sessionLengths = PresetRepetitionOptions.ToDictionary(
@@ -193,6 +193,8 @@ internal sealed partial class PracticeService
             }
             var item = new ShortcutPresetItem { Id = skillId, Weight = newFrequency ? 2 * frequency - 1 : frequency,
                 CustomTitle = customTitle };
+            if (customTitle != null && !Skill.SafeCaption(customTitle))
+                throw new ArgumentException("Опишите действие без названий клавиш и сочетаний.");
             if (titleSupplied) explicitTitles.Add(item);
             preset.Items.Add(item);
         }
@@ -350,7 +352,7 @@ internal sealed partial class PracticeService
             {
                 var skill = skills[item.Id];
                 string title = item.CustomTitle ?? PresetActionTitle(skill, editorContext, skills.Values);
-                return (Skill: title == skill.Title ? skill : skill with { Title = title }, Weight: item.Weight);
+                return (Skill: title == skill.Title ? skill : skill with { Title = title, Renamed = true }, Weight: item.Weight);
             }).ToArray();
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");

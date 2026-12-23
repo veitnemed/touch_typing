@@ -234,7 +234,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(more, "Действия · " + title);
             more.ToolTip = "Изменить, скрыть или удалить";
             var menu = StudioMenu(more);
-            MenuAction(menu, "Открыть в редакторе", delegate { OpenShortcutEditor(id); });
+            AutomationProperties.SetAutomationId(MenuAction(menu, "Открыть в редакторе",
+                delegate { OpenShortcutEditor(id); }), "ShortcutEdit-" + id);
             MenuAction(menu, hidden ? "Вернуть в занятия" : "Скрыть из занятий",
                 delegate { UpdateShortcutCatalog(Request("shortcut-hide", "id", id, "hide", !hidden)); });
             if (!skill.B("builtIn"))

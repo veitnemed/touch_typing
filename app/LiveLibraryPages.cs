@@ -265,6 +265,25 @@ namespace TouchTypingStudio
                 notice.Text = editorNotice;
                 if (!editable && notice.Text.Length == 0)
                     notice.Text = "Встроенные сочетания можно скрыть или сохранить как личную копию.";
+                if (!editable && !forPreset && skill.B("canRecall"))
+                {
+                    title.IsReadOnly = false;
+                    if (editorNotice.Length == 0)
+                        notice.Text = "Измените название действия. Сочетание останется прежним.";
+                    Action<bool> rename = reset => {
+                        var changed = Request("shortcut-title", "id", id, "title", title.Text, "reset", reset);
+                        UpdateEditor(changed, reset ? "Исходное название восстановлено." : "Название сохранено.");
+                    };
+                    var saveTitle = PlumButton("Сохранить название", delegate { rename(false); }, true);
+                    AutomationProperties.SetAutomationId(saveTitle, "ShortcutTitleSave");
+                    actions.Children.Add(saveTitle);
+                    if (skill.B("renamed"))
+                    {
+                        var restore = PlumButton("Вернуть исходное", delegate { rename(true); });
+                        AutomationProperties.SetAutomationId(restore, "ShortcutTitleReset");
+                        actions.Children.Add(restore);
+                    }
+                }
                 if (editable)
                 {
                     var save = PlumButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate

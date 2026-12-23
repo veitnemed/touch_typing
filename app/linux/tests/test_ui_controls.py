@@ -265,7 +265,8 @@ class ControlsTest(LabWindowTest):
             for _ in range(40):yield
             assert not self.edit_id
             self.editor_choice.set_selected(1);yield
-            assert not self.edit_title.get_sensitive()
+            assert self.edit_title.get_sensitive() and not self.edit_keys.get_sensitive()
+            assert not self.edit_group.get_sensitive() and not self.capture_button.get_sensitive()
             yield from self.click("Скрыть")
             yield from self.click("Показать")
             yield from self.click("Сделать личную копию")

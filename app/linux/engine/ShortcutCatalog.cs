@@ -9,12 +9,16 @@ internal sealed record Skill(string Id, string Group, string Title, string Keys,
     bool Hidden = false)
 {
     // A key drill or a recording labelled with its own gesture has no recall prompt.
+    public bool Renamed { get; init; }
+    internal static bool SafeCaption(string title) =>
+        !Gesture.TryParse(title, out _) &&
+        !System.Text.RegularExpressions.Regex.IsMatch(title,
+            @"(?i)(?:\b[lr]?(?:ctrl|control|shift|alt|super|win|cmd|esc|del|print|enter|tab|space|шифт|альт|контрол|пробел|ввод|F(?:[1-9]|1[0-9]|2[0-4]))\b|[⊞⌘⌥⇧↑↓←→])");
     public bool CanRecall => Keys.Length > 0 && !string.IsNullOrWhiteSpace(Title) &&
         Group is not (ShortcutCatalog.Modifiers or ShortcutCatalog.Digits or ShortcutCatalog.Symbols or "Отдельные клавиши") &&
         Id != "super-left" && Action is not ("layout" or "layout-back") &&
-        (Id is "window-layout" or "code-help" ||
-         !Title.Equals(Keys, StringComparison.OrdinalIgnoreCase) && !Gesture.TryParse(Title, out _) &&
-         !System.Text.RegularExpressions.Regex.IsMatch(Title, @"(?i)(?:\b[lr]?(?:ctrl|shift|alt|super|win)|⊞)\s*\+|\bF(?:[1-9]|1[0-9]|2[0-4])\b"));
+        (!Renamed && BuiltIn && Id is ("window-layout" or "code-help" or "terminal-right-paste" or
+            "terminal-right-copy" or "terminal-right-cut") || SafeCaption(Title));
 
     internal Gesture Gesture => Keys.Length == 0 ? null : Gesture.Parse(Keys);
 }
@@ -128,7 +132,10 @@ internal static class ShortcutCatalog
         }
 
         var saved = profile.Shortcuts.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        return builtins.Select(skill => saved.TryGetValue(skill.Id, out var item) ? skill with { Hidden = item.Hidden } : skill)
+        return builtins.Select(skill => saved.TryGetValue(skill.Id, out var item) ? skill with {
+                Hidden = item.Hidden, Renamed = !string.IsNullOrWhiteSpace(item.Title),
+                Title = string.IsNullOrWhiteSpace(item.Title) ? skill.Title : item.Title
+            } : skill)
             .Concat(profile.Shortcuts.Where(item => item.Id.StartsWith("own/"))
                 .Select(item => new Skill(item.Id, item.Group, item.Title, item.Gesture, Fingers: item.Fingers,
                     BuiltIn: false, Hidden: item.Hidden))).ToArray();

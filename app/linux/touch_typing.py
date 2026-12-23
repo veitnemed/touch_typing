@@ -6419,7 +6419,8 @@ class Studio(Gtk.Application):
         self.editor_notice.connect("notify::label", lambda label, _: label.set_visible(bool(label.get_label())))
         self.editor_notice.set_visible(False)
         self.editor_actions = row(8)
-        add(form, labels, add(box(gap=5), text("Сочетание или последовательность", "muted"), self.edit_keys),
+        self.title_actions = row(8)
+        add(form, labels, self.title_actions, add(box(gap=5), text("Сочетание или последовательность", "muted"), self.edit_keys),
             add(row(8), self.capture_button, button("Подсказки для пальцев", self.load_fingers)),
             self.finger_options, self.editor_notice, self.editor_actions)
         form.append(Gtk.Separator())
@@ -6492,6 +6493,8 @@ class Studio(Gtk.Application):
         self.editor_keyboard_choice.set_expanded(bool(self.edit_keys.get_text()))
         self.board_note.set_label("Нажимайте клавиши на схеме, чтобы собрать сочетание или последовательность."
                                   if editable else "На схеме выделены клавиши последнего шага.")
+        clear(self.title_actions)
+        self.title_actions.set_visible(not editable and skill.get("canRecall", False) and self.preset_draft is None)
         clear(self.editor_actions)
         if editable:
             label = "Создать и добавить" if self.preset_draft is not None else "Сохранить сочетание"
@@ -6504,7 +6507,18 @@ class Studio(Gtk.Application):
         elif not editable:
             if skill["keys"]:
                 self.editor_actions.append(button("Сделать личную копию", lambda: self.load_shortcut_form(copy=True)))
-            self.editor_notice.set_label("Встроенные сочетания можно скрыть. Для своей техники создайте личную копию.")
+            if skill["canRecall"] and self.preset_draft is None:
+                self.edit_title.set_sensitive(True)
+                self.editor_notice.set_label("Измените название действия. Сочетание останется прежним.")
+                self.save_action_title = button("Сохранить название", lambda: self.apply_editor(
+                    "shortcut-title", id=self.edit_id, title=self.edit_title.get_text()), "reference-primary")
+                self.title_actions.append(self.save_action_title)
+                if skill["renamed"]:
+                    self.reset_action_title = button("Вернуть исходное", lambda: self.apply_editor(
+                        "shortcut-title", id=self.edit_id, reset=True))
+                    self.title_actions.append(self.reset_action_title)
+            else:
+                self.editor_notice.set_label("Встроенные сочетания можно скрыть. Для своей техники создайте личную копию.")
 
     def load_fingers(self, source=None):
         keys = self.edit_keys.get_text().strip()

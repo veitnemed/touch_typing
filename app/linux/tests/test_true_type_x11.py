@@ -1,5 +1,8 @@
 """Drive a True Type lesson, correction and return through the ordinary GTK window."""
+import os
+import sys
 import subprocess
+import tempfile
 
 from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
 from test_typing_visuals_x11 import Picture
@@ -143,8 +146,40 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.chord("Esc")
         print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
 
+    def rename_command(self):
+        name = "Отменить правку"
+        yield from self.chord("Alt+6")
+        yield from self.activate_button(self.command_library_tab)
+        self.set_group("edit-undo")
+        for _ in range(6): yield
+        if os.getenv("QA_SET_TITLE"):
+            yield from self.activate_button(self.command_edit)
+            assert self.edit_id == "edit-undo" and not self.edit_keys.get_sensitive()
+            self.edit_title.set_text(name)
+            yield from self.activate_button(self.save_action_title)
+            assert self.edit_title.get_text() == name and self.reset_action_title.get_mapped()
+            yield from self.landmark("names-editor")
+            return
+        yield from self.activate_button(self.names_command_button)
+        self.check_names_only()
+        assert self.command_instruction.get_label() == name
+        yield from self.landmark("names-reopened")
+        yield from self.chord("RCtrl+Z")
+        assert self.state["solved"] == 1
+        yield from self.chord("F10")
+        yield from self.chord("Esc")
+        self.set_group("edit-undo")
+        yield from self.activate_button(self.command_edit)
+        yield from self.activate_button(self.reset_action_title)
+        assert self.edit_title.get_text() == "Отменить последнее изменение"
+        print("PASS GTK title after relaunch, unchanged shortcut, reset", flush=True)
+
     def exercise(self):
         self.focus_window()
+        if os.getenv("QA_TITLE_PROFILE"):
+            yield from self.os_layout("EN")
+            yield from self.rename_command()
+            return
         yield from self.os_layout("EN")
         yield from self.recall_commands()
         yield from self.os_layout("RU")
@@ -357,6 +392,12 @@ class TrueTypeWindow(NativeMixed):
 
 if __name__ == "__main__":
     subprocess.run(["setxkbmap", "-layout", "us,ru,gr", "-option", ""], check=True)
+    if not os.getenv("QA_TITLE_PROFILE"):
+        with tempfile.TemporaryDirectory() as profile:
+            for write in ("1", ""):
+                env = dict(os.environ, QA_TITLE_PROFILE="1", QA_SET_TITLE=write, XDG_DATA_HOME=profile,
+                           NABIRASHKA_DEV_PROFILE=profile)
+                subprocess.run([sys.executable, __file__], env=env, check=True)
     app = TrueTypeWindow()
     status = app.run([])
     raise SystemExit(1 if app.smoke_failure else status)

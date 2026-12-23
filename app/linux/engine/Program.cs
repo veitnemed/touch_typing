@@ -391,6 +391,9 @@ internal sealed partial class PracticeService
                 return lab?.Result(profile.LabSessions, profile.LabRecords);
             case "library": return Library();
             case "inspect": return Describe(Gesture.Parse(Text(message, "keys")), Text(message, "fingers"), Flag(message, "physicalHands"));
+            case "shortcut-title":
+                RenameShortcut(Text(message, "id"), Text(message, "title"), Flag(message, "reset"));
+                return Library();
             case "shortcut-save": return Library(SaveShortcut(message));
             case "shortcut-delete": DeleteShortcut(Text(message, "id")); return Library();
             case "shortcut-hide": HideShortcut(Text(message, "id"), Flag(message, "hide")); return Library();
@@ -966,6 +969,30 @@ internal sealed partial class PracticeService
         {
             current.Shortcuts.RemoveAll(item => item.Id == id);
             foreach (var preset in current.ShortcutPresets) preset.Items.RemoveAll(item => item.Id == id);
+        });
+    }
+
+    private void RenameShortcut(string id, string title, bool reset)
+    {
+        var skill = Skills().FirstOrDefault(item => item.Id == id && item.BuiltIn);
+        if (skill == null || !reset && !skill.CanRecall)
+            throw new ArgumentException("Выберите команду с сочетанием клавиш.");
+        if (!reset)
+        {
+            title = Bounded(title, 80, "Введите название действия до 80 символов.");
+            if (!Skill.SafeCaption(title))
+                throw new ArgumentException("Опишите действие без названий клавиш и сочетаний.");
+        }
+        Save(current =>
+        {
+            var item = current.Shortcuts.Find(entry => entry.Id == id);
+            if (item == null)
+            {
+                if (reset) return;
+                current.Shortcuts.Add(item = new SavedShortcut { Id = id });
+            }
+            item.Title = reset ? null : title;
+            if (reset && !item.Hidden) current.Shortcuts.Remove(item);
         });
     }
 

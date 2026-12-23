@@ -411,14 +411,14 @@ internal sealed class ShortcutRun
 
     private static string ActionPrompt(Skill skill)
     {
-        string title = skill.Id switch
+        if (skill.Renamed) return skill.Title;
+        return skill.Id switch
         {
             "terminal-right-paste" => "Вставить в терминал правой рукой",
             "terminal-right-copy" => "Скопировать из терминала правой рукой",
             "terminal-right-cut" => "Вырезать в терминале правой рукой",
             _ => ExamPrompt(skill)
         };
-        return title;
     }
 
     private static string ExamPrompt(Skill skill) => skill.Id switch
