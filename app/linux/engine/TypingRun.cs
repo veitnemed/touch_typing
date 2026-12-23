@@ -665,7 +665,8 @@ internal sealed partial class TypingRun
             Language = curriculumLesson ? CodeText.LanguageName(lesson.Language) : CodeText.LanguageOfText(Attempt.Target),
             Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished),
             TimingEvidence = latency.SaveEvidence() };
-        if (!exactReplay) TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, layout: recordLayout, material: recordMaterial, trueType: trueType);
+        TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant,
+            layout: recordLayout, completed: !exactReplay, material: recordMaterial, trueType: trueType);
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);

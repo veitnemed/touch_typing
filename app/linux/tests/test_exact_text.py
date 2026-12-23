@@ -50,6 +50,15 @@ class ExactText(unittest.TestCase):
                 self.assertFalse(result["exactReplay"])
                 self.assertNotEqual(original, new)
 
+    def test_replay_does_not_create_legacy_record(self):
+        opts = dict(mode="WordsEN", level=1)
+        _, result = self.finish(self.call("typing-start", **opts))
+        card = self.call("typing-records", level=1)["WordsEN"]
+        self.assertNotIn("WordsEN", self.call("typing-records", level=0))
+        self.finish(self.call("typing-start", repeatSource=result["attemptId"], **opts))
+        self.assertEqual(card, self.call("typing-records", level=1)["WordsEN"])
+        self.assertNotIn("WordsEN", self.call("typing-records", level=0))
+
     def test_review_stays_separate(self):
         state = self.call("typing-start", mode="WordsEN", seed=3)
         for i in range(21):
