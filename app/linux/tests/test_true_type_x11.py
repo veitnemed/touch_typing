@@ -82,7 +82,11 @@ class TrueTypeWindow(NativeMixed):
         from test_exams_native import ExamWindow
         for w, h in ((1140, 710), (720, 600)):
             yield from ExamWindow.resize_window(self, w, h)
+            for _ in range(25):
+                yield
             yield from self.landmark(f"collage-{name}-{w}")
+            if name == "plan":
+                assert self.plan_grid.get_max_children_per_line() == (2 if w == 720 else 3)
         yield from ExamWindow.resize_window(self, *self.window_size)
         for _ in range(6):
             yield
@@ -106,6 +110,8 @@ class TrueTypeWindow(NativeMixed):
             assert pin["mode"] == mode and not pin["trueType"] and pin["layout"] == "RU"
             yield from self.landmark("plan-catalog")
             yield from self.collage_frames("catalog")
+            yield from self.activate_button(self.practice_language_buttons["EN"])
+            yield from self.collage_frames("catalog-en")
             yield from self.activate_button(self.pin_buttons["Project"])
             yield from self.chord("Alt+6")
             start, _ = self.preset_cards["vscode"]
@@ -176,7 +182,11 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Esc")
         assert self.paused
         yield from self.collage_frames("pause")
-        yield from self.activate_button(self.practice_finish)
+        for key, expected in (("Right", self.practice_restart), ("Down", self.practice_finish)):
+            yield from self.chord(key)
+            assert self.window.get_focus() is expected
+            yield from self.collage_frames("pause-" + key)
+        yield from self.chord("Enter")
         assert self.mode == "typing" and not self.workout and not self.result_kind
         assert self.typing_section == "free"
         yield from self.until(lambda: self.window.get_focus() is self.true_type_buttons[mode],
@@ -186,12 +196,17 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("F10")
         assert self.result_kind == "typing"
         yield from self.collage_frames("result")
+        from test_exams_native import ExamWindow
+        yield from ExamWindow.resize_window(self, 720, 600)
         yield from self.activate_button(self.result_again)
         assert self.workout == "typing" and self.state["trueType"] and self.state["progressDone"] == 0
         yield from self.click_card(self.finish_button)
         assert self.mode == "typing" and not self.workout and not self.result_kind
         yield from self.until(lambda: self.window.get_focus() is self.true_type_buttons[mode],
                               "native Finish did not restore the initiating True Type button")
+        yield from self.until(lambda: self.page.has_css_class("narrow-cards"), "narrow catalog not restored")
+        yield from self.landmark("collage-return-720")
+        yield from ExamWindow.resize_window(self, *self.window_size)
         # All six long-form cards launch both input styles. Each F10
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")

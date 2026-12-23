@@ -2160,7 +2160,13 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Until(delegate { return Visible("PracticePauseFinish"); }, "pause in plan");
         CollageFrames("pause");
-        Invoke("PracticePauseFinish");
+        foreach (string action in new[] { "Restart", "Finish" })
+        {
+            Key("Right");
+            Until(delegate { return Find("PracticePause" + action).Current.HasKeyboardFocus; }, "focus " + action);
+            CollageFrames("pause-" + action);
+        }
+        Key("Enter");
         Until(delegate { return Exists("Plan-start-1"); }, "return after pause");
         Invoke("Plan-start-1");
         Until(delegate { return Visible("TypingCount") && !Name("TypingLayoutLabel").Contains("True Type"); }, "classic start");

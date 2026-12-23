@@ -689,7 +689,7 @@ namespace TouchTypingStudio
                 grid.Children.Add(WithPlanControls(tile, option));
                 typingRows.Add(entry);
             }
-            ArrangeTypingCards(grid, true, maximum: python ? 3 : 4);
+            ArrangeTypingCards(grid, true, maximum: python ? 3 : 4, responsive: true);
             return grid;
         }
 
@@ -704,12 +704,13 @@ namespace TouchTypingStudio
             }
         }
 
-        private void ArrangeTypingCards(Grid grid, bool course, int maximum = 4)
+        private void ArrangeTypingCards(Grid grid, bool course, int maximum = 4, bool responsive = false)
         {
             Action<double> arrange = delegate(double width)
             {
                 int columns = Math.Min(maximum, course ? (width >= 880 ? 4 : width >= 675 ? 3 : width >= 450 ? 2 : 1)
                     : (width >= 995 ? 4 : width >= 775 ? 3 : width >= 500 ? 2 : 1));
+                if (responsive && ActualWidth < 850) columns = Math.Min(2, columns);
                 if (grid.ColumnDefinitions.Count == columns) return;
                 grid.ColumnDefinitions.Clear();
                 grid.RowDefinitions.Clear();
@@ -726,6 +727,12 @@ namespace TouchTypingStudio
             };
             arrange(ActualWidth - 80);
             grid.SizeChanged += delegate { arrange(grid.ActualWidth); };
+            if (responsive)
+            {
+                SizeChangedEventHandler resize = delegate { arrange(grid.ActualWidth); };
+                grid.Loaded += delegate { SizeChanged += resize; arrange(grid.ActualWidth); };
+                grid.Unloaded += delegate { SizeChanged -= resize; };
+            }
         }
 
         private void RefreshTypingRecords()
@@ -889,6 +896,7 @@ namespace TouchTypingStudio
             if (editorButton == null && origin != null) originScroll = origin.VerticalOffset;
             string originButton = editorButton ?? (mode.StartsWith("exam:", StringComparison.Ordinal)
                 ? "TypingExam-" + mode : (trueType ? "TypingTrueType-" : "TypingRow-") + mode);
+            if (mode.StartsWith("names:", StringComparison.Ordinal)) originButton = "Names-" + mode.Substring(6);
             var pin = plannedTyping;
             if (pin != null) originPage = PlanPage;
             const string command = "typing-start";

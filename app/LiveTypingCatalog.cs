@@ -336,7 +336,7 @@ namespace TouchTypingStudio
             content.Children.Add(heading);
             var grid = new Grid();
             foreach (var lesson in lessons) grid.Children.Add(BuildCourseCard(lesson, options[lesson.S("id")]));
-            ArrangeTypingCards(grid, true, maximum);
+            ArrangeTypingCards(grid, true, maximum, id == "reading");
             content.Children.Add(grid);
         }
 

@@ -74,7 +74,7 @@ namespace TouchTypingStudio
             return tile;
         }
 
-        private FrameworkElement PlanGraphic(Data pin, Data source, bool coding)
+        private Grid PlanGraphic(Data pin, Data source, bool coding)
         {
             string mode = pin.S("mode");
             bool keys = pin.S("kind") != "typing";
@@ -204,7 +204,7 @@ namespace TouchTypingStudio
                     label.TextTrimming = TextTrimming.CharacterEllipsis;
                     body.Children.Add(label);
                 }
-                var graphic = (Grid)PlanGraphic(pin, source, coding);
+                var graphic = PlanGraphic(pin, source, coding);
                 body.Children.Add(graphic);
                 if (git)
                 {
@@ -242,7 +242,7 @@ namespace TouchTypingStudio
                 body.Children.Add(actions);
                 grid.Children.Add(ArcadeCardPanel(body, new Thickness(10), fill: PlumPanel, edge: PlumEdge));
             }
-            ArrangeTypingCards(grid, false, 3);
+            ArrangeTypingCards(grid, false, 3, true);
             return Scroll(root);
         }
     }

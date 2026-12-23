@@ -199,7 +199,7 @@ namespace TouchTypingStudio
             string back = "В каталог";
             practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
             practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
-            practicePause.Children.Add(BuildPausePanel("Пауза", "PracticePauseTitle", "Пробел — продолжить  ·  Esc — " + back.ToLowerInvariant(),
+            practicePause.Children.Add(BuildPausePanel("Пауза", "PracticePauseTitle", "Стрелки — выбор  ·  Enter или пробел — нажать\nEsc — " + back.ToLowerInvariant(),
                 practiceResume, null, null, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();

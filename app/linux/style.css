@@ -2659,3 +2659,30 @@ window.save-dialog.light-dialog button.suggested-action:hover { background: #c9b
 .plan-keys { background: #332841; padding: 12px 24px; margin: 4px; transform: rotate(-1deg); }
 .plan-key { background: #bfa1e2; color: #20162e; border-radius: 7px; padding: 5px;
   border-bottom: 5px solid #8567a8; font: bold 18px sans-serif; }
+
+.arcade-window .narrow-cards .plan-collage button,
+.arcade-window .narrow-cards .plan-collage dropdown > button,
+.arcade-window .narrow-cards button.card-names,
+.arcade-window .narrow-cards button.true-type-choice,
+.arcade-window .narrow-cards dropdown.code-level-choice > button {
+  font-size: 16px; min-height: 30px;
+}
+.arcade-window .narrow-cards .plan-collage button.plan-mini,
+.arcade-window .narrow-cards button.card-pin { font-size: 20px; min-width: 28px; min-height: 30px; }
+.arcade-window .narrow-cards .plan-collage .plan-name { font-size: 20px; }
+.arcade-window .narrow-cards .plan-collage .plan-info { font-size: 16px; }
+.arcade-window .narrow-cards .plan-collage .plan-kicker { font-size: 14px; }
+.arcade-window:not(.reference-light) .practice-pause-layer .pause-actions button {
+  background: #30283e; border: 1px solid #726186; border-radius: 6px; padding: 5px 10px;
+}
+.arcade-window:not(.reference-light) .practice-pause-layer .pause-actions button:focus-visible {
+  outline: 2px solid #ddc8ff; color: white;
+}
+
+.arcade-window .small-training-window .reference-modal-panel.amber-result { min-width: 670px; }
+.arcade-window .small-training-window .amber-result .reference-stat-label,
+.arcade-window .small-training-window .amber-result .reference-modal-subtitle,
+.arcade-window .small-training-window .amber-result .stamina-summary,
+.arcade-window .small-training-window .practice-pause-panel .pause-hint { font-size: 16px; }
+.arcade-window .small-training-window .practice-pause-panel button,
+.arcade-window .small-training-window .amber-result button { font-size: 17px; }

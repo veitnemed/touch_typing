@@ -2250,6 +2250,7 @@ class Studio(Gtk.Application):
         grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                            min_children_per_line=1, max_children_per_line=3, column_spacing=8, row_spacing=8)
         grid.set_valign(Gtk.Align.START)
+        self.plan_grid = grid
         self.page.append(grid)
         for i, pin in enumerate(pins):
             kind, mode = pin["kind"], pin["mode"]
@@ -2320,6 +2321,8 @@ class Studio(Gtk.Application):
                 chord = next((x["keys"] for x in items if x.get("keys") and x.get("available", True)), "—")
                 graphic = row(5, "plan-keys")
                 for cap in chord.split(" → ")[0].split("+")[:4]:
+                    if graphic.get_first_child():
+                        graphic.append(text("+", "plan-kicker"))
                     keycap = text(cap, "plan-key")
                     keycap.set_xalign(.5)
                     keycap.set_ellipsize(Pango.EllipsizeMode.END)
@@ -2641,7 +2644,8 @@ class Studio(Gtk.Application):
             self.practice_restart = button("Начать сначала", self.restart_practice)
             self.practice_finish = button("Завершить", self.finish_typing if page == "typing" else self.stop)
             self.practice_pause_layer.append(pause_panel(self.practice_resume, "в каталог",
-                                                         self.practice_restart, self.practice_finish))
+                                                         self.practice_restart, self.practice_finish,
+                                                         hint_text="Стрелки — выбор  ·  Enter или пробел — нажать\nEsc — в каталог"))
             self.practice_pause_layer.set_visible(False)
             self.typing_recovery_view = TypingRecoveryView() if page == "typing" else None
             if self.typing_recovery_view is not None:
@@ -4671,7 +4675,7 @@ class Studio(Gtk.Application):
         if self.workout == "typing":
             width = typing_area_width(width, self.window.get_width(), self.ui_scale.factor)
         geometry = (width, self.body.get_height() or self.window.get_height(), self.mode,
-                    bool(self.workout), bool(self.result_kind))
+                    bool(self.workout), bool(self.result_kind), self.window.get_width() < 850)
         if (self.mode == "settings" and hasattr(self, "scale_status_label") and
                 self._last_scale_factor != self.ui_scale.factor):
             self.update_scale_status()
@@ -4702,6 +4706,22 @@ class Studio(Gtk.Application):
         return max(1, min(4, (max(0, width) + 12) // 282))
 
     def reflow_page(self, width, height):
+        if self.mode in ("plan", "typing", "shortcuts"):
+            narrow = 0 < self.window.get_width() < 850
+            if narrow:
+                self.body.add_css_class("small-training-window")
+            else:
+                self.body.remove_css_class("small-training-window")
+        elif self.body.has_css_class("small-training-window"):
+            self.body.remove_css_class("small-training-window")
+        if self.mode in ("plan", "typing") and not self.workout and not self.result_kind:
+            narrow_cards = 0 < self.window.get_width() < 850
+            if narrow_cards:
+                self.page.add_css_class("narrow-cards")
+            else:
+                self.page.remove_css_class("narrow-cards")
+            if self.mode == "plan" and getattr(self, "plan_actions", None):
+                self.plan_grid.set_max_children_per_line(2 if narrow_cards else 3)
         if self.mode in ("circle", "editor", "settings", "shortcut-presets", "shortcut-preset-editor"):
             inset = max(0, (width - 1450) // 2)
             if self.mode == "editor" and hasattr(self, "editor_host"):
@@ -5523,6 +5543,8 @@ class Studio(Gtk.Application):
         for entry in self.typing_card_grids:
             grid, cards, maximum, previous, placeholder = entry
             columns = min(maximum, available_columns)
+            if self.typing_section == "free" and self.page.has_css_class("narrow-cards"):
+                columns = min(2, columns)
             if columns == previous:
                 continue
             focus = self.window.get_focus()

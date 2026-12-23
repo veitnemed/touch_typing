@@ -176,6 +176,15 @@ class BilingualPause(NativeMixed):
         assert self.window.get_focus() is self.practice_finish
         yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
+        from test_exams_native import ExamWindow
+        for w, h in ((1140, 710), (720, 600)):
+            yield from ExamWindow.resize_window(self, w, h)
+            for _ in range(90):
+                if self.body.has_css_class("small-training-window") == (w == 720):
+                    break
+                yield
+            assert self.body.has_css_class("small-training-window") == (w == 720)
+            yield from self.landmark(f"collage-shortcut-result-{w}")
         print("PASS GTK stable keyboard layout cues in the bilingual and regular lessons, pause, resume and both themes", flush=True)
 
 
