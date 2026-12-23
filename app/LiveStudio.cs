@@ -615,6 +615,7 @@ namespace TouchTypingStudio
                 string mode = Get(typingSelect);
                 typingExamToggle.IsEnabled = mode != "CodeAssist";
                 if (!typingExamToggle.IsEnabled) typingExamToggle.IsChecked = false;
+                if (index == 5 && typingExamToggle.IsChecked == true) index = 0;
                 settingsTitle.Text = "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
                 settingsTitle.ToolTip = "Настройки упражнения «" + typingSelect.SelectedItem + "»";
                 string volumeNote = "";
@@ -637,6 +638,8 @@ namespace TouchTypingStudio
             typingLevel.SelectionChanged += delegate { describe(); };
             typingCycles.SelectionChanged += delegate { describe(); };
             typingTime.SelectionChanged += delegate { describe(); };
+            typingExamToggle.Checked += delegate { describe(); };
+            typingExamToggle.Unchecked += delegate { describe(); };
             describe();
             var settings = new WrapPanel();
             var volume = Stack(); ConfigureField(volume, "Объём", typingCycles); settings.Children.Add(volume);

@@ -30,6 +30,30 @@ class PlanTest(unittest.TestCase):
             finally:
                 e.close()
 
+    def test_only_effective_launch_choices_distinguish_pins(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
+            e = Engine(False)
+            try:
+                e.call("configure", platform="linux", layout="RU")
+                def pin(mode, layout, exam=False):
+                    return e.call("training-plan", action="pin", kind="typing", mode=mode,
+                                  title=mode, layout=layout, exam=exam)["pins"]
+                for mode in ("Project","GitBasics","GitAdvanced","CodeAssist","CodeMixed"):
+                    with self.subTest(mode=mode):
+                        first = pin(mode, "EN")
+                        self.assertEqual(pin(mode, "RU"), first)
+                en = pin("Bilingual", "EN")
+                self.assertEqual(len(pin("Bilingual", "RU")), len(en) + 1)
+                e.call("mode-options", scope="typing", mode="Project", length=5, timer=5)
+                state = e.call("typing-start", mode="Project", infinite=True, cycles=0, examMode=True, seconds=30)
+                self.assertEqual(state["cycles"], 1)
+                pins = pin("Project", "EN", exam=True)
+                self.assertEqual((pins[-1]["volume"], pins[-1]["seconds"]), (0, 30))
+                e.call("mode-options", scope="typing", mode="Project", length=0)
+                self.assertEqual(pin("Project", "EN", exam=True), pins)
+            finally:
+                e.close()
+
     def test_upgrade_and_restart(self):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform), TemporaryDirectory() as root, patch.dict(

@@ -29,12 +29,21 @@ internal sealed partial class PracticeService
                     pin.Level = Math.Clamp(options?.Level ?? 0, 0, 2);
                     pin.Volume = Math.Clamp(options?.Length ?? 0, 0, 5);
                     pin.Seconds = new[] { 0, 60, 180, 300, 600, 30 }[Math.Clamp(options?.Timer ?? 0, 0, 5)];
-                    pin.Layout = Text(message, "layout") == "EN" ? "EN" : "RU";
+                    pin.Layout = mode switch
+                    {
+                        "Russian" or "WordsRU" or "WeakRU" => "RU",
+                        "English" or "WordsEN" or "WeakEN" or "Project" or CodeAssist.Mode
+                            or PythonTypingMaterial.MixedMode or GitTypingMaterial.BasicsMode
+                            or GitTypingMaterial.AdvancedMode => "EN",
+                        _ => Text(message, "layout") == "EN" ? "EN" : "RU"
+                    };
                     if (mode == "CodeAssist") pin.CodeLibrary = PythonCompletion.Library(p.TypingCodeLibrary);
                     else
                     {
                         pin.TrueType = Flag(message, "trueType");
                         pin.Exam = !pin.TrueType && Flag(message, "exam");
+                        // The engine always runs one cycle for an unlimited exam request.
+                        if (pin.Exam && pin.Volume == 5) pin.Volume = 0;
                     }
                 }
                 else if (kind == "command") { pin.Level = level; pin.Volume = count; }

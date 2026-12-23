@@ -2182,7 +2182,7 @@ class Studio(Gtk.Application):
             if kind == "typing":
                 title = pin["title"]
                 volume = "без лимита" if pin["volume"] == 5 else f'{pin["volume"] + 1} цикл.'
-                parts = ["Печать", pin["layout"], PYTHON_LEVELS[level], volume, pin["codeLibrary"],
+                parts = ["Печать", "RU / EN" if mode == "CodeMixed" else pin["layout"], PYTHON_LEVELS[level], volume, pin["codeLibrary"],
                          "True Type" if pin["trueType"] else "Экзамен" if pin["exam"] else "",
                          "30 с" if pin["seconds"] == 30 else f'{pin["seconds"] // 60} мин' if pin["seconds"] else ""]
             else:
@@ -4653,9 +4653,11 @@ class Studio(Gtk.Application):
         self.typing_summary = text("", "muted", wrap=True)
         def summarize(*_):
             index = self.typing_cycles.get_selected()
+            mode, title = self.typing_options[self.typing_pick.get_selected()]
+            if index == 5 and mode != "CodeAssist" and self.typing_exam_toggle.get_active():
+                index = 0
             caption = ["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Бесконечная печать"][index]
             timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин", "30 с"][self.typing_time.get_selected()]
-            mode, title = self.typing_options[self.typing_pick.get_selected()]
             self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
             level = PYTHON_LEVELS[self.typing_level.get_selected()]
             self.typing_settings.set_label(f"Параметры занятия  ·  {level}  ·  {caption}")
@@ -4684,6 +4686,7 @@ class Studio(Gtk.Application):
         self.typing_level.connect("notify::selected", summarize)
         self.typing_cycles.connect("notify::selected", summarize)
         self.typing_time.connect("notify::selected", summarize)
+        self.typing_exam_toggle.connect("toggled", summarize)
         summarize()
         self.typing_prep = box(Gtk.Orientation.VERTICAL, 10, "typing-catalog")
         tabs = row(7, "typing-section-tabs")

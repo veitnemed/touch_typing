@@ -85,7 +85,7 @@ namespace TouchTypingStudio
                 string description = kind == "preset" ? "Набор · " + volume : "Команда · " +
                     (level == 0 ? "Авто" : PythonDifficultyNames[level-1]) + " · " + volume;
                 if (kind == "typing")
-                    description = "Печать · " + pin.S("layout") + " · " + PythonDifficultyNames[level] +
+                    description = "Печать · " + (mode == "CodeMixed" ? "RU / EN" : pin.S("layout")) + " · " + PythonDifficultyNames[level] +
                         (volume == 5 ? " · без лимита" : " · " + (volume+1) + " цикл.") +
                         (pin.B("trueType") ? " · True Type" : pin.B("exam") ? " · Экзамен" : "") +
                         (pin.I("seconds") == 30 ? " · 30 с" : pin.I("seconds") > 0 ? " · " + pin.I("seconds") / 60 + " мин" : "") +
