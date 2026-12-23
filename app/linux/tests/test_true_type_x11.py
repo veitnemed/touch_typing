@@ -51,7 +51,7 @@ class TrueTypeWindow(NativeMixed):
                 wrapper = card.get_parent().get_parent()
                 assert wrapper.get_parent() is grid
                 actions = wrapper.get_last_child()
-                assert [button.get_label() for button in actions] == ["В план", "＋ True Type"]
+                assert [button.get_label() for button in actions] == ["В план", "+ True Type"]
                 assert all(button.get_mapped() and button.get_width() > 0 for button in actions)
         assert grid.get_parent() is self.practice_readings
         section = self.practice_readings.get_parent()

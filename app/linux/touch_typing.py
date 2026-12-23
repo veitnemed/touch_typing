@@ -2747,7 +2747,7 @@ class Studio(Gtk.Application):
         self.page.append(grid)
         if self.preset_edit in self.preset_cards:
             start, edit = self.preset_cards[self.preset_edit]
-            self.focus_catalog_card(start if start.get_sensitive() else edit, start.get_parent())
+            self.focus_catalog_card(start if start.get_sensitive() else edit, start.get_parent().get_parent())
         else:
             first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
             if first_start:
@@ -5331,7 +5331,7 @@ class Studio(Gtk.Application):
             if not group or reading:
                 actions = row(4)
                 for alt in ([False] if mode == "CodeAssist" else [False, True]):
-                    pin = button("＋ True Type" if alt else "В план",
+                    pin = button("+ True Type" if alt else "В план",
                                  lambda m=mode, n=name, a=alt: self.pin_exercise("typing", m, n, trueType=a),
                                  "true-type-choice")
                     bind_name(pin, "В план · " + name + (" · True Type" if alt else ""))

@@ -12,6 +12,14 @@ from test_typing_visuals_x11 import Picture, contrast, out
 
 
 class PresetsWindow(ShortcutCatalogWindow):
+    def preset_card(self, start):
+        row = start.get_parent()
+        if hasattr(self, "build_plan"):
+            pin = start.get_next_sibling()
+            assert pin.get_label() == "В план" and pin.get_sensitive() == start.get_sensitive()
+            return row.get_parent()
+        return row
+
     @property
     def current_preset_editor(self):
         return getattr(self, "preset_editor", self)
@@ -66,7 +74,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         new_id, = set(self.preset_cards) - previous
         start, edit = self.preset_cards[new_id]
         assert self.window.get_focus() is start
-        card = start.get_parent()
+        card = self.preset_card(start)
         viewport = card.get_ancestor(Gtk.Viewport)
         adjustment = viewport.get_vadjustment()
         positions = []
@@ -124,12 +132,12 @@ class PresetsWindow(ShortcutCatalogWindow):
         editing = self.preset_cards["editing"][0]
         assert all(start.get_label() == "Начать" and edit.get_label() == "⚙"
                    for start, edit in self.preset_cards.values())
-        assert editing.get_parent().has_css_class("shortcut-set-card")
+        assert self.preset_card(editing).has_css_class("shortcut-set-card")
         catalog = self.call("shortcut-presets")
         configurable_length = "sessionLength" in catalog
         if updated_theme:
             assert button_named(self.page, "Экзамен", Gtk.CheckButton) is None
-            icons = {name: start.get_parent().get_first_child().get_first_child().get_center_widget()
+            icons = {name: self.preset_card(start).get_first_child().get_first_child().get_center_widget()
                      for name, (start, _) in self.preset_cards.items()}
             assert len({icon.name for icon in icons.values()}) == len(icons)
             assert icons["browser"].name == "browser-tab" and icons["desktop"].name == "desktop-window"
