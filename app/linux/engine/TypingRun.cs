@@ -369,6 +369,7 @@ internal sealed partial class TypingRun
         double receivedAt = TimedExam ? Attempt.Seconds : 0;
         if (saved || paused || errorPause?.CountingDown == true || HasFinished(receivedAt) || text.Length != 1) return skipped;
         var character = text[0];
+        if (character == '\t' && exam?.Material == ExamMaterial.PythonFile) return skipped;
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return skipped;
         if (codeAssist != null && character == '\b')
         {
@@ -601,6 +602,7 @@ internal sealed partial class TypingRun
                 Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds, Qualified = passed,
                 Language = CodeText.LanguageOfText(Attempt.Target), Completed = CompletedPlan,
                 PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget?.HintsUsed ?? 0,
+                ExamRequiredAccuracy = exam == null ? PracticeThreshold : 0,
                 ExamMinimumCpm = exam?.MinimumCpm ?? 0, ExamErrorLimit = exam?.ErrorLimit ?? 0,
                 ExamTargetLength = TimedExam ? PlannedUnits.Value : 0, ExamFailureReason = TimedExam ? examFailure : null,
                 TimingEvidence = latency.SaveEvidence() };
@@ -655,12 +657,14 @@ internal sealed partial class TypingRun
 
     // An ad hoc practice exam has no catalogue speed requirement. Use the same
     // unrounded ratio as the results view, with at most one miss per position.
-    private const int PracticeThreshold = 90;
+    internal const int PracticeThreshold = 90;
+    internal static bool PracticePassed(long count, long errors) =>
+        count > 0 && count * 100m >= PracticeThreshold * (count + errors);
     private bool ExamPassed(ContinuousTypingSnapshot score) => IsExam && CompletedPlan &&
         (TimedExam
             ? examFailure.Length == 0 && score.Errors <= exam.ErrorLimit && score.Seconds <= examTimeBudget
             : examBudget?.Failed != true && (exam?.PassedAccuracy(score.Count, score.Errors) ??
-                (score.Count > 0 && score.Count * 100m >= PracticeThreshold * (score.Count + score.Errors))));
+                PracticePassed(score.Count, score.Errors)));
 
     private Layout PreferredLayout => exam?.Language switch
     {

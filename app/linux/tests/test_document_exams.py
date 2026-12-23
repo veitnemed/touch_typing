@@ -4,6 +4,18 @@ from test_typing_exams import ExamFixture
 
 
 class Documents(ExamFixture):
+    def test_indent_requires_four_physical_spaces(self):
+        state = self.start("exam:python-file", verifyExamClock=True)
+        while not state["after"].startswith("    "):
+            state = self.type_next(state)
+        before = state["progressDone"]
+        state = self.engine.call("typing-key", text="\t", layout="EN")
+        self.assertEqual(state["progressDone"], before)
+        for i in range(4):
+            self.assertEqual(state["after"][0], " ")
+            state = self.type_next(state)
+            self.assertEqual(state["progressDone"], before + i + 1)
+
     def test_material_and_entry(self):
         exams = self.library["typing"]["practicalExams"]
         self.assertEqual(len(exams), 6)

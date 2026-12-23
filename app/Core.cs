@@ -311,6 +311,8 @@ namespace TouchTypingStudio
         public bool Qualified;
         public bool IsExam, ExamFailed;
         public int ExamHintsUsed;
+        public int ExamRequiredAccuracy;
+        public bool ShouldSerializeExamRequiredAccuracy() { return ExamRequiredAccuracy > 0; }
         public int ExamMinimumCpm, ExamErrorLimit, ExamTargetLength;
         public string ExamFailureReason;
         public bool ShouldSerializeIsExam() { return IsExam; }

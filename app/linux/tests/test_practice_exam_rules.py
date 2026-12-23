@@ -32,6 +32,33 @@ class PracticeExamTests(unittest.TestCase):
             self.assertEqual(state["requiredAccuracy"], 90)
             self.engine.call("typing-stop")
 
+    def test_digit_exam_does_not_pass_on_completion_alone(self):
+        for mode in ("Digits", "TopRow", "WordsDigits"):
+            for mistakes in (True, False):
+                with self.subTest(mode=mode, mistakes=mistakes):
+                    s = self.engine.call("typing-start", mode=mode, examMode=True, layout="EN", seed=3)
+                    while not s["finished"]:
+                        expected = s["after"][0]
+                        if mistakes and s["progressDone"]:
+                            self.engine.call("typing-key", text="?" if expected != "?" else "!", layout="EN")
+                        s = self.engine.call("typing-key", text=expected, layout="EN")
+                    self.assertEqual(s["examHintsUsed"], 0)
+                    self.assertEqual(s["examPassed"], not mistakes, s["accuracyLabel"])
+                    self.engine.call("typing-stop")
+                    r = self.engine.call("typing-result")["state"]
+                    h = self.engine.call("typing-history-result", sourceId=r["attemptId"])["state"]
+                    self.assertEqual(h["examPassed"], not mistakes)
+                    self.assertEqual(h["requiredAccuracy"], 90)
+
+    def test_history_preserves_free_exam_threshold(self):
+        state = self.engine.call("typing-start", mode="English", examMode=True, seed=3, layout="EN")
+        while not state["finished"]:
+            state = self.engine.call("typing-key", text=state["after"][0], layout="EN")
+        self.engine.call("typing-stop")
+        result = self.engine.call("typing-result")["state"]
+        history = self.engine.call("typing-history-result", sourceId=result["attemptId"])["state"]
+        self.assertEqual(history["requiredAccuracy"], 90)
+
     def tap(self, command, key, text=""):
         self.engine.call(command, key=key, pressed=True, text=text, layout="EN")
         return self.engine.call(command, key=key, pressed=False, text="", layout="EN")

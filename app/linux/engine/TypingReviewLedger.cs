@@ -270,7 +270,7 @@ internal static class TypingReviewLedger
         return new { state = new { title = row.Lesson, mode = row.Task, sourceMode,
             count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
             isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed,
-            requiredAccuracy = examTimed ? 0 : exam?.RequiredAccuracy ?? 0,
+            requiredAccuracy = examTimed ? 0 : exam?.RequiredAccuracy ?? row.ExamRequiredAccuracy,
             examTimed, minimumCpm = row.ExamMinimumCpm, errorLimit = row.ExamErrorLimit,
             minimumLength = examTimed ? row.ExamTargetLength : 0, exactLength = examTimed, examTimeLimitSeconds = examBudget,
             examRemainingSeconds = examTimed ? (int)Math.Ceiling(Math.Max(0, examBudget - row.Seconds)) : 0,

@@ -108,6 +108,9 @@ internal sealed partial class MixedTypingRun
     internal bool LastCorrect { get; private set; } = true;
     internal bool ConsumePhysical { get; private set; }
     internal double Seconds => TimeLimit > 0 ? Math.Min(TimeLimit, priorSeconds + watch.Elapsed.TotalSeconds) : priorSeconds + watch.Elapsed.TotalSeconds;
+    private bool ExamPassed => Exam != null && Completed && !Exam.Failed &&
+        (!IsTextMode(Mode) || TypingRun.PracticePassed(Position, Errors));
+    private int ExamThreshold => Exam != null && IsTextMode(Mode) ? TypingRun.PracticeThreshold : 0;
     internal double Accuracy => Position == 0 ? 0 : 100d * Position / ((double)Position + Errors);
     internal IReadOnlyDictionary<TypingAtom, int> Mistakes => mistakes;
     internal IReadOnlyList<TypingAtom> Units => plan;
@@ -466,8 +469,8 @@ internal sealed partial class MixedTypingRun
             expectedTargets = (showGuide ? targets : []).Select(k => new { key = k.Key, finger = k.Finger }).ToArray(),
             expectedNote = showGuide ? expectedNote : "", handHint = showGuide ? handHint : "",
             expected = atom == null ? "" : atom.Command ? showGuide ? atom.Value : ExamCommand(atom.Value) : CodeText.Display(atom.Value[0]),
-            examMode = Exam != null, isExam = Exam != null, examPassed = Exam != null && Completed && !Exam.Failed,
-            examFailed = Exam != null && Finished && (!Completed || Exam.Failed), examAction = Exam != null && atom?.Command == true ? ExamCommand(atom.Value) : "",
+            examMode = Exam != null, isExam = Exam != null, examPassed = ExamPassed, requiredAccuracy = ExamThreshold,
+            examFailed = Exam != null && Finished && !ExamPassed, examAction = Exam != null && atom?.Command == true ? ExamCommand(atom.Value) : "",
             examHint = Exam?.Revealed == true, examStepErrors = Exam?.StepErrors ?? 0, examHintsUsed = Exam?.HintsUsed ?? 0,
             examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
             // Ribbon: command label is an atomic unit, not the sequence of characters C,t,r,l,+,...
@@ -496,8 +499,8 @@ internal sealed partial class MixedTypingRun
         Date = now, Lesson = Title, Task = Mode, Activity = "TypingPractice", Count = Position, Errors = Errors,
         TypedTextCount = typedTextCount,
         Seconds = Seconds, Language = StartLayout, Completed = Completed || (IsInfinite && TimeLimit > 0 && Finished),
-        IsExam = Exam != null, Qualified = Exam != null && Completed && !Exam.Failed,
-        ExamFailed = Exam != null && (!Completed || Exam.Failed), ExamHintsUsed = Exam?.HintsUsed ?? 0
+        IsExam = Exam != null, Qualified = ExamPassed, ExamRequiredAccuracy = ExamThreshold,
+        ExamFailed = Exam != null && !ExamPassed, ExamHintsUsed = Exam?.HintsUsed ?? 0
     };
 
     private static string ExamCommand(string gesture) => gesture switch
