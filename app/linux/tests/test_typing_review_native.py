@@ -34,17 +34,22 @@ class ReviewWindow(TypingCycles):
             child = child.get_next_sibling()
 
     def finish_repeat(self):
-        # Reuse the source round's XTest batches. Observe every batch and
-        # send the final key separately so the result transition is visible.
         stage = self.state["reviewStage"]
         total = self.state["progressTotal"]
         assert self.state["progressDone"] == 0
         print("Review round", stage, "length", total, flush=True)
-        yield from self.type_words(total - 1)
-        assert self.state["progressDone"] == total - 1 and not self.state["errors"]
-        c = self.state["after"][0]
-        yield from self.chord("Space" if c == " " else c.upper())
+        for index in range(total):
+            assert self.state["progressDone"] == index and not self.state["errors"]
+            yield from self.review_key()
         assert not self.workout and self.result_kind == "typing", stage
+
+    def review_key(self):
+        # Contextual review includes punctuation and capital letters.
+        key = "+".join(filter(None, (self.state["modifier"], self.state["key"])))
+        before = self.state["progressDone"]
+        yield from self.chord(key)
+        if self.workout == "typing":
+            assert self.state["progressDone"] == before + 1, (key, before, self.state["after"][:16])
 
     def exercise(self):
         self.focus_window()
@@ -161,8 +166,7 @@ class ReviewWindow(TypingCycles):
             assert stage.paint_field.active[-1].kind == "error"
         yield from self.wait_for_error_recovery()
         for i in range(12):
-            c = self.state["after"][0]
-            yield from self.chord("Space" if c == " " else c.upper())
+            yield from self.review_key()
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
         if hasattr(self, "practice_restart"):
             source = self.typing_review_source
@@ -183,8 +187,7 @@ class ReviewWindow(TypingCycles):
                 self.assert_review_tone(tone)
                 seen_tones.add(tone)
                 print("Review tone", tone, self.state["progressDone"], flush=True)
-            c = self.state["after"][0]
-            yield from self.chord("Space" if c == " " else c.upper())
+            yield from self.review_key()
         assert seen_tones == set(range(5)), seen_tones
         assert self.result_kind == "typing" and self.correction_button.get_label().startswith("Раунд 2")
         self.correction_button.grab_focus()

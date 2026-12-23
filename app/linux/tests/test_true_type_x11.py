@@ -3,6 +3,7 @@ import subprocess
 
 from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
 from test_typing_visuals_x11 import Picture
+from test_preview2_native import QA
 from gi.repository import Gtk
 from app_update import package_version
 
@@ -98,17 +99,32 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.activate_button(actions.get_last_child())
             pin, = self.call("training-plan")["pins"]
             assert pin["mode"] == mode and pin["trueType"] and pin["layout"] == "RU"
+            yield from self.landmark("plan-catalog")
+            for tier in ("sentences", "marks"):
+                tile = self.typing_rows["lesson:reading-ru-" + tier].get_parent()
+                yield from self.activate_button(tile.get_parent().get_last_child().get_first_child())
+            assert len(self.call("training-plan")["pins"]) == 3
             assert self.navigation_menu.grab_focus()
             yield from self.chord("Space")
-            yield from self.activate_button(self.navigation["plan"])
+            # The popover owns a separate surface, outside the window event counter.
+            assert self.navigation_menu.get_popover().get_mapped()
+            assert self.navigation["plan"].grab_focus()
+            yield from QA.chord(self, "Enter")
             assert self.mode == "plan"
-            entry = self.page.get_last_child().get_prev_sibling()
-            yield from self.activate_button(entry.get_last_child())
+            yield from self.landmark("plan-three")
+            def entries():
+                return [row for row in self.page if isinstance(row.get_last_child(), Gtk.Button)
+                        and row.get_last_child().get_label() == "Начать"]
+            assert len(entries()) == 3
+            yield from self.activate_button(entries()[0].get_last_child().get_prev_sibling().get_first_child().get_next_sibling())
+            assert self.call("training-plan")["pins"][1]["key"] == pin["key"]
+            yield from self.activate_button(entries()[1].get_last_child())
             assert self.workout == "typing" and self.state["mode"] == mode and self.state["trueType"]
             yield from self.click_card(self.finish_button)
             yield from self.until(lambda: self.mode == "plan" and not self.workout, "Finish did not return to plan")
-            entry = self.page.get_last_child().get_prev_sibling()
-            yield from self.activate_button(entry.get_last_child().get_prev_sibling().get_last_child())
+            for count in (3, 2, 1):
+                assert len(entries()) == count
+                yield from self.activate_button(entries()[0].get_last_child().get_prev_sibling().get_last_child())
             assert not self.call("training-plan")["pins"]
             yield from self.activate_button(self.page.get_first_child().get_next_sibling().get_first_child())
             yield from self.activate_button(self.practice_language_buttons["RU"])

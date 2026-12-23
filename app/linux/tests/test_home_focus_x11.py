@@ -89,7 +89,7 @@ def exercise_menu_components(self):
     for name, nav in {**self.navigation, "editor": self.utility_actions["editor"]}.items():
         label = nav.get_child().get_first_child().get_next_sibling()
         key = label.get_next_sibling()
-        if name == "progress":
+        if name in ("progress", "plan"):
             assert key is None
         else:
             assert key.get_label() == {"typing": "Alt+2", "home": "Alt+1", "shortcuts": "Alt+6",
