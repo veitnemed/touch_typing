@@ -4,7 +4,7 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
-internal enum ExamMaterial { Note, Short, Normal, Capitalized, Phrases, Punctuation, Numbers, Symbols }
+internal enum ExamMaterial { Note, Short, Normal, Capitalized, Phrases, Punctuation, Numbers, Symbols, Story, Log, MixedReport, PythonFile }
 
 internal static partial class TypingExamMaterial
 {
@@ -17,6 +17,8 @@ internal static partial class TypingExamMaterial
         ExamMaterial.Punctuation => DrawNotes(random, russian, length, PunctuationNotes),
         ExamMaterial.Numbers => DrawNotes(random, russian, length, NumberNotes, FillNumbers),
         ExamMaterial.Symbols => DrawNotes(random, russian, length, SymbolNotes, FillSymbols),
+        ExamMaterial.Story or ExamMaterial.Log or ExamMaterial.MixedReport or ExamMaterial.PythonFile
+            => DocumentExams.Draw(material, russian, random),
         _ => throw new ArgumentOutOfRangeException(nameof(material))
     };
 

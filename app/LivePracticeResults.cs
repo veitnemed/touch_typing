@@ -270,7 +270,7 @@ namespace TouchTypingStudio
                 chooseAction = delegate {
                     practiceCatalog = TypingPage;
                     typingCatalogSection = "exams";
-                    var original = library.D("typing").Items("exams").FirstOrDefault(item => item.S("id") == sourceMode);
+                    var original = library.D("typing").Items("exams").Concat(library.D("typing").Items("practicalExams")).FirstOrDefault(item => item.S("id") == sourceMode);
                     if (original != null) typingCourseLanguage = original.S("language", typingCourseLanguage);
                     practiceOriginButton = "TypingExam-" + sourceMode;
                     ReturnToPracticeCatalog();

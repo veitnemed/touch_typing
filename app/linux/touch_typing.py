@@ -4617,7 +4617,7 @@ class Studio(Gtk.Application):
         self.typing_guide_fit = None
         catalog = self.library["typing"]
         self.typing_lessons = {item["id"]: item for item in catalog["lessons"] if item.get("group")}
-        self.typing_exams = {item["id"]: item for item in catalog.get("exams", ()) if item["language"] in ("RU", "EN")}
+        self.typing_exams = {item["id"]: item for item in (*catalog.get("exams", ()), *catalog.get("practicalExams", ())) if item["language"] in ("RU", "EN")}
         self.typing_languages = {item["id"]: item["language"] for item in catalog["lessons"] + list(self.typing_exams.values())}
         self.typing_languages.update(Russian="RU", WordsRU="RU", WeakRU="RU", English="EN", WordsEN="EN", WeakEN="EN")
         self.typing_options = [(item["id"], item["title"]) for item in catalog["modes"]
@@ -5023,7 +5023,7 @@ class Studio(Gtk.Application):
         width = self.body.get_width() or self.window.get_width() or self.window_size[0]
         columns = self.catalog_columns(width - 2 * self.catalog_inset(width) - 40)
         for language in ("RU", "EN"):
-            entries = sorted((item for item in self.typing_exams.values() if item["language"] == language),
+            entries = sorted((item for item in self.typing_exams.values() if item["language"] == language and not item.get("practical")),
                              key=lambda item: item["stage"])
             total = len(entries)
             if not total:
@@ -5036,7 +5036,18 @@ class Studio(Gtk.Application):
             for i, card in enumerate(cards):
                 grid.attach(card, i % columns, i // columns, 1, 1)
             self.typing_card_grids.append([grid, cards, 4, columns, Gtk.Box()])
-            stack.add_named(add(box(gap=7), text(heading, "exam-group-heading"), grid), language)
+            page = add(box(gap=7), text(heading, "exam-group-heading"), grid)
+            extra = [item for item in self.typing_exams.values() if item["language"] == language and item.get("practical")]
+            if extra:
+                passed = sum(item["passed"] for item in extra)
+                page.append(text(f"ПРАКТИЧЕСКИЕ ЭКЗАМЕНЫ  ·  Сдано {passed} из {len(extra)}", "exam-group-heading"))
+                grid = catalog_grid(row_gap=7)
+                cards = [self.typing_exam_card(item, len(extra)) for item in extra]
+                for i, card in enumerate(cards):
+                    grid.attach(card, i % columns, i // columns, 1, 1)
+                self.typing_card_grids.append([grid, cards, 4, columns, Gtk.Box()])
+                page.append(grid)
+            stack.add_named(page, language)
         if stack.get_child_by_name(preferred):
             stack.set_visible_child_name(preferred)
         self.exam_levels = stack
@@ -5044,7 +5055,7 @@ class Studio(Gtk.Application):
         return add(box(gap=0), stack, footer)
 
     def update_exam_progress(self, language, *, started=False):
-        entries = [item for item in self.typing_exams.values() if item["language"] == language]
+        entries = [item for item in self.typing_exams.values() if item["language"] == language and not item.get("practical")]
         passed = sum(bool(item.get("passed")) for item in entries)
         self.typing_arcade.set_exam_progress(passed, len(entries), started=started)
 

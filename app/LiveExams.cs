@@ -106,6 +106,18 @@ namespace TouchTypingStudio
                 grid.Children.Add(TypingExamCard(exam, exams.Length));
             ArrangeTypingCards(grid, false);
             page.Children.Add(grid);
+            var extra = library.D("typing").Items("practicalExams").Where(item => item.S("language") == language).ToArray();
+            if (extra.Length > 0)
+            {
+                var title = Label("ПРАКТИЧЕСКИЕ ЭКЗАМЕНЫ  ·  Сдано " + extra.Count(x => x.B("passed")) +
+                    " из " + extra.Length, 12, ReferenceMuted, true);
+                title.Margin = groupTitle.Margin;
+                page.Children.Add(title);
+                var documents = new Grid();
+                foreach (var exam in extra) documents.Children.Add(TypingExamCard(exam, extra.Length));
+                ArrangeTypingCards(documents, false);
+                page.Children.Add(documents);
+            }
             return page;
         }
 

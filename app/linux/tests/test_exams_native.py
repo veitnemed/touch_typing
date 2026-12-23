@@ -255,7 +255,7 @@ class ExamWindow(JourneyWindow):
         yield from self.activate_button(self.typing_catalog_tabs["EN"])
         self.capture_widget_png(out / "exam-typing.png")
         count = 32 if newer(package_version(), "3.4.10") else 14 if newer(package_version(), "2.8.8") else 10
-        assert len(self.typing_exams) == count and self.typing_choice == "exam:en-letters"
+        assert sum(not item.get('practical') for item in self.typing_exams.values()) == count and self.typing_choice == "exam:en-letters"
         assert not self.typing_settings.get_visible()
         yield from NativeMixed.os_layout("EN")
         yield from self.activate_button(self.typing_rows[self.typing_choice])

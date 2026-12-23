@@ -124,7 +124,7 @@ internal sealed partial class TypingRun
             accuracyBands = TypingCatalogRules.AccuracyBands,
             actionModes = MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
                 .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
-            exams = TypingExams.Catalog(profile),
+            exams = TypingExams.Catalog(profile), practicalExams = TypingExams.Catalog(profile, true),
             lessons = Lessons.All.Select(item => LessonCard(profile, item)).Concat(
                 TypingCurriculum.Entries.Select(entry => LessonCard(profile, entry.Lesson, entry))),
             projects = PythonTypingMaterial.Files.Values.Select(item => new { id = "project:" + item.Id, title = item.Title, source = item.Source }),

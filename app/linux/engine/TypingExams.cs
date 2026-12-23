@@ -163,15 +163,15 @@ internal static class TypingExams
         new("exam:mixed-note", "RU+EN", 0, "Смена раскладки", "Переключайтесь между русским и английским при вводе имён файлов и рабочих сообщений.", 96)
     ];
 
-    private static readonly Dictionary<string, TypingExam> ById = All.Concat(Legacy).ToDictionary(exam => exam.Id, StringComparer.Ordinal);
+    private static readonly Dictionary<string, TypingExam> ById = All.Concat(Legacy).Concat(DocumentExams.Catalog).ToDictionary(exam => exam.Id, StringComparer.Ordinal);
 
     internal static TypingExam Find(string mode) => mode == null ? null : ById.GetValueOrDefault(mode);
 
-    internal static object Catalog(StudioProfile profile) => All.Select(exam =>
+    internal static object Catalog(StudioProfile profile, bool practical = false) => (practical ? DocumentExams.Catalog : All).Select(exam =>
     {
         var progress = profile.TypingExamResults.Find(row => row.Mode == exam.ProgressKey);
         var (last, best) = exam.History(profile, progress);
-        return new { exam.Id, exam.Language, exam.Stage, exam.Title, exam.Description, requiredAccuracy = 0,
+        return new { exam.Id, language = exam.Language == "RU+EN" ? "RU" : exam.Language, practical, exam.Stage, exam.Title, exam.Description, requiredAccuracy = 0,
             exam.MinimumCpm, exam.ErrorLimit, exam.MinimumLength, exam.ExactLength, exam.ArtStage,
             lastCpm = last?.Cpm, bestCpm = best > 0 ? best : (int?)null, lastErrors = last?.Errors,
             lastPassed = last?.Passed, lastReason = last?.Reason, lastDone = last?.Done, lastTotal = last?.Total,
