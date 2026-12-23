@@ -91,6 +91,15 @@ internal static class BilingualPractice
         new("A jazz band played", " outside the station", ", and a small crowd gathered")
     ];
 
+    // Reuse authored neighbours without retaining words from personal text.
+    internal static string[][] WordBoundaries(string layout, string pair) =>
+        (layout == "RU" ? Russian : English).SelectMany(sentence =>
+        {
+            var words = sentence.At(2).TrimEnd('.').Split(' ');
+            return words.Zip(words.Skip(1), (left, right) => new[] { left, right });
+        }).Where(words => words[0][^1] == pair[0] && pair[1] == ' ' ||
+                          words[1][0] == pair[1] && pair[0] == ' ').ToArray();
+
     // Numbers label places and objects. This keeps both sentences grammatical
     // for any number of digits without changing the endings of Russian nouns.
     private static readonly Sentence[] RussianNumbers =

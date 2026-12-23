@@ -67,7 +67,7 @@ internal static class TypingReviewPlan
             (item.Value.Length == 1 && new TypingAtom("text", item.Value, item.Layout).IsValid() ||
              new TypingAtom("command", item.Value, item.Layout).IsValid()) ||
          item.Kind == "pair" && item.Value?.Length == 2 &&
-            item.Value.All(TypingLatency.PairCharacter) && item.Value.All(c => new TypingAtom("text", c.ToString(), item.Layout).IsValid()));
+            TypingLatency.ValidPair(item.Value[0], item.Value[1]) && item.Value.All(c => new TypingAtom("text", c.ToString(), item.Layout).IsValid()));
 
     // Slow intervals influence the exercise, but never masquerade as source
     // errors in ErrorEvidence, the history graph or the mistake counter.
@@ -329,6 +329,23 @@ internal static class TypingReviewPlan
 
     private static Choice[] Transition(TypingReviewWords vocabulary, string layout, string pair, int stage)
     {
+        if (pair.Contains(' '))
+        {
+            // The deck already inserts one typed space between groups.
+            var neighbours = BilingualPractice.WordBoundaries(layout, pair);
+            if (neighbours.Length > 0)
+                return neighbours.Select(words => new Choice(words.Select(w => Group.Text(layout, w)).ToArray())).ToArray();
+
+            bool initial = pair[0] == ' ';
+            string letter = pair.Trim();
+            var matches = vocabulary.Find(layout, letter).Where(word =>
+                initial ? word[0] == letter[0] : word[^1] == letter[0]).Take(16).ToArray();
+            string[] others = vocabulary.Find(layout, " ");
+            if (matches.Length == 0) matches = [letter];
+            return matches.Select((word, i) => initial
+                ? new Choice([Group.Text(layout, others[i]), Group.Text(layout, word)])
+                : new Choice([Group.Text(layout, word), Group.Text(layout, others[i])])).ToArray();
+        }
         // Practise the actual boundary inside an identifier or a Python line.
         // Only offer snippets containing the observed, case-sensitive transition.
         if (layout == "EN" && (!pair.All(char.IsLetter) || char.IsLower(pair[0]) && char.IsUpper(pair[1])))

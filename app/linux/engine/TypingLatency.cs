@@ -59,11 +59,15 @@ internal sealed class TypingLatency
         return item;
     }
 
-    internal static bool PairCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c);
+    private static bool PairCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c);
+
+    internal static bool ValidPair(char left, char right) =>
+        (PairCharacter(left) && PairCharacter(right)) ||
+        (left == ' ' && char.IsLetter(right)) || (right == ' ' && char.IsLetter(left));
 
     private static bool IsPair(string previous, string current) =>
         previous?.Length == 1 && current?.Length == 1 &&
-        PairCharacter(previous[0]) && PairCharacter(current[0]);
+        ValidPair(previous[0], current[0]);
 
     internal void ObserveKey(string key, string layout, int intervalMs, string previousKey = null)
     {
@@ -78,6 +82,21 @@ internal sealed class TypingLatency
         if (string.IsNullOrEmpty(key) || key.Length > 40) return;
         Get("key", key, layout).Errors++;
         if (IsPair(previousKey, key)) Get("pair", previousKey + key, layout).Errors++;
+    }
+
+    // A neutral Space in custom text may be stored as EN even between two
+    // Russian words. Never count indentation or a layout switch as a word link.
+    private static string TransitionFrom(string text, int at, string priorLayout, ref string layout)
+    {
+        if (at == 0) return null;
+        int space = text[at] == ' ' ? at : text[at - 1] == ' ' ? at - 1 : -1;
+        if (space < 0) return priorLayout == layout ? text[at - 1].ToString() : null;
+        if (space == 0 || space + 1 >= text.Length ||
+            !char.IsLetter(text[space - 1]) || !char.IsLetter(text[space + 1])) return null;
+        var language = CodeText.Language(text[space - 1]);
+        if (language == Layout.Neutral || language != CodeText.Language(text[space + 1])) return null;
+        layout = TrainingProgress.Locale(language);
+        return text[at - 1].ToString();
     }
 
     internal void RecordAccepted(TypingAttempt attempt, int position, int advance, char input = '\0')
@@ -97,8 +116,8 @@ internal sealed class TypingLatency
         if (advance != 1) return;
         string previous = null;
         if (position > 0 && attempt.ErrorsAt(position - 1) == 0 &&
-            attempt.StrokeAt(position - 1) is { Automatic: false } prior && prior.Locale == stroke.Locale)
-            previous = attempt.Target[position - 1].ToString();
+            attempt.StrokeAt(position - 1) is { Automatic: false } prior)
+            previous = TransitionFrom(attempt.Target, position, prior.Locale, ref layout);
         ObserveKey(attempt.Target[position].ToString(), layout, stroke.IntervalMs, previous);
     }
 
@@ -107,7 +126,7 @@ internal sealed class TypingLatency
         if (attempt == null || position < 0 || position >= attempt.Target.Length) return;
         string layout = attempt.StrokeAt(position)?.Locale ??
             TrainingProgress.Locale(CodeText.Language(attempt.Target[position]));
-        string previous = position > 0 ? attempt.Target[position - 1].ToString() : null;
+        string previous = TransitionFrom(attempt.Target, position, layout, ref layout);
         MissKey(attempt.Target[position].ToString(), layout, previous);
     }
 
