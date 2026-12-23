@@ -839,7 +839,7 @@ class Studio(Gtk.Application):
             target = "shortcut-presets" if page == "shortcuts" else page
             self.navigation[page] = menu_item(title, glyph, target, "reference-nav")
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        menu_item("Мой план", "route", "plan")
+        self.navigation["plan"] = menu_item("Мой план", "route", "plan")
         self.utility_actions = {
             "settings": menu_item("Настройки", "gear", "settings"),
             "editor": menu_item("Редактор упражнений", "edit", "editor"),
