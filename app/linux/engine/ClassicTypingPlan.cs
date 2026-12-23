@@ -17,6 +17,7 @@ internal sealed class ClassicTypingPlan
     internal static (int Min, int Max) CycleBounds(bool wholeLesson, bool code = false) =>
         wholeLesson ? (1, MaxLessonUnits) : (MinUnits, code ? MaxCodeUnits : MaxUnits);
     private readonly string[][] cycles;
+    internal ClassicTypingPlan Restart() => new(cycles);
     internal int[] Lengths { get; }
     internal int Total { get; }
     private int cycle, fragment, previousCount, previousErrors, previousAutomaticUnits;
@@ -205,4 +206,4 @@ internal sealed record ClassicRunCheckpoint(string Format, string Id, string Mod
     int Level, int Round, int TimeLimit, string Kind, int Cycle, int Cycles, int Done, int Total,
     ClassicPlanCheckpoint Plan, string RecordMaterial = null, int? GeneratedRoundLength = null, long ErrorPauseUntil = 0,
     bool TrueType = false, string PendingInput = null, string RecordLayout = null, string ConfusionEvidence = null,
-    CodeAssistCheckpoint CodeAssist = null);
+    CodeAssistCheckpoint CodeAssist = null, bool ExactReplay = false);

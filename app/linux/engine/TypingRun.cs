@@ -162,6 +162,26 @@ internal sealed partial class TypingRun
         roundCount = entry?.Lesson.Rounds.Length, completedRounds = entry?.Lesson.GoodRounds(profile)
     };
 
+    private readonly bool exactReplay;
+    internal bool MatchesSource(string mode, int difficulty, int cycles) => tag == mode && level == difficulty && cycles == CycleCount;
+    internal bool CanRepeatText => classic?.Finished == true && !IsExam && !trueType && timeLimit == 0 &&
+        tag is "WordsRU" or "WordsEN" or "Russian" or "English";
+
+    // Only the frozen material is shared. No cursor, time, mistakes or attempt identity carry over.
+    internal TypingRun(TypingRun prior, Func<int> errorPauseSeconds)
+    {
+        if (!prior.CanRepeatText) throw new InvalidOperationException("Повтор текста недоступен.");
+        exactReplay = true;
+        tag = prior.tag;
+        title = prior.title;
+        source = prior.source;
+        level = prior.level;
+        kind = prior.kind;
+        recordMaterial = prior.recordMaterial;
+        classic = prior.classic.Restart();
+        if (errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds);
+    }
+
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
         int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null,
         bool trueType = false, Func<double> examClock = null, string codeLibrary = null)
@@ -640,17 +660,17 @@ internal sealed partial class TypingRun
             TrainingProgress.OnLesson(profile, lesson, variant,
                 (classic == null ? continuous.HasPendingProgress : CompletedPlan && classic.Count >= (generatedRoundLength ?? lesson.Rounds[variant].Length)) &&
                 score.Accuracy >= profile.Training.Goal, now);
-        var item = new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
+        var item = new TypingResult { Lesson = exactReplay ? "Повтор · " + title : title, Task = tag, Activity = "TypingPractice", Date = now,
             Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds,
             Language = curriculumLesson ? CodeText.LanguageName(lesson.Language) : CodeText.LanguageOfText(Attempt.Target),
             Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished),
             TimingEvidence = latency.SaveEvidence() };
-        TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, layout: recordLayout, material: recordMaterial, trueType: trueType);
+        if (!exactReplay) TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, layout: recordLayout, material: recordMaterial, trueType: trueType);
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
         TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence());
-        if (PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
+        if (!exactReplay && PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 
     internal void Saved() => saved = true;
@@ -691,7 +711,7 @@ internal sealed partial class TypingRun
         return JsonSerializer.Serialize(new ClassicRunCheckpoint("classic-v1", AttemptId, tag, title, source, level, variant,
             timeLimit, kind.ToString(), classic.Cycle, CycleCount, classic.Count, classic.Total, classic.Checkpoint(),
             recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0, trueType, Attempt.PendingInput, recordLayout,
-            Confusions.Save(), codeAssist?.Checkpoint()), DraftJson);
+            Confusions.Save(), codeAssist?.Checkpoint(), exactReplay), DraftJson);
     }
 
     internal static TypingRun Continue(string saved, Func<int> errorPauseSeconds = null)
@@ -712,6 +732,7 @@ internal sealed partial class TypingRun
     private TypingRun(ClassicRunCheckpoint d, Func<int> errorPauseSeconds)
     {
         trueType = d.TrueType;
+        exactReplay = d.ExactReplay;
         if (!trueType && errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil);
         if (!Enum.TryParse<ContinuousKind>(d.Kind, out kind) || !Enum.IsDefined(kind)) throw ClassicTypingPlan.InvalidDraft();
         tag = d.Mode; title = d.Title; source = d.Source; level = d.Level; AttemptId = d.Id;
@@ -817,7 +838,7 @@ internal sealed partial class TypingRun
             currentRound = (variant + classic.Cycle - 1) % lesson.Rounds.Length;
         return new
         {
-            id = AttemptId, mode = tag, level, title, source = ReadingCourse.Credit(lesson?.Id, currentRound, source),
+            id = AttemptId, mode = tag, level, title = exactReplay ? "Повтор без рекорда · " + title : title, exactReplay, canRepeatText = CanRepeatText, source = ReadingCourse.Credit(lesson?.Id, currentRound, source),
             before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
             code = CodeAssist.IsCode(tag)
                 ? CodeTypingView.Frame(Attempt, priorCodeLines, classic?.Upcoming() ?? continuous.UpcomingCode,

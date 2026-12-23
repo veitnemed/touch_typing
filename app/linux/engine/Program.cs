@@ -435,6 +435,11 @@ internal sealed partial class PracticeService
             case "shortcut-pause": run?.Pause(); return ShortcutState();
             case "shortcut-resume": run?.Resume(); return ShortcutState();
             case "typing-start":
+                string repeatSource = Text(message, "repeatSource");
+                if (repeatSource.Length > 0 && (typing?.CanRepeatText != true || typing.AttemptId != repeatSource ||
+                    !typing.MatchesSource(Text(message, "mode"), Number(message, "level"), Number(message, "cycles", 1)) || Flag(message, "examMode") || Flag(message, "trueType") ||
+                    Flag(message, "infinite") || Number(message, "seconds") != 0))
+                    throw new InvalidOperationException("Повтор недоступен. Начните новую тренировку.");
                 if (Text(message, "mode") == MixedTypingRun.SystemMode && !Flag(message, "systemCapture"))
                     throw new InvalidOperationException("Для упражнения Win/Super требуется захват системных клавиш.");
                 if (!freshAttempts || typing?.Finished == true || mixedTyping?.Finished == true)
@@ -450,7 +455,8 @@ internal sealed partial class PracticeService
                 if (StartMixedTyping(message)) return TypingState(message);
                 string typingMode = Text(message, "mode");
                 verifyExamTime = verifyInputs && Flag(message, "verifyExamClock") && TypingExams.Find(typingMode)?.Timed == true ? 0 : null;
-                typing = new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
+                typing = repeatSource.Length > 0 ? new TypingRun(typing, ErrorPauseSetting(message)) :
+                    new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),

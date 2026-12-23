@@ -26,3 +26,25 @@ class ResultReturn(unittest.TestCase):
                 self.assertIsNone(app.typing_origin)
                 self.assertIsNone(app.result_again)
 
+
+    def test_same_text_preserves_plan(self):
+        app = MagicMock()
+        app.workout = None
+        app.typing_session.phase = None
+        pin = {"mode": "WordsEN", "kind": "typing"}
+        origin = ("plan", "WordsEN", 0)
+        app.typing_origin, app.plan_pin = origin, pin
+        app.typing_start_options = dict(mode="WordsEN", cycles=2)
+        def navigate(page):
+            self.assertEqual(page, "typing")
+            app.plan_pin = None
+        app.navigate.side_effect = navigate
+        ui.Studio.repeat_text(app, "token")
+        request = app.open_typing_session.call_args
+        self.assertEqual(request.kwargs, dict(mode="WordsEN", cycles=2, repeatSource="token"))
+        self.assertNotIn("repeatSource", app.typing_start_options)
+        request.args[1]({"id": "new"})
+        app.accept_typing_run.assert_called_once_with({"id": "new"})
+        self.assertEqual((app.typing_origin, app.plan_pin), (origin, pin))
+        ui.Studio.replay_result(app, "typing", ())
+        app.launch_pin.assert_called_once_with(pin)

@@ -289,7 +289,12 @@ namespace TouchTypingStudio
             if (!corrected || catalogExam && score.B("isReview"))
             {
                 Action retry = catalogExam ? (Action)delegate { StartTypingExam(sourceMode); } : RepeatStudioPractice;
-                repeat = ReferenceResultAction(catalogExam ? "Пересдать" : "Начать сначала", retry, prefix + "Repeat",
+                bool same = !shortcuts && score.B("canRepeatText");
+                if (same)
+                    actions.Children.Add(ReferenceResultAction("Тот же текст", () =>
+                        StartTypingAttempt(score.S("mode"), score.I("level"), score.I("cycles") - 1, 0,
+                            repeatSource: score.S("attemptId")), prefix + "SameText", 0, true));
+                repeat = ReferenceResultAction(catalogExam ? "Пересдать" : same ? "Новый текст" : "Начать сначала", retry, prefix + "Repeat",
                     corrective == null && (retryExam || shortcuts) ? 2 : 0, true);
                 actions.Children.Add(repeat);
             }

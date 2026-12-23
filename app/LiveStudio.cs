@@ -877,12 +877,12 @@ namespace TouchTypingStudio
         }
 
         private void StartTypingAttempt(string mode, int level, int volume, int seconds, bool examMode = false,
-            bool trueType = false, string editorButton = null, double editorScroll = 0)
+            bool trueType = false, string editorButton = null, double editorScroll = 0, string repeatSource = "")
         {
             if (IsShortcutTypingMode(mode) || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
             if (mode == "CodeAssist") examMode = trueType = false;
             var origin = center.Content as ScrollViewer;
-            bool rememberOrigin = editorButton != null || origin != null;
+            bool rememberOrigin = repeatSource.Length == 0 && (editorButton != null || origin != null);
             string originPage = editorButton == null ? page : EditorPage;
             double originScroll = editorScroll;
             if (editorButton == null && origin != null) originScroll = origin.VerticalOffset;
@@ -891,7 +891,7 @@ namespace TouchTypingStudio
             var pin = plannedTyping;
             if (pin != null) originPage = PlanPage;
             const string command = "typing-start";
-            var fields = EngineFields(command, "cycles", volume == 5 ? 0 : volume + 1,
+            var fields = EngineFields(command, "repeatSource", repeatSource, "cycles", volume == 5 ? 0 : volume + 1,
                 "infinite", volume == 5, "mode", mode, "level", level,
                 "round", -1, "seconds", seconds, "layout", pin == null ? CurrentLayout() : pin.S("layout"), "examMode", examMode, "trueType", trueType,
                 "codeLibrary", pin != null && mode == "CodeAssist" ? pin.S("codeLibrary") : library.S("typingCodeLibrary", "python"));

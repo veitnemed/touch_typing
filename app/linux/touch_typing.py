@@ -6759,7 +6759,10 @@ class Studio(Gtk.Application):
         if not read_only or staged_exam and review:
             retry = self.start_shortcut_review if kind == "shortcuts" and result.get("shortcutReview") else (
                 lambda: self.replay_result(kind, settings, self.result_typing_mode if staged_exam else None))
-            again = button("Пересдать" if staged_exam else "Начать сначала", retry,
+            same = kind == "typing" and state.get("canRepeatText")
+            if same:
+                actions.append(button("Тот же текст", lambda: self.repeat_text(state["attemptId"]), "reference-quiet"))
+            again = button("Пересдать" if staged_exam else "Новый текст" if same else "Начать сначала", retry,
                            "reference-quiet")
             actions.append(again)
         self.result_again = again
@@ -6780,6 +6783,18 @@ class Studio(Gtk.Application):
         scroller.set_overlay_scrolling(False)
         self.page.append(scroller)
         self.result_default.grab_focus()
+
+    def repeat_text(self, attempt_id):
+        if self.workout or self.typing_session.phase or not self.ensure_menu_engine():
+            return
+        pin, origin = self.plan_pin, self.typing_origin
+
+        def started(state):
+            self.navigate("typing")
+            self.plan_pin, self.typing_origin = pin, origin
+            self.accept_typing_run(state)
+
+        self.open_typing_session("typing-start", started, repeatSource=attempt_id, **self.typing_start_options)
 
     def replay_result(self, kind, settings, exam_mode=None):
         if getattr(self, "plan_pin", None) and exam_mode is None:
