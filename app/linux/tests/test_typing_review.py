@@ -275,6 +275,26 @@ class TypingReviewProtocol(unittest.TestCase):
         weights = json.loads(self.ticket(result["attemptId"]).findtext("Weights"))
         self.assertIn(("z", 10, 2), [(w["value"], w["positions"], w["failed"]) for w in weights])
 
+    def test_local_rate_survives_retries_and_followup(self):
+        cases = [
+            ("a" * 10 + "b" + "d" * 389, {0:1, 1:1, 10:21}, {"a"}),
+            ("a" * 10 + "b" * 100 + "c" * 100 + "d" * 190,
+             {0:1, 1:1, 10:1, 11:1, 12:1, 13:1, 14:1, 110:1}, {"a","b"}),
+        ]
+        for passage, mistakes, focus in cases:
+            with self.subTest(focus=focus):
+                result = self.main(passage, chars=1, errors=mistakes)
+                key = result["attemptId"]
+                for expected in (focus, {"a"}):
+                    state = self.start_review(key)
+                    while not state["finished"]:
+                        state = self.review_step(state)
+                    key = self.result()["nextReviewId"]
+                    weights = json.loads(self.ticket(key).findtext("Weights"))
+                    self.assertEqual({w["value"] for w in weights}, expected)
+                    a = next(w for w in weights if w["value"] == "a")
+                    self.assertEqual((a["positions"], a["failed"]), (10, 2))
+
     def test_finished_high_accuracy_keeps_symbol_shares_without_offering_review(self):
         source = self.main("f", chars=100, errors={0:1})
         self.assertFalse(source["reviewAvailable"])

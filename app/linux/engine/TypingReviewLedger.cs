@@ -186,7 +186,9 @@ internal static class TypingReviewLedger
         var practiced = deck.Units.Select(a => (a.Kind, a.Value, a.Layout)).ToHashSet();
         var pool = original.Concat(recent).Where(m => practiced.Contains((m.Kind, m.Value, m.Layout)))
             .GroupBy(m => (m.Kind, m.Value)).Select(g => new {
-                g.Key, Layouts = g.GroupBy(m => m.Layout).Select(l => new ReviewMiss(g.Key.Kind, g.Key.Value, l.Key, l.Sum(m => m.Count))),
+                g.Key, Layouts = g.GroupBy(m => m.Layout).Select(l => new ReviewMiss(
+                    g.Key.Kind, g.Key.Value, l.Key, l.Sum(m => m.Count),
+                    l.Sum(m => m.Positions), l.Sum(m => m.Failed))),
                 Recent = recent.Where(m => m.Kind == g.Key.Kind && m.Value == g.Key.Value).Sum(m => m.Count),
                 Total = g.Sum(m => m.Priority)
             }).OrderByDescending(x => x.Recent).ThenByDescending(x => x.Total)

@@ -15,7 +15,7 @@ internal sealed record ReviewMiss(string Kind, string Value, string Layout, long
     internal decimal Rate => Reliable ? 100m * Failed / Positions : 0;
     // A single bad position does not give a stable rate. Preserve a bounded
     // practice budget for it, without letting retries outrank repeated errors.
-    internal decimal Priority => Reliable ? Failed >= 2 ? Rate : Math.Min(Count, 5) : Count;
+    internal decimal Priority => Positions == 0 ? Count : Reliable ? Rate : Math.Clamp(Failed, 1, 5);
 }
 internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false, bool FocusedRound = false)
 {
