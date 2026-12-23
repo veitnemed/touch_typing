@@ -60,7 +60,7 @@ internal static class TypingReviewPlan
             (item.Value.Length == 1 && new TypingAtom("text", item.Value, item.Layout).IsValid() ||
              new TypingAtom("command", item.Value, item.Layout).IsValid()) ||
          item.Kind == "pair" && item.Value?.Length == 2 &&
-            item.Value.All(char.IsLetterOrDigit) && item.Value.All(c => new TypingAtom("text", c.ToString(), item.Layout).IsValid()));
+            item.Value.All(TypingLatency.PairCharacter) && item.Value.All(c => new TypingAtom("text", c.ToString(), item.Layout).IsValid()));
 
     // Slow intervals influence the exercise, but never masquerade as source
     // errors in ErrorEvidence, the history graph or the mistake counter.
@@ -308,7 +308,8 @@ internal static class TypingReviewPlan
         if (!pair.All(char.IsLetter)) return [new Choice([Group.Text(layout, pair)])];
         var pseudo = TypingReviewWords.Pseudo(layout, pair);
         if (pseudo.Length > 0) return pseudo.Select(word => new Choice([Group.Text(layout, word)])).ToArray();
-        return Alternating(Targets("text", pair[..1], layout, vocabulary), Targets("text", pair[1..], layout, vocabulary));
+        // A mixed-case link such as aB must stay adjacent and retain its case.
+        return [new Choice([Group.Text(layout, pair)])];
     }
 
     private static Choice[] Alternating(Group[] first, Group[] second)

@@ -19,6 +19,25 @@ class TypingLatencyIntegration(unittest.TestCase):
         catalog = self.engine.call("typing-save-set", title="Измерение связок", content="abcd " * 90)
         self.mode = catalog["typing"]["sets"][-1]["id"]
 
+    def test_slow_case_change_and_punctuation_keep_exact_transition(self):
+        catalog = self.engine.call("typing-save-set", title="Переходы", content="abcd aB ): xyz " * 30)
+        state = self.engine.call("typing-start", mode=catalog["typing"]["sets"][-1]["id"], layout="EN")
+        while not state["finished"]:
+            key = state["after"][0]
+            if state["progressDone"] < 45:
+                time.sleep(0.65 if key in "B:" else 0.05)
+            state = self.engine.call("typing-key", text=key, layout="EN")
+        result = self.engine.call("typing-result", layout="EN")["state"]
+        self.assertTrue({"aB", "):"} <= {row["pair"] for row in result["slowPairs"]})
+        review = self.engine.call("typing-review-start", sourceId=result["attemptId"], layout="EN")
+        passage = ""
+        while not review["finished"]:
+            key = review["after"][0]
+            passage += key
+            review = self.engine.call("typing-key", text=key, layout="EN")
+        self.assertIn("aB", passage)
+        self.assertIn("):", passage)
+
     def test_slow_key_and_pair_without_misses_produce_a_review(self):
         state = self.engine.call("typing-start", mode=self.mode, layout="EN", seed=11)
         for _ in range(3):

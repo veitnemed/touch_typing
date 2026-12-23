@@ -59,9 +59,11 @@ internal sealed class TypingLatency
         return item;
     }
 
+    internal static bool PairCharacter(char c) => !char.IsWhiteSpace(c) && !char.IsControl(c);
+
     private static bool IsPair(string previous, string current) =>
         previous?.Length == 1 && current?.Length == 1 &&
-        char.IsLetterOrDigit(previous[0]) && char.IsLetterOrDigit(current[0]);
+        PairCharacter(previous[0]) && PairCharacter(current[0]);
 
     internal void ObserveKey(string key, string layout, int intervalMs, string previousKey = null)
     {
