@@ -2294,6 +2294,8 @@ internal static partial class LiveUiSmoke
 
     private static void CheckRecallView()
     {
+        if (Visible("PracticeWaitingForInput"))
+            Check(Name("PracticeWaitingForInput") == "Нажмите сочетание клавиш", "ask for a shortcut, never for text");
         Check(!Visible("ShortcutTape") && !Visible("ShortcutKeyboard") && !Visible("ShortcutToggleKeyboard") &&
             !Visible("ShortcutToggleHands") && !Visible("ShortcutToggleMistakes") && !Visible("TypingTape") &&
             Name("ShortcutInstruction").Length > 0 && !Name("ShortcutInstruction").Contains("+"),

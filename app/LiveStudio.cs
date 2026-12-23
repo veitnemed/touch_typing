@@ -1284,8 +1284,9 @@ namespace TouchTypingStudio
             int seconds = Math.Max(0, state.I(countdown ? "examRemainingSeconds" : "seconds"));
             timerLabel.Text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
             bool waiting = state.B("waitingForInput") && !paused;
+            timerWaitingHint.Text = state.B("namesOnly") ? "Нажмите сочетание клавиш" : WaitingForInputHint;
             timerWaitingHint.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
-            timerLabel.ToolTip = waiting ? WaitingForInputHint : countdown ? "До конца экзамена" : "Активное время";
+            timerLabel.ToolTip = waiting ? timerWaitingHint.Text : countdown ? "До конца экзамена" : "Активное время";
             AutomationProperties.SetHelpText(timerLabel, (string)timerLabel.ToolTip);
         }
 
