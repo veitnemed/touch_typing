@@ -138,11 +138,15 @@ namespace TouchTypingStudio
             var title = LibraryInput("Название сочетания", 80);
             var group = LibraryInput("Группа сочетания", 50);
             var keys = LibraryInput("Клавиши сочетания", 250);
+            var categories = LibraryCombo("Категория", new[] { "Своя категория", "VS Code", "Chrome", "Windows", "Терминал", "Общие" });
+            categories.SelectedIndex = 0;
+            categories.SelectionChanged += delegate { if (categories.SelectedIndex > 0) group.Text = (string)categories.SelectedItem; };
             AutomationProperties.SetAutomationId(title, "ShortcutEditorTitle");
             AutomationProperties.SetAutomationId(group, "ShortcutEditorGroup");
             AutomationProperties.SetAutomationId(keys, "ShortcutEditorKeys");
-            form.Children.Add(LibraryPair(LibraryField(forPreset ? "Название в наборе (необязательно)" : "Название", title),
-                LibraryField("Группа", group)));
+            form.Children.Add(LibraryPair(LibraryField("Название действия (обязательно)", title),
+                LibraryField("Категория / своя группа", group)));
+            form.Children.Add(LibraryField("Выберите категорию", categories));
             CollectionField(form, "Клавиши");
             form.Children.Add(keys);
             form.Children.Add(LibraryNote("Например, RCtrl+Shift+V или Ctrl+T → Ctrl+W."));
@@ -258,6 +262,8 @@ namespace TouchTypingStudio
                 keys.Text = skill.S("keys");
                 bool editable = !skill.Exists || copy || item.B("editable");
                 title.IsReadOnly = group.IsReadOnly = keys.IsReadOnly = !editable;
+                categories.IsEnabled = editable;
+                categories.SelectedIndex = 0;
                 commandRow.IsEnabled = editable;
                 fingers.IsEnabled = editable;
                 loadFingers(skill.S("fingers"));
@@ -288,7 +294,7 @@ namespace TouchTypingStudio
                 {
                     var save = PlumButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate
                     {
-                        var changed = Request("shortcut-save", "id", copy ? "" : id, "title", forPreset ? "" : title.Text,
+                        var changed = Request("shortcut-save", "id", copy ? "" : id, "title", title.Text,
                             "presetCommand", forPreset, "group", group.Text, "keys", keys.Text,
                             "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
                         if (!changed.Exists || !String.IsNullOrEmpty(engine.Notice)) return;
@@ -300,7 +306,8 @@ namespace TouchTypingStudio
                             shortcutPresetDraft.Selected = new ShortcutPresetItem
                             {
                                 Id = editorShortcutId,
-                                CustomTitle = commandTitle.Length > 0 ? commandTitle : null
+                                CustomTitle = commandTitle.Length > 0 ? commandTitle : null,
+                                Category = group.Text.Trim()
                             };
                             shortcutPresetDraft.Items.Add(shortcutPresetDraft.Selected);
                             UpdateShortcutCatalog(changed);

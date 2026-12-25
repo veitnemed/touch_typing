@@ -111,7 +111,8 @@ namespace TouchTypingStudio
                 contents.Children.Add(footer);
                 var names = NamesButton("preset:" + id, delegate { StartShortcutPreset(id, 0, true); });
                 names.IsEnabled = start.IsEnabled;
-                if (preset.B("canRecall")) contents.Children.Add(names);
+                if (!preset.B("canRecall")) names.ToolTip = "Укажите названия действий в настройке набора";
+                contents.Children.Add(names);
                 var card = ArcadeCardPanel(contents, fill: ShortcutPresetFill, edge: PlumEdge);
                 if (preset.S("description").Length > 0) card.ToolTip = preset.S("description");
                 card.Margin = new Thickness(0, 0, 9, 9);
@@ -165,6 +166,11 @@ namespace TouchTypingStudio
         private void StartShortcutPreset(string id, int previousLength = 0, bool namesOnly = false)
         {
             if ((active && practicePause == null) || !EnsureMenuEngine()) return;
+            if (namesOnly)
+            {
+                var preset = Request("shortcut-presets").Items("presets").FirstOrDefault(item => item.S("id") == id);
+                if (preset != null && !preset.B("canRecall")) { OpenShortcutPreset(preset); return; }
+            }
             var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "limit", previousLength, "namesOnly", namesOnly);
             if (!answer.Exists) return;
             lastShortcutPreset = id;

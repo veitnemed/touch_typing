@@ -2382,6 +2382,13 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
 .arcade-window .lesson-page.hotkey-theme .command-practice .keytile.recall-title {
   padding: 0 20px; min-width: 280px;
 }
+.arcade-window .lesson-page.hotkey-theme .command-practice .keytile.recall-category {
+  min-width: 59px; min-height: 59px; padding: 0;
+  background: #56384d; color: #ffe5f1; border-color: #9c6c88;
+}
+.arcade-window .lesson-page.hotkey-theme.compact-height .command-practice .keytile.recall-category {
+  min-width: 44px; min-height: 44px;
+}
 .arcade-window .lesson-page.hotkey-theme .command-practice .shortcut-side-notch { background: #3d2031; }
 .arcade-window .lesson-page.hotkey-theme .command-practice .scene {
   background: @hotkey_inset; border-color: #604458;

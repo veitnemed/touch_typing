@@ -20,7 +20,7 @@ namespace TouchTypingStudio
     {
         public string Id;
         public int Weight = 1;
-        public string CustomTitle;
+        public string CustomTitle, Category;
     }
 
     public class LiveDraft

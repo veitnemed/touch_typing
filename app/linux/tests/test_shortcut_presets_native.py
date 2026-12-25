@@ -50,6 +50,20 @@ class PresetsWindow(ShortcutCatalogWindow):
             control, right, bottom, self.window.get_width(), self.window.get_height())
         return tuple(round(n) for n in (bounds.get_x(), bounds.get_y(), right, bottom))
 
+    def name_recordings(self, editor):
+        # Every recorded chord gets an independent action name and category.
+        for index, item_id in enumerate(editor.preset_items):
+            if not item_id.startswith("recorded/"):
+                continue
+            member = editor.preset_members.get_first_child()
+            for _ in range(index):
+                member = member.get_next_sibling()
+            rename = member.get_last_child().get_prev_sibling().get_prev_sibling()
+            yield from self.activate_button(rename)
+            editor.action_name.set_text(f"Записанное действие {index + 1}")
+            editor.category_picker.set_selected(1 + index % 3)
+            yield
+
     def recording_and_save(self):
         previous = set(self.preset_cards)
         yield from self.activate_button(button_named(self.page, "+ Новый набор"))
@@ -65,13 +79,15 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.chord("RCtrl+S")
         assert self.preset_capture and len(editor.preset_items) == 2 and self.mode == "shortcut-preset-editor"
         yield from self.chord("RCtrl+S")
-        assert self.preset_capture and len(editor.preset_items) == 2
-        assert "уже есть" in editor.capture_note.get_label()
+        assert self.preset_capture and len(editor.preset_items) == 3
+        assert "Укажите название и категорию" in editor.capture_note.get_label()
         yield from self.landmark("05-record-duplicate")
         self.visible_control(editor.capture_note)
         self.visible_control(editor.action_keys)
         yield from self.chord("Esc")
         assert self.mode == "shortcut-preset-editor" and self.preset_capture is None
+        assert not editor.preset_save.get_sensitive()
+        yield from self.name_recordings(editor)
         yield from self.chord("RCtrl+S")
         assert self.mode == "shortcut-presets"
         new_id, = set(self.preset_cards) - previous
@@ -103,7 +119,8 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert self.window.get_focus() is start
         preset, = (p for p in self.call("shortcut-presets")["presets"] if p["id"] == new_id)
         assert preset["title"] == title and [i["keys"] for i in preset["items"]] == [
-            "RCtrl+LAlt+LShift+U", "RCtrl+S"], preset
+            "RCtrl+LAlt+LShift+U", "RCtrl+S", "RCtrl+S"], preset
+        assert preset["canRecall"] and len({i["id"] for i in preset["items"]}) == 3
         yield from self.activate_button(edit)
         field = self.current_preset_editor.preset_title
         assert field.get_text() == title and field.grab_focus()
@@ -124,7 +141,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.activate_button(button_named(self.page, "Удалить набор"))
         self.confirm()
         assert set(self.preset_cards) == previous
-        print("PASS shortcut capture owns Ctrl+S, duplicate rejected, Esc ends recording, Ctrl+S saves once", flush=True)
+        print("PASS shortcut capture owns Ctrl+S, distinct duplicate commands retained, Esc ends recording, Ctrl+S saves once", flush=True)
 
     def exercise(self):
         self.focus_window()
@@ -268,7 +285,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.chord("Esc")
         assert self.mode == "shortcut-preset-editor" and self.preset_capture is None
         draft = {item for item in self.current_preset_editor.preset_items if item.startswith("recorded/")}
-        assert len(draft) == 2, self.current_preset_editor.preset_items
+        assert len(draft) == 3, self.current_preset_editor.preset_items
         yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
         self.current_preset_editor.preset_title.grab_focus()
         yield
@@ -280,17 +297,19 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert set(self.current_preset_editor.preset_items) == {"edit-undo", "code-sidebar"} | draft
         yield from self.activate_button(button_named(self.page, "Создать сочетание"))
         self.edit_title.set_text("Новое действие")
+        self.edit_category.set_selected(1)
         self.edit_keys.set_text("RCtrl+J")
         yield from self.activate_button(button_named(self.page, "Создать и добавить"))
         assert self.mode == "shortcut-preset-editor"
         assert self.current_preset_editor.preset_title.get_text() == "Навигация и правки"
         new_id = next(item for item in self.current_preset_editor.preset_items if item.startswith("own/"))
+        yield from self.name_recordings(self.current_preset_editor)
         yield from self.activate_button(self.current_preset_editor.preset_save)
         own = next(key for key in self.preset_cards if key not in (
             "editing", "vscode", "browser", "desktop", "terminal", "taskbar", "navigation", "digits"))
         yield from self.activate_button(self.preset_cards[own][1])
         ids = set(self.current_preset_editor.preset_items)
-        assert {"edit-undo", "code-sidebar", new_id} <= ids and len(ids) == 5
+        assert {"edit-undo", "code-sidebar", new_id} <= ids and len(ids) == 6
         keys = {item["skill"]["keys"] for item in self.library["skills"] if item["skill"]["id"] in ids}
         assert {"RCtrl+F8", "LAlt+F9"} <= keys, keys
         yield from self.activate_button(button_named(self.page, "Удалить набор"))

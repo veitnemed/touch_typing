@@ -41,6 +41,7 @@ class PersonalCircleWindow(TypingCycles):
         assert self.edit_keys.get_text() == "RCtrl+C → RShift+V"
         assert self.editor_board.cells["V"][0].has_css_class("target")
         self.edit_title.set_text("Проверка конструктора")
+        self.edit_category.set_selected(1)
         self.save_shortcut()
         assert self.edit_id.startswith("own/")
         yield from self.chord("Alt+1")

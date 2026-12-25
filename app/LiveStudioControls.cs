@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -66,6 +67,7 @@ namespace TouchTypingStudio
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
         internal bool ActionCaption { get; set; }
+        internal string ActionCategory { get; set; }
         internal bool PlainShortcut { get; set; }
         internal Brush KeycapFace { get; set; }
         internal Brush ChordSurface { get; set; }
@@ -225,14 +227,22 @@ namespace TouchTypingStudio
                 // Keep the command face, font and depth. Wrap inside its available width.
                 var face = ShortcutKeycap.Key("Ctrl", null);
                 var label = Make(Current, 27, face.TextBrush(false), KeyFont);
-                double width = Math.Min(area.Width, Math.Max(320, label.Width + 48));
+                double badgeSize = Math.Min(70, area.Width * .22), gap = 8;
+                double width = Math.Min(Math.Max(1, area.Width - badgeSize - gap), Math.Max(320, label.Width + 48));
                 label.MaxTextWidth = Math.Max(1, width - 36);
                 label.TextAlignment = TextAlignment.Center;
                 for (int size = 26; label.Height > 62 && size >= 10; --size)
                     label.SetFontSize(size);
-                var box = new Rect((ActualWidth - width) / 2, (ActualHeight - 70) / 2, width, 70);
+                double left = (ActualWidth - width - gap - badgeSize) / 2;
+                var iconBox = new Rect(left, (ActualHeight - badgeSize) / 2, badgeSize, badgeSize);
+                var box = new Rect(iconBox.Right + gap, (ActualHeight - 70) / 2, width, 70);
+                face.DrawFace(dc, iconBox, false, LivePalette.Paint("#56384D", "#8C637D"));
+                var categoryImage = (Image)LiveStudio.ReferenceIcon(LiveStudio.ShortcutCategoryIcon(ActionCategory), 30, color: Brushes.White);
+                double iconSize = Math.Min(30, badgeSize - 8);
+                dc.DrawImage(categoryImage.Source, new Rect(iconBox.Left + (badgeSize - iconSize) / 2,
+                    iconBox.Top + (badgeSize - iconSize) / 2, iconSize, iconSize));
                 face.DrawFace(dc, box, false, KeycapFace);
-                dc.DrawText(label, new Point((ActualWidth - label.MaxTextWidth) / 2, (ActualHeight - label.Height) / 2 - 1));
+                dc.DrawText(label, new Point(box.Left + (width - label.MaxTextWidth) / 2, (ActualHeight - label.Height) / 2 - 1));
                 return;
             }
             if (PlainShortcut)

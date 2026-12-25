@@ -96,7 +96,10 @@ class TrueTypeWindow(NativeMixed):
 
     def check_names_only(self):
         assert self.state["namesOnly"] and self.workout == "shortcuts"
-        assert self.tiles.get_first_child().get_label() == self.state["skill"]["title"] != ""
+        assert self.tiles.get_last_child().get_label() == self.state["skill"]["title"] != ""
+        assert self.tiles.get_first_child().has_css_class("recall-category")
+        assert self.tiles.get_first_child().get_tooltip_text() == self.state["skill"]["category"]
+        assert self.tiles.get_last_child().has_css_class("recall-title")
         assert not self.state["recallHint"]
         assert not self.state["inputKeys"] and not self.state["guide"]
         assert self.command_strip.get_visible() and not self.guide.get_visible()
@@ -115,7 +118,7 @@ class TrueTypeWindow(NativeMixed):
             else:
                 yield from self.activate_button(self.names_command_button)
             self.check_names_only()
-            assert self.tiles.get_first_child().get_label() == title
+            assert self.tiles.get_last_child().get_label() == title
             if len(keys) == 1:
                 yield from self.collage_frames("recall-0")
             for tries in (1, 2, 3):
@@ -159,6 +162,22 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.chord("Esc")
         print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
 
+    def named_category_previews(self):
+        yield from self.chord("Alt+6")
+        yield from self.activate_button(self.command_library_tab)
+        for skill, category, key in (("code-symbol", "VS Code", "RCtrl+T"),
+                                     ("tab-new", "Chrome", "RCtrl+T")):
+            self.set_group(skill)
+            yield from self.activate_button(self.names_command_button)
+            self.check_names_only()
+            assert self.state["skill"]["category"] == category
+            yield from self.collage_frames("category-" + category.replace(" ", "-"))
+            yield from self.chord(key)
+            assert self.state["solved"] == 1
+            yield from self.chord("F10")
+            yield from self.chord("Esc")
+            assert self.mode == "shortcuts"
+
     def rename_command(self):
         name = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту"
         yield from self.chord("Alt+6")
@@ -175,7 +194,7 @@ class TrueTypeWindow(NativeMixed):
             return
         yield from self.activate_button(self.names_command_button)
         self.check_names_only()
-        assert self.tiles.get_first_child().get_label() == name
+        assert self.tiles.get_last_child().get_label() == name
         yield from self.collage_frames("recall-long")
         yield from self.chord("RCtrl+Z")
         assert self.state["solved"] == 1
@@ -195,6 +214,7 @@ class TrueTypeWindow(NativeMixed):
             return
         yield from self.os_layout("EN")
         yield from self.recall_commands()
+        yield from self.named_category_previews()
         yield from self.os_layout("RU")
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])

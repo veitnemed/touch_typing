@@ -4,8 +4,15 @@ from uuid import uuid4
 
 from gi.repository import Gtk, Pango
 from platform_linux import chord_label
-from practice_widgets import ReferenceGlyph
+from practice_widgets import ReferenceGlyph, dropdown
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
+
+def category_glyph(category, size=21):
+    glyph = ReferenceGlyph({"VS Code": "code", "Chrome": "chrome", "Windows": "windows",
+                            "Терминал": "terminal"}.get(category, "practice"), size)
+    glyph.set_tooltip_text(category or "Общие")
+    return glyph
+
 
 def shortcut_group_order(groups, order):
     groups = dict.fromkeys(groups)
@@ -36,9 +43,10 @@ class ShortcutPresetEditor:
             self.page.append(text("Этот набор был удалён.", "muted"))
             return
         original = {item["id"]: item for item in preset["items"]} if preset else {}
-        title, self.preset_items, recorded, custom_titles = self.preset_draft or (
+        title, self.preset_items, recorded, custom_titles, categories = self.preset_draft or (
             preset["title"] if preset else "", {item_id: item["weight"] for item_id, item in original.items()}, {},
-            {item_id: item["customTitle"] for item_id, item in original.items() if item.get("customTitle")})
+            {item_id: item["customTitle"] for item_id, item in original.items() if item.get("customTitle")},
+            {item_id: item["customCategory"] for item_id, item in original.items() if item.get("customCategory")})
         skills = {entry["skill"]["id"]: entry["skill"] for entry in self.host.visible_skills()}
         skills.update((item_id, dict(item, title=chord_label(item["keys"]), group="Записанные сочетания"))
                       for item_id, item in recorded.items())
@@ -51,11 +59,13 @@ class ShortcutPresetEditor:
         actions = row(8)
         save = button("Сохранить набор", lambda: apply(
             "shortcut-preset-save", title=self.preset_title.get_text(), frequencyLevels=len(frequencies),
-            items=[{"id": item_id, "weight": weight, "customTitle": custom_titles.get(item_id)}
+            items=[{"id": item_id, "weight": weight, "customTitle": custom_titles.get(item_id),
+                    "customCategory": categories.get(item_id)}
                    for item_id, weight in self.preset_items.items()],
-            recorded=[recorded[item_id] for item_id in self.preset_items if item_id in recorded]), "reference-primary")
+            recorded=[dict(recorded[item_id], title=custom_titles.get(item_id, ""),
+                           category=categories.get(item_id, "")) for item_id in self.preset_items if item_id in recorded]), "reference-primary")
         self.preset_save = save
-        self.preset_title.connect("changed", lambda *_: save.set_sensitive(bool(self.preset_title.get_text().strip())))
+        self.preset_title.connect("changed", lambda *_: update_save())
         save.set_sensitive(bool(self.preset_title.get_text().strip()))
         save.set_tooltip_text("Сохранить набор · Ctrl+S")
         save.set_valign(Gtk.Align.CENTER)
@@ -90,16 +100,20 @@ class ShortcutPresetEditor:
         selected_heading = text("", "journey-name")
         create = button("Создать сочетание", lambda: self.host.navigate(
             "editor", command_editor="", preset_edit=self.preset_edit,
-            preset_draft=(self.preset_title.get_text(), self.preset_items, recorded, custom_titles)), "reference-quiet")
+            preset_draft=(self.preset_title.get_text(), self.preset_items, recorded, custom_titles, categories)), "reference-quiet")
         capture_note = self.capture_note = text("", "journey-caption", wrap=True)
         capture_note.set_visible(False)
 
-        action_name = bind_name(Gtk.Entry(), "Название действия в этом наборе")
-        action_name.set_max_length(80)
-        action_name.set_placeholder_text("Название действия (необязательно)")
+        action_name = self.action_name = bind_name(Gtk.Entry(), "Название действия в этом наборе")
+        action_name.set_max_length(rules.get("nameLimit", 80))
+        action_name.set_placeholder_text("Название действия (обязательно)")
+        choices = ["Выберите категорию", *rules.get("categories", ["VS Code", "Chrome", "Windows"])]
+        choices += sorted({skill.get("category", skill.get("group", "")) for skill in skills.values()} - set(choices) - {"", "Записанные сочетания"})
+        choices += sorted(set(categories.values()) - set(choices))
+        category_picker = self.category_picker = bind_name(dropdown(choices), "Категория команды")
         action_keys = self.action_keys = text("", "preset-keys")
         action_keys.set_ellipsize(Pango.EllipsizeMode.END)
-        action_field = add(box(gap=4), action_keys, action_name)
+        action_field = add(box(gap=4), action_keys, add(row(7), expand(action_name), category_picker))
         member_labels = {}
         selected = next(iter(self.preset_items), None)
         loading_action = False
@@ -109,15 +123,26 @@ class ShortcutPresetEditor:
 
         def action_title(skill):
             title, keys = skill["title"], skill.get("keys", "")
-            return "" if title in (keys, chord_label(keys)) else title
+            return "" if not skill.get("builtIn") and title in (keys, chord_label(keys)) else title
 
         def member_title(item_id, skill):
-            return custom_titles.get(item_id) or action_title(skill) or chord_label(skill.get("keys", ""))
+            return custom_titles.get(item_id) or action_title(skill) or "Укажите название действия"
+
+        def member_category(item_id, skill):
+            return categories.get(item_id) or ("" if item_id in recorded else skill.get("category", skill.get("group", "Общие")))
+
+        def update_save():
+            missing = any(not member_title(item_id, skill_for(item_id)) or
+                          member_title(item_id, skill_for(item_id)) == "Укажите название действия" or
+                          not member_category(item_id, skill_for(item_id))
+                          for item_id in self.preset_items if skill_for(item_id).get("available", True))
+            save.set_sensitive(bool(self.preset_title.get_text().strip()) and not missing)
+            save.set_tooltip_text("Заполните названия и категории команд" if missing else "Сохранить набор · Ctrl+S")
 
         def select_action(item_id, focus=False):
             nonlocal selected, loading_action
             selected = item_id
-            for key, (name, _keys) in member_labels.items():
+            for key, (name, _keys, _icon) in member_labels.items():
                 if selected == key:
                     name.add_css_class("preset-selected")
                 else:
@@ -131,6 +156,11 @@ class ShortcutPresetEditor:
             action_keys.set_tooltip_text(binding)
             loading_action = True
             action_name.set_text(custom_titles.get(item_id) or action_title(skill))
+            category = member_category(item_id, skill)
+            if category and category not in choices:
+                choices.append(category)
+                category_picker.set_model(Gtk.StringList.new(choices))
+            category_picker.set_selected(choices.index(category) if category else 0)
             loading_action = False
             if focus:
                 action_name.grab_focus()
@@ -144,13 +174,33 @@ class ShortcutPresetEditor:
                 custom_titles[selected] = value
             else:
                 custom_titles.pop(selected, None)
-            label, detail = member_labels[selected]
+            label, detail, _icon = member_labels[selected]
             caption = member_title(selected, skill)
             label.set_label(caption)
             label.set_tooltip_text(caption)
             detail.set_visible(detail.get_label() != caption)
+            update_save()
+
+        def change_category(control, *_):
+            if loading_action or selected is None:
+                return
+            index = control.get_selected()
+            if index >= len(choices):
+                return
+            if index:
+                categories[selected] = choices[index]
+            else:
+                categories.pop(selected, None)
+            label, detail, icon = member_labels[selected]
+            parent = icon.get_parent()
+            after = category_glyph(member_category(selected, skill_for(selected)))
+            parent.remove(icon)
+            parent.prepend(after)
+            member_labels[selected] = (label, detail, after)
+            update_save()
 
         action_name.connect("changed", rename_action)
+        category_picker.connect("notify::selected", change_category)
 
         def capture_stopped():
             capture.set_label("Записать с клавиатуры")
@@ -173,20 +223,13 @@ class ShortcutPresetEditor:
                 capture_note.set_label("Отпускайте все клавиши после каждого сочетания и попробуйте ещё раз.")
                 return
             canonical = response["keys"]
-            present = next((item_id for item_id in self.preset_items if skill_for(item_id).get("keys") == canonical), None)
-            if present is not None:
-                capture_note.set_label(chord_label(canonical) + " уже есть в наборе.")
-                select_action(present)
-                return
-            item_id = response["id"]
-            if not item_id:
-                item_id = "recorded/" + uuid4().hex
-                recorded[item_id] = {"id": item_id, "keys": canonical}
-                skills[item_id] = dict(recorded[item_id], title=chord_label(canonical), group="Записанные сочетания")
-                if response["title"]:
-                    custom_titles[item_id] = response["title"]
+            item_id = "recorded/" + uuid4().hex
+            recorded[item_id] = {"id": item_id, "keys": canonical}
+            skills[item_id] = dict(recorded[item_id], title=chord_label(canonical), group="Записанные сочетания")
+            if response["title"]:
+                custom_titles[item_id] = response["title"]
             self.preset_items[item_id] = 1
-            capture_note.set_label("Добавлено «" + chord_label(canonical) + "». Можно записать следующее.")
+            capture_note.set_label("Добавлено «" + chord_label(canonical) + "». Укажите название и категорию.")
             fill_members()
             fill_choices()
             select_action(item_id)
@@ -271,8 +314,9 @@ class ShortcutPresetEditor:
             subtitle.set_tooltip_text(binding)
             subtitle.set_visible(binding != caption)
             details.append(subtitle)
+            icon = category_glyph(member_category(member_id, skill) if member_id is not None else skill.get("category", skill.get("group")))
             if member_id is not None:
-                member_labels[member_id] = (name, subtitle)
+                member_labels[member_id] = (name, subtitle, icon)
                 edit = button("", lambda: select_action(member_id, focus=True), "reference-quiet")
                 edit.set_child(ReferenceGlyph("edit", 17))
                 edit.add_css_class("preset-rename")
@@ -280,8 +324,8 @@ class ShortcutPresetEditor:
                     name.add_css_class("preset-selected")
                 edit.set_tooltip_text("Изменить название действия")
                 bind_name(edit, "Изменить название «" + caption + "»")
-                return add(row(8, "preset-command"), expand(details), edit, *actions)
-            return add(row(8, "preset-command"), expand(details), *actions)
+                return add(row(8, "preset-command"), icon, expand(details), edit, *actions)
+            return add(row(8, "preset-command"), icon, expand(details), *actions)
 
         def add_member(item_id):
             if len(self.preset_items) >= capacity:
@@ -295,6 +339,7 @@ class ShortcutPresetEditor:
         def remove_member(item_id):
             del self.preset_items[item_id]
             custom_titles.pop(item_id, None)
+            categories.pop(item_id, None)
             fill_members()
             fill_choices()
             if selected == item_id:
@@ -335,6 +380,7 @@ class ShortcutPresetEditor:
                 remove.set_valign(Gtk.Align.CENTER)
                 bind_name(remove, "Убрать «" + skill["title"] + "» из набора")
                 self.preset_members.append(item_line(skill, spin, remove, member_id=item_id))
+            update_save()
 
         self.preset_search.connect("changed", fill_choices)
         fill_members()

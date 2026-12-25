@@ -732,7 +732,13 @@ namespace TouchTypingStudio
             return b;
         }
 
-        private static FrameworkElement ReferenceIcon(string icon, double size, Thickness? margin = null, Brush color = null)
+        internal static string ShortcutCategoryIcon(string category)
+        {
+            switch (category) { case "VS Code": return "code"; case "Chrome": return "chrome";
+                case "Windows": return "windows"; case "Терминал": return "terminal"; default: return "keys"; }
+        }
+
+        internal static FrameworkElement ReferenceIcon(string icon, double size, Thickness? margin = null, Brush color = null)
         {
             var drawing = new DrawingGroup();
             Brush white = color ?? ReferenceText;

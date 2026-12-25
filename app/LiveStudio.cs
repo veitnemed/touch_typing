@@ -1528,6 +1528,7 @@ namespace TouchTypingStudio
                 practiceBody.VerticalAlignment = library.B("showKeys") || library.B("showHands") ?
                     VerticalAlignment.Stretch : VerticalAlignment.Center;
                 tape.ActionCaption = hint.Length == 0;
+                tape.ActionCategory = skill.S("category", skill.S("group"));
                 tape.Update("", tape.ActionCaption ? skill.S("title") : DisplayLabGesture(hint), "");
 
                 feedback.Foreground = Error;

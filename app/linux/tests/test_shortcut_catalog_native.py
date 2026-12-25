@@ -76,6 +76,7 @@ class ShortcutCatalogWindow(JourneyWindow):
             yield from self.activate_button(button_named(self.preparation, "+ Добавить команду"))
             assert self.mode == "editor" and self.edit_keys.get_sensitive()
             self.edit_title.set_text("Личная команда " + str(index))
+            self.edit_category.set_selected(1)
             self.edit_keys.set_text("Ctrl+Shift+Y")
             yield from self.activate_button(button_named(self.editor_actions, "Сохранить сочетание"))
             own_id = self.edit_id

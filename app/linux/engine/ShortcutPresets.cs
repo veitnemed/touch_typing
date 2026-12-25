@@ -22,7 +22,8 @@ internal sealed partial class PracticeService
         "Проблемы с ⊞", "Модификаторы", "Отдельные клавиши", "Цифровой ряд", "Спецсимволы"
     ];
     private static object ShortcutPresetRules => new
-        { capacity = MaxPresetCommands, frequencies = PresetFrequencies, groupOrder = PresetGroupOrder };
+        { capacity = MaxPresetCommands, frequencies = PresetFrequencies, groupOrder = PresetGroupOrder,
+          categories = new[] { "VS Code", "Chrome", "Windows", "Терминал", "Общие" }, nameLimit = 80 };
     private const int DefaultPresetRepetitions = 6;
     private const string RecordedShortcutPrefix = "recorded/";
     private static readonly int[] PresetRepetitionOptions = [4, DefaultPresetRepetitions, 10];
@@ -128,7 +129,9 @@ internal sealed partial class PracticeService
             var items = preset.Items.Select(item =>
             {
                 var skill = skills.GetValueOrDefault(item.Id);
-                return new { item.Id, item.CustomTitle, weight = PresetFrequency(item.Weight), legacyWeight = item.Weight,
+                return new { item.Id, item.CustomTitle, customCategory = item.Category,
+                    category = item.Category ?? skill?.Category ?? "Мои сочетания", group = skill?.Group ?? "Мои сочетания",
+                    builtIn = skill?.BuiltIn ?? false, weight = PresetFrequency(item.Weight), legacyWeight = item.Weight,
                     title = skill == null ? "Недоступная команда" : PresetActionTitle(skill, editorContext, active.Values),
                     keys = skill?.Keys ?? "",
                     available = active.ContainsKey(item.Id) };
@@ -143,10 +146,10 @@ internal sealed partial class PracticeService
                 preset.Id, preset.Title, items, builtin = definition != null,
                 description = definition?.Description ?? "",
                 modified = definition != null && (preset.Title != definition.Title ||
-                    items.Any(item => item.weight != 1 || item.CustomTitle != null) ||
+                    items.Any(item => item.weight != 1 || item.CustomTitle != null || item.customCategory != null) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
                 canRecall = selection.Length > 0 && items.Where(item => item.available).All(item =>
-                    (active[item.Id] with { Title = item.CustomTitle ?? item.title, Renamed = item.CustomTitle != null || active[item.Id].Renamed }).CanRecall),
+                    (active[item.Id] with { Title = item.CustomTitle ?? item.title, Renamed = item.CustomTitle != null || active[item.Id].Renamed || item.title != active[item.Id].Title }).CanRecall),
                 count = selection.Length, fixedLength = PresetLength,
                 record = record == null ? null : new { record.Accuracy, record.Seconds },
                 sessionLengths = PresetRepetitionOptions.ToDictionary(
@@ -175,6 +178,7 @@ internal sealed partial class PracticeService
         var preset = new SavedShortcutPreset { Id = id.Length == 0 ? "preset/" + Guid.NewGuid().ToString("N") : id, Title = title };
         var seen = new HashSet<string>();
         var explicitTitles = new HashSet<ShortcutPresetItem>();
+        var explicitCategories = new HashSet<ShortcutPresetItem>();
         foreach (var row in items.EnumerateArray())
         {
             string skillId = Text(row, "id");
@@ -196,6 +200,14 @@ internal sealed partial class PracticeService
             if (customTitle != null && !Skill.SafeCaption(customTitle))
                 throw new ArgumentException("Опишите действие без названий клавиш и сочетаний.");
             if (titleSupplied) explicitTitles.Add(item);
+            if (row.TryGetProperty("customCategory", out var category))
+            {
+                if (category.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                    throw new ArgumentException("Укажите категорию команды.");
+                if (!string.IsNullOrWhiteSpace(category.GetString()))
+                    item.Category = Bounded(category.GetString(), 50, "Введите категорию до 50 символов.");
+                explicitCategories.Add(item);
+            }
             preset.Items.Add(item);
         }
 
@@ -207,6 +219,17 @@ internal sealed partial class PracticeService
             var skills = PresetSkills(current);
             var added = ResolveRecordedShortcutPresetCommands(preset, skills, recorded);
             current.Shortcuts.AddRange(added);
+            var previousIds = index < 0 ? new HashSet<string>() : current.ShortcutPresets[index].Items.Select(item => item.Id).ToHashSet();
+            // Old unnamed recordings remain usable in ordinary practice. New members must have an action name.
+            foreach (var item in preset.Items.Where(item => !previousIds.Contains(item.Id)))
+            {
+                if (skills.TryGetValue(item.Id, out var skill))
+                {
+                    string caption = item.CustomTitle ?? PresetActionTitle(skill, IsCodePreset(preset.Id, preset.Title), skills.Values);
+                    if (!(skill with { Title = caption, Renamed = skill.Renamed || item.CustomTitle != null || caption != skill.Title }).CanRecall)
+                        throw new ArgumentException("Укажите название действия для всех добавляемых сочетаний.");
+                }
+            }
             if (index < 0) current.ShortcutPresets.Add(preset);
             else
             {
@@ -216,6 +239,7 @@ internal sealed partial class PracticeService
                     if (!previous.TryGetValue(item.Id, out var saved)) continue;
                     if (newFrequency && PresetFrequency(saved.Weight) == PresetFrequency(item.Weight)) item.Weight = saved.Weight;
                     if (!explicitTitles.Contains(item)) item.CustomTitle = saved.CustomTitle;
+                    if (!explicitCategories.Contains(item)) item.Category = saved.Category;
                 }
                 current.ShortcutPresets[index] = preset;
             }
@@ -266,9 +290,9 @@ internal sealed partial class PracticeService
         return (match.Keys == gesture.Label ? match.Id : "", match.Title);
     }
 
-    private static Dictionary<string, (string Keys, string Title)> ReadRecordedShortcutPresetCommands(JsonElement message)
+    private static Dictionary<string, (string Keys, string Title, string Category)> ReadRecordedShortcutPresetCommands(JsonElement message)
     {
-        var commands = new Dictionary<string, (string Keys, string Title)>(StringComparer.Ordinal);
+        var commands = new Dictionary<string, (string Keys, string Title, string Category)>(StringComparer.Ordinal);
         if (!message.TryGetProperty("recorded", out var recorded)) return commands;
         if (recorded.ValueKind != JsonValueKind.Array || recorded.GetArrayLength() > MaxPresetCommands)
             throw new ArgumentException($"Можно записать до {MaxPresetCommands} команд.");
@@ -277,36 +301,42 @@ internal sealed partial class PracticeService
             string id = Text(row, "id");
             string keys = Gesture.Parse(Text(row, "keys")).Label;
             string title = Text(row, "title");
-            title = Bounded(string.IsNullOrWhiteSpace(title) ? keys : title, 80, "Введите название до 80 символов.");
+            if (!string.IsNullOrWhiteSpace(title)) title = Bounded(title, 80, "Введите название до 80 символов.");
+            string category = Text(row, "category");
+            if (!string.IsNullOrWhiteSpace(category)) category = Bounded(category, 50, "Введите категорию до 50 символов.");
             if (!id.StartsWith(RecordedShortcutPrefix, StringComparison.Ordinal) ||
                 id.Length == RecordedShortcutPrefix.Length || id.Length > 80 ||
-                !commands.TryAdd(id, (keys, title)))
+                !commands.TryAdd(id, (keys, title, category)))
                 throw new ArgumentException("Не удалось распознать записанные команды. Запишите их снова.");
         }
         return commands;
     }
 
     private static List<SavedShortcut> ResolveRecordedShortcutPresetCommands(SavedShortcutPreset preset,
-        Dictionary<string, Skill> skills, Dictionary<string, (string Keys, string Title)> recorded)
+        Dictionary<string, Skill> skills, Dictionary<string, (string Keys, string Title, string Category)> recorded)
     {
         var added = new List<SavedShortcut>();
-        var gestureIds = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (recorded.Count > 0)
-            foreach (var skill in skills.Values.Where(skill => !skill.Hidden && skill.Keys.Length > 0))
-                gestureIds.TryAdd(skill.Gesture.Label, skill.Id);
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in preset.Items)
         {
             if (recorded.TryGetValue(item.Id, out var command))
             {
-                if (!gestureIds.TryGetValue(command.Keys, out string id))
+                // Reuse a catalog command only when no new semantic identity was supplied.
+                // A gesture is not an identity: two applications can bind it differently.
+                var existing = skills.Values.Where(skill => !skill.Hidden && skill.Keys == command.Keys && skill.CanRecall).ToArray();
+                string title = item.CustomTitle ?? command.Title;
+                string category = item.Category ?? command.Category;
+                if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(category) && existing.Length == 1)
+                    item.Id = existing[0].Id;
+                else
                 {
-                    id = "own/" + Guid.NewGuid().ToString("N");
-                    added.Add(new SavedShortcut { Id = id, Title = command.Title, Group = "Мои сочетания", Gesture = command.Keys });
-                    gestureIds.Add(command.Keys, id);
+                    title = Bounded(title, 80, "Укажите название действия для записанного сочетания (до 80 символов).");
+                    if (!Skill.SafeCaption(title)) throw new ArgumentException("Опишите действие без названий клавиш и сочетаний.");
+                    category = Bounded(string.IsNullOrWhiteSpace(category) ? "Мои сочетания" : category, 50,
+                        "Введите категорию до 50 символов.");
+                    item.Id = "own/" + Guid.NewGuid().ToString("N");
+                    added.Add(new SavedShortcut { Id = item.Id, Title = title, Group = category, Gesture = command.Keys });
                 }
-                item.Id = id;
             }
             else if (!skills.ContainsKey(item.Id))
                 throw new ArgumentException("Одна из команд больше не доступна. Обновите набор.");
@@ -352,7 +382,8 @@ internal sealed partial class PracticeService
             {
                 var skill = skills[item.Id];
                 string title = item.CustomTitle ?? PresetActionTitle(skill, editorContext, skills.Values);
-                return (Skill: title == skill.Title ? skill : skill with { Title = title, Renamed = true }, Weight: item.Weight);
+                return (Skill: skill with { Title = title, Renamed = skill.Renamed || title != skill.Title || item.CustomTitle != null,
+                    CategoryOverride = item.Category }, Weight: item.Weight);
             }).ToArray();
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");

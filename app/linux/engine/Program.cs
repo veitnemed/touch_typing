@@ -944,8 +944,9 @@ internal sealed partial class PracticeService
         if (id.Length > 0 && existing == null) throw new ArgumentException("Доступно редактирование личных сочетаний.");
         var gesture = Gesture.Parse(Text(message, "keys"));
         string title = Text(message, "title");
-        title = id.Length == 0 && Flag(message, "presetCommand") && string.IsNullOrWhiteSpace(title)
-            ? gesture.Label : Bounded(title, 80, "Введите название до 80 символов.");
+        title = Bounded(title, 80, "Введите название действия до 80 символов.");
+        if (!Skill.SafeCaption(title))
+            throw new ArgumentException("Опишите действие без названий клавиш и сочетаний.");
         var group = Bounded(Text(message, "group"), 50, "Введите группу до 50 символов.");
         string fingers = Text(message, "fingers");
         var overrides = ReadFingers(fingers);

@@ -68,7 +68,12 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(actionKeys, "ShortcutPresetActionKeys");
             var actionField = Stack();
             actionField.Children.Add(actionKeys);
-            actionField.Children.Add(LibraryField("Название действия (необязательно)", actionName));
+            actionField.Children.Add(LibraryField("Название действия (обязательно)", actionName));
+            var categories = new[] { "Выберите категорию", "VS Code", "Chrome", "Windows", "Терминал", "Общие" }
+                .Concat(skills.Values.Select(skill => skill.S("category", skill.S("group"))))
+                .Concat(draft.Items.Select(item => item.Category ?? "")).Where(value => value.Length > 0).Distinct().ToArray();
+            var category = LibraryCombo("Категория команды", categories);
+            actionField.Children.Add(LibraryField("Категория команды", category));
             tools.Children.Add(actionField);
             var search = LibraryInput("Найти сочетание по действию или клавишам", 120);
             AutomationProperties.SetAutomationId(search, "ShortcutPresetSearch");
@@ -85,7 +90,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(create, "ShortcutPresetCreateCommand");
             Action saveDraft = delegate
             {
-                var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight, customTitle = item.CustomTitle }).ToArray();
+                var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight, customTitle = item.CustomTitle, customCategory = item.Category }).ToArray();
                 var recorded = draft.Recorded.Select(item => new { id = item.Key, keys = item.Value }).ToArray();
                 SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items,
                     "recorded", recorded, "frequencyLevels", frequencies.Length);
@@ -161,11 +166,26 @@ namespace TouchTypingStudio
                     Data skill = itemSkill(item);
                     actionKeys.Text = DisplayLabGesture(skill.S("keys"));
                     actionName.Text = item.CustomTitle ?? ShortcutPresetActionTitle(skill);
+                    string group = item.Category ?? skill.S("category", skill.S("group"));
+                    category.SelectedIndex = Math.Max(0, Array.IndexOf(categories, group));
                 }
                 loadingAction = false;
                 Action refresh;
                 if (previous != null && previous != item && refreshTitles.TryGetValue(previous, out refresh)) refresh();
                 if (item != null && refreshTitles.TryGetValue(item, out refresh)) refresh();
+            };
+            Action updateSave = delegate
+            {
+                save.IsEnabled = !string.IsNullOrWhiteSpace(draft.Title) && draft.Items.All(item =>
+                    !draft.Recorded.ContainsKey(item.Id) || !string.IsNullOrWhiteSpace(item.CustomTitle) && !string.IsNullOrWhiteSpace(item.Category));
+            };
+            category.SelectionChanged += delegate
+            {
+                if (loadingAction || draft.Selected == null) return;
+                draft.Selected.Category = category.SelectedIndex > 0 ? (string)category.SelectedItem : null;
+                Action refresh;
+                if (refreshTitles.TryGetValue(draft.Selected, out refresh)) refresh();
+                updateSave();
             };
             actionName.TextChanged += delegate
             {
@@ -175,6 +195,7 @@ namespace TouchTypingStudio
                 item.CustomTitle = text.Length == 0 || text == ShortcutPresetActionTitle(itemSkill(item)) ? null : text;
                 Action refresh;
                 if (refreshTitles.TryGetValue(item, out refresh)) refresh();
+                updateSave();
             };
             Button record;
             tools.Children.Insert(1, ShortcutPresetRecorder(keys =>
@@ -232,6 +253,7 @@ namespace TouchTypingStudio
                 }
                 select(draft.Selected ?? draft.Items.FirstOrDefault());
                 filter();
+                updateSave();
             };
             available.SelectionChanged += delegate
             {
@@ -248,7 +270,7 @@ namespace TouchTypingStudio
             name.TextChanged += delegate
             {
                 draft.Title = name.Text;
-                save.IsEnabled = !string.IsNullOrWhiteSpace(draft.Title);
+                updateSave();
             };
             search.TextChanged += delegate { filter(); };
             save.IsEnabled = !string.IsNullOrWhiteSpace(draft.Title);
@@ -299,19 +321,8 @@ namespace TouchTypingStudio
             var result = Request("shortcut-preset-inspect", "keys", gesture, "preset", draft.Source.S("id"), "title", draft.Title);
             if (!result.Exists || !string.IsNullOrEmpty(engine.Notice)) return "Не удалось записать сочетание. Попробуйте ещё раз.";
             string keys = result.S("keys", gesture);
-            string id = result.S("id"), title = null;
-            var present = draft.Items.FirstOrDefault(item => item.Id == id || itemSkill(item).S("keys") == keys);
-            if (present != null)
-            {
-                draft.Selected = present;
-                return DisplayLabGesture(keys) + " уже в наборе.";
-            }
-            if (id.Length == 0)
-            {
-                id = "recorded/" + ++draft.RecordSequence;
-                draft.Recorded.Add(id, keys);
-                title = result.S("title");
-            }
+            string id = "recorded/" + ++draft.RecordSequence, title = result.S("title");
+            draft.Recorded.Add(id, keys);
             draft.Selected = new ShortcutPresetItem { Id = id, CustomTitle = string.IsNullOrEmpty(title) ? null : title };
             draft.Items.Add(draft.Selected);
             return "Добавлено · " + DisplayLabGesture(keys);
@@ -413,7 +424,7 @@ namespace TouchTypingStudio
         private string ShortcutPresetActionTitle(Data skill)
         {
             string title = skill.S("title"), keys = skill.S("keys");
-            return title == keys || title == DisplayLabGesture(keys) ? "" : title;
+            return !skill.B("builtIn") && (title == keys || title == DisplayLabGesture(keys)) ? "" : title;
         }
 
         private FrameworkElement ShortcutPresetItemRow(ShortcutPresetItem item, Data skill, string[] frequencies, bool enabled,
@@ -450,11 +461,17 @@ namespace TouchTypingStudio
             labels.Children.Add(name);
             var detail = LibraryNote(enabled ? gesture : gesture + (gesture.Length == 0 ? "" : "  ·  ") + "Сейчас недоступно");
             labels.Children.Add(detail);
-            open.Content = labels;
+            var icon = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+            var labeled = new DockPanel();
+            DockPanel.SetDock(icon, Dock.Left);
+            labeled.Children.Add(icon);
+            labeled.Children.Add(labels);
+            open.Content = labeled;
             row.Children.Add(open);
             refresh = delegate
             {
                 name.Text = item.CustomTitle ?? fallback;
+                icon.Content = ReferenceIcon(ShortcutCategoryIcon(item.Category ?? skill.S("category", skill.S("group"))), 21, color: PlumAccent);
                 detail.Visibility = detail.Text.Length > 0 && detail.Text != name.Text ? Visibility.Visible : Visibility.Collapsed;
                 open.Background = selected() ? ShortcutPresetFill : Brushes.Transparent;
                 AutomationProperties.SetName(open, "Изменить название «" + name.Text + "»");

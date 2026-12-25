@@ -20,7 +20,7 @@ namespace TouchTypingStudio
             {
                 Id = item.S("id"),
                 Weight = item.I("weight", 1),
-                CustomTitle = item.S("customTitle", null)
+                CustomTitle = item.S("customTitle", null), Category = item.S("customCategory", null)
             }).ToList();
             Selected = Items.FirstOrDefault();
         }

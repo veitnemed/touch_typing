@@ -171,8 +171,8 @@ class AltGuidance(unittest.TestCase):
 
     def test_modifier_only_chords_split_hands_unless_the_sides_are_fixed(self):
         def start(gesture):
-            library = self.engine.call("shortcut-save", title=gesture, group="Сочетания", keys=gesture)
-            skill = next(s["skill"] for s in library["skills"] if s["editable"] and s["skill"]["title"] == gesture)
+            library = self.engine.call("shortcut-save", title="Проверка модификаторов", group="Сочетания", keys=gesture)
+            skill = next(s["skill"] for s in library["skills"] if s["skill"]["id"] == library["selectedId"])
             state = self.engine.call("shortcut-start", ids=[skill["id"]], physicalHands=True)
             if state["needsSystem"]:
                 state = self.engine.call("shortcut-input-mode", mode="exact", stepToken=state["stepToken"])

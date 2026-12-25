@@ -245,7 +245,7 @@ class ShortcutPresetsTest(unittest.TestCase):
     def test_fixed_length_runs_all_sixty_unique_gestures_once(self):
         gestures = [f"{modifier}+{key}" for modifier in ("Ctrl", "Alt", "Shift") for key in ascii_uppercase][:60]
         result = self.engine.call("shortcut-preset-save", title="Большой набор",
-            recorded=[dict(id=f"recorded/{index}", keys=keys) for index, keys in enumerate(gestures)],
+            recorded=[dict(id=f"recorded/{index}", keys=keys, title=f"Действие {index+1}", category="VS Code") for index, keys in enumerate(gestures)],
             items=[dict(id=f"recorded/{index}", weight=index % 5 + 1) for index in range(len(gestures))])
         preset = result["selectedId"]
         rows = self.presets()[preset]["items"]
@@ -319,7 +319,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual((second["keys"], second["title"]), ("LShift+F11", "Новая команда"))
         self.assertNotIn("LShift+F12", self.profile.read_text())
 
-    def test_preset_action_names_are_optional_and_local_to_the_set(self):
+    def test_preset_action_names_are_required_and_local_to_the_set(self):
         def inspect(keys, **context):
             return self.engine.call("shortcut-preset-inspect", keys=keys, **context)
         self.assertEqual(inspect("Ctrl+C"), {"id": "edit-copy", "keys": "Ctrl+C", "title": "Скопировать выделение"})
@@ -339,8 +339,29 @@ class ShortcutPresetsTest(unittest.TestCase):
                                     items=items, recorded=list(recorded))["selectedId"]
 
         named = save([dict(id="edit-copy", weight=1, customTitle="Копировать из отчёта")])
-        unnamed = save([dict(id="recorded/1", weight=1, customTitle=None)],
-                       recorded=[dict(id="recorded/1", keys="LAlt+F9")])
+        before = self.profile.read_bytes()
+        with self.assertRaises(EngineError):
+            save([dict(id="recorded/1", weight=1, customTitle=None)], recorded=[dict(id="recorded/1", keys="LAlt+F9")])
+        self.assertEqual(self.profile.read_bytes(), before)
+        # Simulate the XML written in 3.5.2 before mandatory action names.
+        import xml.etree.ElementTree as ET
+        tree = ET.parse(self.profile)
+        root = tree.getroot()
+        def child(parent, tag, value=None):
+            result = ET.SubElement(parent, tag)
+            result.text = value
+            return result
+        shortcuts = root.find("Shortcuts")
+        if shortcuts is None: shortcuts = child(root, "Shortcuts")
+        shortcut = child(shortcuts, "SavedShortcut")
+        for key, value in (("Id", "own/legacy"), ("Title", "LAlt+F9"), ("Group", "Мои сочетания"), ("Gesture", "LAlt+F9")):
+            child(shortcut, key, value)
+        preset = child(root.find("ShortcutPresets"), "SavedShortcutPreset")
+        unnamed = "preset/legacy"
+        child(preset, "Id", unnamed); child(preset, "Title", "Старый набор")
+        item = child(child(preset, "Items"), "ShortcutPresetItem")
+        child(item, "Id", "own/legacy"); child(item, "Weight", "1")
+        tree.write(self.profile, encoding="utf-8", xml_declaration=True)
         reopened = self.open_engine()
         self.assertEqual(self.presets(reopened)[named]["items"][0]["customTitle"], "Копировать из отчёта")
         self.assertEqual(reopened.call("shortcut-start", preset=named, fixedLength=True)["skill"]["title"], "Копировать из отчёта")
@@ -352,11 +373,45 @@ class ShortcutPresetsTest(unittest.TestCase):
             reopened.call("shortcut-start", preset=unnamed, namesOnly=True)
         self.assertIsNone(self.presets(reopened)[unnamed]["items"][0]["customTitle"])
         self.assertEqual(reopened.call("shortcut-start", preset=unnamed, fixedLength=True)["skill"]["keys"], "LAlt+F9")
+        reopened.call("shortcut-preset-save", id=unnamed, title="Старый набор", items=[dict(id="own/legacy", weight=1,
+            customTitle="Открыть архив", customCategory="Windows")])
+        self.assertTrue(self.presets(reopened)[unnamed]["canRecall"])
+        state = self.open_engine().call("shortcut-start", preset=unnamed, namesOnly=True)
+        self.assertEqual((state["skill"]["title"], state["skill"]["category"], state["skill"]["keys"]), ("Открыть архив", "Windows", ""))
 
         self.save(named, "Старый клиент", [("edit-copy", 1)])
         self.assertEqual(self.presets()[named]["items"][0]["customTitle"], "Копировать из отчёта")
         save([dict(id="edit-copy", weight=1, customTitle=None)], preset_id=named)
         self.assertIsNone(self.presets()[named]["items"][0]["customTitle"])
+
+    def test_all_builtin_presets_and_same_gesture_different_categories(self):
+        e = self.engine
+        for key, preset in self.presets().items():
+            self.assertTrue(preset["canRecall"], key)
+            state = e.call("shortcut-start", preset=key, namesOnly=True, seed=10)
+            self.assertTrue(state["namesOnly"] and state["skill"]["title"])
+            self.assertEqual(state["skill"]["keys"], "")
+            self.assertIsNone(state["guide"])
+        preset = e.call("shortcut-preset-save", title="Два приложения", frequencyLevels=3,
+            items=[dict(id="recorded/a", weight=1, customTitle="Перейти к символу", customCategory="VS Code"),
+                   dict(id="recorded/b", weight=1, customTitle="Открыть вкладку", customCategory="Chrome")],
+            recorded=[dict(id="recorded/a", keys="Ctrl+T"), dict(id="recorded/b", keys="Ctrl+T")])["selectedId"]
+        e.close(); e = self.open_engine()
+        rows = self.presets(e)[preset]["items"]
+        self.assertEqual(len({r["id"] for r in rows}), 2)
+        self.assertEqual({(r["customTitle"], r["category"], r["keys"]) for r in rows},
+                         {("Перейти к символу", "VS Code", "Ctrl+T"), ("Открыть вкладку", "Chrome", "Ctrl+T")})
+        s = e.call("shortcut-start", preset=preset, namesOnly=True, fixedLength=True, seed=1, limit=50)
+        seen = set()
+        for _ in range(50):
+            seen.add((s["skill"]["id"], s["skill"]["title"], s["skill"]["category"]))
+            for k, pressed in (("RCtrl", True), ("T", True), ("T", False), ("RCtrl", False)):
+                s = e.call("shortcut-key", key=k, pressed=pressed)
+        self.assertEqual(s["solved"], 50)
+        self.assertEqual(len(seen), 2)
+        for bad in ("", "Ctrl+X", "А" * 81):
+            with self.assertRaises(EngineError):
+                e.call("shortcut-save", title=bad, group="Chrome", keys="Ctrl+X")
 
     def test_mistake_highlight_identifies_pressed_key_in_two_key_chord(self):
         self.engine.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)

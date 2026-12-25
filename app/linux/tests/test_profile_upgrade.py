@@ -31,6 +31,36 @@ class ProfileUpgrade(unittest.TestCase):
                               members=(entry for entry in bundle if entry.name.startswith(engine + "/")))
         return directory / engine / "TouchTyping.Engine"
 
+    def test_352_legacy_shortcut_names_categories_and_weights_survive(self):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home, XDG_DATA_HOME=home,
+                XDG_CONFIG_HOME=home, NABIRASHKA_DEV_PROFILE=""):
+            root = Path(home)
+            with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, "3.5.2"))), closing(Engine()) as old:
+                old.call("configure", layout="EN", platform="linux")
+                saved = old.call("shortcut-preset-save", title="Старый набор",
+                    items=[dict(id="recorded/legacy", weight=3), dict(id="edit-copy", weight=2)],
+                    recorded=[dict(id="recorded/legacy", keys="LAlt+F9")])
+                preset_id = saved["selectedId"]
+                preset = next(item for item in saved["presets"] if item["id"] == preset_id)
+                original = [(item["id"], item["keys"], item["legacyWeight"]) for item in preset["items"]]
+                self.assertFalse(preset["canRecall"])
+            with closing(Engine()) as current:
+                current.call("configure", layout="EN", platform="linux")
+                preset = next(item for item in current.call("shortcut-presets")["presets"] if item["id"] == preset_id)
+                self.assertEqual([(i["id"], i["keys"], i["legacyWeight"]) for i in preset["items"]], original)
+                self.assertFalse(preset["canRecall"])
+                current.call("shortcut-start", preset=preset_id)
+                current.call("shortcut-preset-save", id=preset_id, title=preset["title"],
+                    items=[dict(id=original[0][0], weight=3, customTitle="Открыть архив", customCategory="Windows"),
+                           dict(id=original[1][0], weight=2)])
+            with closing(Engine()) as reopened:
+                reopened.call("configure", layout="EN", platform="linux")
+                preset = next(item for item in reopened.call("shortcut-presets")["presets"] if item["id"] == preset_id)
+                self.assertTrue(preset["canRecall"])
+                self.assertEqual([(i["id"], i["keys"], i["legacyWeight"]) for i in preset["items"]], original)
+                self.assertEqual((preset["items"][0]["customTitle"], preset["items"][0]["category"]), ("Открыть архив", "Windows"))
+                self.assertTrue(reopened.call("shortcut-start", preset=preset_id, namesOnly=True)["namesOnly"])
+
     def ordinary_courses(self, engine):
         catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
         self.assertFalse(catalog["legacyTraining"])

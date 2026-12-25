@@ -63,7 +63,7 @@ class WorkoutEffects(DeskScene):
         assert not stage.paint_enabled and not stage.paint_field.serial
 
     def check_shortcut_space(self):
-        custom = self.call("shortcut-save", title="Пробел с Ctrl", group="Проверка", keys="Ctrl+Space")
+        custom = self.call("shortcut-save", title="Проверка совместного нажатия", group="Проверка", keys="Ctrl+Space")
         command = next(item["skill"]["id"] for item in custom["skills"] if item["editable"])
         assert self.begin_shortcut_run(ids=(command,), level=0, auto=False, limit=10)
         field = self.shortcut_arcade.paint_field

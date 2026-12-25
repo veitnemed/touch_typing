@@ -35,7 +35,7 @@ from express_view import ExpressView
 from practice_input import PracticeInput
 from practice_widgets import (ControlPopover, ReferenceCanvas, ReferenceGlyph, SECTION_SHORTCUTS,
                               display_chord, dropdown, inside_widget, pause_panel, result_stat, reveal_setting, section_destination)
-from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
+from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order, category_glyph
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
 from typing_session import TypedKey, TypingSession
@@ -2288,7 +2288,7 @@ class Studio(Gtk.Application):
                 foot.prepend(expand(b))
             if kind == "typing" and mode != "CodeAssist":
                 launch("true", "True Type", lambda p=pin: self.launch_pin(dict(p, trueType=True, exam=False)))
-            if (source or {}).get("canRecall"):
+            if kind == "preset" or (source or {}).get("canRecall"):
                 launch("names", "Названия команд", lambda p=pin: self.launch_pin(p, names_only=True))
             launch("start", "Начать", lambda p=pin: self.launch_pin(p))
             name = text(label, "plan-name")
@@ -2365,6 +2365,8 @@ class Studio(Gtk.Application):
                 options["codeLibrary"] = pin["codeLibrary"]
             self.start_typing(replay=options, true_type=pin["trueType"], exam_mode=pin["exam"])
         else:
+            if names_only and pin["kind"] == "preset" and not self.prepare_named_preset(mode):
+                return
             self.navigate("shortcuts")
             self.plan_pin = pin
             level = pin["level"]
@@ -2870,7 +2872,9 @@ class Studio(Gtk.Application):
             pin.set_tooltip_text("Добавить в «Мой план» · " + preset["title"])
             pin.set_sensitive(start.get_sensitive())
             names = button("Названия команд", lambda m=preset["id"]: self.start_shortcut_preset(m, names_only=True), "card-names")
-            names.set_visible(preset["canRecall"])
+            names.set_sensitive(start.get_sensitive())
+            if not preset["canRecall"]:
+                names.set_tooltip_text("Укажите названия действий в настройке набора")
             body = add(box(gap=6), heading, preview, metrics, add(row(4), expand(start), names, pin))
             body.set_size_request(230, -1)
             description = preset.get("description")
@@ -2925,6 +2929,8 @@ class Studio(Gtk.Application):
         self.preset_editor.build()
 
     def start_shortcut_preset(self, preset, *, length=None, names_only=False):
+        if names_only and not self.prepare_named_preset(preset):
+            return
         self.navigate("shortcuts")
         options = {"preset": preset, "fixedLength": True, "namesOnly": names_only}
         if length is not None:
@@ -2933,6 +2939,17 @@ class Studio(Gtk.Application):
             message = self.banner.get_label()
             self.navigate("shortcut-presets", manual=False)
             self.message(message)
+
+    def prepare_named_preset(self, preset):
+        catalog = self.call("shortcut-presets")
+        if catalog is None:
+            return False
+        chosen = next((item for item in catalog["presets"] if item["id"] == preset), None)
+        if chosen and not chosen["canRecall"]:
+            self.navigate("shortcut-preset-editor", preset_edit=preset)
+            self.message("Укажите названия действий для всех команд набора и сохраните его.")
+            return False
+        return bool(chosen)
 
     def build_shortcuts(self):
         self.groups = ["Все группы", *shortcut_group_order(
@@ -3099,7 +3116,8 @@ class Studio(Gtk.Application):
                 binding.set_ellipsize(Pango.EllipsizeMode.END)
                 binding.set_max_width_chars(23)
                 line.set_tooltip_text(skill["title"] + "  ·  " + (keys or "Текст"))
-                line.set_child(add(row(10), expand(add(box(gap=2), title, text(skill["group"], "command-group"))),
+                line.set_child(add(row(10), category_glyph(skill.get("category", skill["group"])),
+                                   expand(add(box(gap=2), title, text(skill["group"], "command-group"))),
                                    binding))
                 bind_name(line, skill["title"] + ", " + keys)
                 self.command_list.append(line)
@@ -3364,8 +3382,15 @@ class Studio(Gtk.Application):
                 caption.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
                 caption.set_justify(Gtk.Justification.CENTER)
                 caption.set_max_width_chars(40)
+                category = state["skill"].get("category", state["skill"]["group"])
+                badge = Gtk.CenterBox()
+                badge.add_css_class("keytile")
+                badge.add_css_class("recall-category")
+                badge.set_center_widget(category_glyph(category, 30))
+                badge.set_tooltip_text(category)
                 caption.add_css_class("keytile")
                 caption.add_css_class("recall-title")
+                self.tiles.append(badge)
                 self.tiles.append(caption)
             self.guide.set_visible(False)
             self.detail.set_visible(False)
@@ -6426,12 +6451,20 @@ class Studio(Gtk.Application):
         self.editor_choice, form = self.editor_workspace("shortcut", records, self.load_shortcut_form)
         self.edit_title = bind_name(Gtk.Entry(), "Название сочетания")
         self.edit_title.set_placeholder_text("Например, вставить в терминал")
+        self.edit_title.set_max_length(80)
         self.edit_group = bind_name(Gtk.Entry(), "Группа сочетания")
-        self.edit_group.set_placeholder_text("Название группы")
+        self.edit_group.set_placeholder_text("Своя категория")
+        self.edit_group.set_max_length(50)
+        category_choices = self.library["shortcutPresetRules"].get("categories", ["VS Code", "Chrome", "Windows"])
+        self.edit_category = bind_name(dropdown(["Своя категория", *category_choices]), "Выберите категорию")
+        def pick_category(widget, *_):
+            index = widget.get_selected()
+            if 0 < index <= len(category_choices):
+                self.edit_group.set_text(category_choices[index - 1])
+        self.edit_category.connect("notify::selected", pick_category)
         labels = row(10)
-        title_label = "Название в наборе (необязательно)" if self.preset_draft is not None else "Название"
-        add(labels, expand(add(box(gap=4), text(title_label, "muted"), self.edit_title)),
-            expand(add(box(gap=4), text("Группа", "muted"), self.edit_group)))
+        add(labels, expand(add(box(gap=4), text("Название действия (обязательно)", "muted"), self.edit_title)),
+            expand(add(box(gap=4), text("Категория", "muted"), self.edit_category, self.edit_group)))
         self.edit_keys = bind_name(Gtk.Entry(), "Клавиши сочетания")
         self.edit_keys.set_placeholder_text("RCtrl+Shift+V или Ctrl+T → Ctrl+W")
         self.capture_button = button("Записать нажатием", self.capture_start)
@@ -6503,12 +6536,13 @@ class Studio(Gtk.Application):
         self.editor_heading.set_label("Новое сочетание" if not skill else
                                       "Личная копия" if copy else skill["title"])
         self.edit_title.set_text(skill.get("title", ""))
-        self.edit_group.set_text("Мои сочетания" if copy or not skill else skill["group"])
+        self.edit_group.set_text(skill.get("group", ""))
+        self.edit_category.set_selected(0)
         self.edit_keys.set_text(skill.get("keys", ""))
         self.editor_notice.set_label("")
         self.load_fingers(skill.get("fingers") or "")
         editable = not skill or copy or item["editable"]
-        for widget in (self.edit_title, self.edit_group, self.edit_keys, self.capture_button):
+        for widget in (self.edit_title, self.edit_group, self.edit_category, self.edit_keys, self.capture_button):
             widget.set_sensitive(editable)
         self.finger_options.set_sensitive(editable)
         self.paint_editor_keys()
@@ -6727,10 +6761,7 @@ class Studio(Gtk.Application):
 
     def apply_editor(self, operation, **payload):
         old = self.library
-        custom_title = ""
-        if self.preset_draft is not None and operation == "shortcut-save":
-            custom_title = payload["title"].strip()
-            payload.update(title="", presetCommand=True)
+        custom_title = payload.get("title", "").strip() if self.preset_draft is not None else ""
         result = self.call(operation, **payload)
         if not result:
             return
@@ -6744,6 +6775,7 @@ class Studio(Gtk.Application):
                         self.preset_draft[1][selection] = 1
                         if custom_title:
                             self.preset_draft[3][selection] = custom_title
+                            self.preset_draft[4][selection] = payload["group"].strip()
                         self.close_command_editor()
                     return
             self.edit_shortcuts(selection)
