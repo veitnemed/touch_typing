@@ -11,7 +11,7 @@ from test_preview2_native import QA
 
 class PracticeCatalogWindow(NativeMixed):
     SHARED = ("Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
-              "Bilingual", "BilingualDigits", "BilingualSymbols")
+              "Bilingual", "BilingualDigits", "BilingualSymbols", "ShortsArrows", "ShortsNavigation")
 
     def __init__(self):
         super().__init__()
@@ -156,7 +156,8 @@ class PracticeCatalogWindow(NativeMixed):
         assert "<TypingPracticeLayout>EN</TypingPracticeLayout>" in profile.read_text()
         section = self.practice_readings.get_parent()
         assert [child.get_first_child().get_label() for child in section.get_parent()] == [
-            "Связный текст", "Код", "Терминал", "Комбинирование"]
+            "Связный текст", "Код", "Терминал", "Комбинирование", "Печать и навигация"]
+        assert self.navigation_text_card.get_mapped() and self.navigation_text_card.get_sensitive()
         assert self.typing_pick.get_parent() is None
         assert "WordsEN" in self.typing_indexes and "WordsEN" not in self.typing_rows
         assert not any(mode.startswith(("project:", "set:")) for mode in self.typing_rows)

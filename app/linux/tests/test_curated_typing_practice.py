@@ -41,7 +41,8 @@ class CuratedTypingPractice(unittest.TestCase):
     def test_public_practice_groups_and_accuracy_scale_have_one_catalog(self):
         catalog = self.engine.call("library")["typing"]
         groups = catalog["practiceGroups"]
-        self.assertEqual([group["id"] for group in groups], ["code", "terminal", "combining"])
+        self.assertEqual([group["id"] for group in groups], ["code", "terminal", "combining", "navigation"])
+        self.assertEqual(groups[-1]["modes"], ["ShortsArrows", "ShortsNavigation"])
         modes = [mode for group in groups for mode in group["modes"]]
         self.assertEqual(len(modes), len(set(modes)))
         self.assertLessEqual(set(modes), {row["id"] for row in catalog["modes"]})
