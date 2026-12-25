@@ -178,6 +178,34 @@ class TrueTypeWindow(NativeMixed):
             yield from self.chord("Esc")
             assert self.mode == "shortcuts"
 
+    def native_navigation_modes(self):
+        for mode in ("ShortsArrows", "ShortsNavigation"):
+            yield from self.choose(mode, layout="EN")
+            assert self.state.get("logicalNavigation")
+            editing = mode == "ShortsNavigation"
+            assert self.navigation_editor.get_mapped() == editing
+            yield from self.landmark("navigation-" + mode + "-start")
+            completed = 0
+            arrows = set()
+            while completed < 12:
+                old = self.state
+                key = old["expected"] if old["expectedKind"] == "command" else old["key"]
+                if key in ("Left", "Right", "Up", "Down"):
+                    arrows.add(key)
+                    if len(arrows) == 1:
+                        yield from self.landmark("navigation-" + mode + "-arrow")
+                yield from self.chord(key)
+                assert self.state["progressDone"] == old["progressDone"] + 1
+                if editing and key == "Backspace":
+                    assert "│" in self.navigation_buffer.get_label()
+                    yield from self.landmark("navigation-edit-backspace")
+                completed += 1
+            assert arrows
+            yield from self.chord("F10")
+            assert self.result_kind == "typing"
+            yield from self.chord("Alt+2")
+        print("PASS GTK short words/arrows and real navigation editing", flush=True)
+
     def rename_command(self):
         name = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту"
         yield from self.chord("Alt+6")
@@ -215,6 +243,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.os_layout("EN")
         yield from self.recall_commands()
         yield from self.named_category_previews()
+        yield from self.native_navigation_modes()
         yield from self.os_layout("RU")
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
