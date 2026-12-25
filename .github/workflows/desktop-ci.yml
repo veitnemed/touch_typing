@@ -82,7 +82,8 @@ jobs:
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Full packaged engine, upgrade and extension checks can exceed 35 minutes on slower runners.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
