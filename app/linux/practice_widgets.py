@@ -366,23 +366,30 @@ class ReferenceGlyph(ReferenceCanvas):
                 cr.stroke()
                 theta = math.radians(angle)
                 circle(24+18*math.cos(theta), 24+18*math.sin(theta), 4)
-        elif name == "chrome":
-            for (r, g, b), begin, end in (((.93, .24, .14), 210, 335), ((.99, .75, .04), 335, 450),
-                                          ((.01, .62, .27), 90, 210)):
-                rgb(r,g,b)
-                cr.move_to(24,24)
-                cr.arc(24, 24, 24, math.radians(begin), math.radians(end))
+        elif name in ("chrome", "shortcut-category-chrome"):
+            # Make the three segments rotationally identical with equal margins.
+            for angle, color in ((0, (.89, .23, .19)), (120, (.98, .73, .12)), (240, (.13, .63, .31))):
+                cr.save()
+                cr.translate(24, 24)
+                cr.rotate(math.radians(angle))
+                rgb(*color)
+                cr.move_to(-18.19, -10.5)
+                cr.arc(0, 0, 21, math.radians(210), math.radians(330))
+                cr.line_to(0, -10.5)
+                cr.line_to(-9.1, 5.25)
                 cr.close_path()
                 cr.fill()
-            rgb(.98,.99,1); circle(24,24,11.2)
-            rgb(.15,.50,.94); circle(24,24,9.4)
-        elif name == "code":
-            rgb(0, .48, .83)
-            polygon((3,13),(9,10),(34,29),(34,12),(42,6),(42,42),(34,39),(4,19))
-            rgb(0, .65, .92)
-            polygon((34,8),(43,4),(47,8),(47,39),(43,43),(34,39),(34,21),(9,36),(3,31))
-            rgb(.15, .77, .97)
-            polygon((43,4),(47,8),(47,39),(43,43))
+                cr.restore()
+            rgb(.98,.99,1); circle(24,24,10.6)
+            rgb(.12,.48,.89); circle(24,24,8.9)
+        elif name in ("code", "shortcut-category-code"):
+            # The crossing ribbon is centered and has a constant-width fold.
+            rgb(.04, .52, .82)
+            polygon((4,14),(10,10),(34,30),(34,18),(10,38),(4,34),(27,24),(4,14))
+            rgb(.10, .68, .95)
+            polygon((34,4),(44,9),(44,39),(34,44),(33,43),(33,5))
+            rgb(.03, .44, .75)
+            polygon((4,14),(10,10),(33,29),(33,35))
         elif name == "terminal":
             rgb(.99,.97,1)
             line((7,11),(19,24),(7,37))

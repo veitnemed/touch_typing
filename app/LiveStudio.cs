@@ -615,7 +615,7 @@ namespace TouchTypingStudio
             Action describe = delegate {
                 int index = Math.Max(0, typingCycles.SelectedIndex);
                 string mode = Get(typingSelect);
-                typingExamToggle.IsEnabled = mode != "CodeAssist";
+                typingExamToggle.IsEnabled = mode is not ("CodeAssist" or "ShortsArrows" or "ShortsNavigation");
                 if (!typingExamToggle.IsEnabled) typingExamToggle.IsChecked = false;
                 if (index == 5 && typingExamToggle.IsChecked == true) index = 0;
                 settingsTitle.Text = "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
@@ -889,7 +889,7 @@ namespace TouchTypingStudio
             bool trueType = false, string editorButton = null, double editorScroll = 0, string repeatSource = "")
         {
             if (IsShortcutTypingMode(mode) || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
-            if (mode == "CodeAssist") examMode = trueType = false;
+            if (mode is "CodeAssist" or "ShortsArrows" or "ShortsNavigation") examMode = trueType = false;
             var origin = center.Content as ScrollViewer;
             bool rememberOrigin = repeatSource.Length == 0 && (editorButton != null || origin != null);
             string originPage = editorButton == null ? page : EditorPage;
@@ -1498,7 +1498,19 @@ namespace TouchTypingStudio
             }
             bool showKeys = library.B("showKeys", true), showHands = showKeys && library.B("showHands", true);
             feedback.Text = command ? state.S("expectedNote") : showKeys && !showHands ? state.S("handHint") : "";
-            sceneLabel.Visibility = Visibility.Collapsed;
+            var navigation = state.D("navigation");
+            if (navigation.Exists)
+            {
+                string[] rows = { navigation.S("first"), navigation.S("second") };
+                int row = Math.Max(0, Math.Min(1, navigation.I("row")));
+                int col = Math.Max(0, Math.Min(rows[row].Length, navigation.I("column")));
+                rows[row] = rows[row].Insert(col, "│");
+                sceneLabel.Height = 64;
+                sceneLabel.Text = string.Join("\n", rows) + "\nЦель: " + navigation.S("goalFirst") + " / " + navigation.S("goalSecond");
+                sceneLabel.Visibility = Visibility.Visible;
+                feedback.Text = navigation.S("instruction");
+            }
+            else { sceneLabel.Height = 24; sceneLabel.Visibility = Visibility.Collapsed; }
             keyHints.Text = "";
             feedback.ToolTip = feedback.Text;
             if (targets.Count == 0)

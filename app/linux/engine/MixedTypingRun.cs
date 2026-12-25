@@ -7,7 +7,7 @@ namespace TouchTypingStudio;
 
 // A command is a physical gesture, never a string that can be typed or pasted for credit.
 // Layout only describes what to draw on the keycaps and which text the exercise asks for.
-internal sealed record TypingAtom(string Kind, string Value, string Layout)
+internal sealed record TypingAtom(string Kind, string Value, string Layout, NavigationCue Navigation = null)
 {
     internal bool Command => Kind == "command";
     internal string DisplayFor(bool windows) => Command ? "⟦" + LabelFor(windows) + "⟧" : Value;
@@ -21,7 +21,7 @@ internal sealed record TypingAtom(string Kind, string Value, string Layout)
     }
     internal KeyChord Chord => Command ? Gesture.Parse(Value).Chords[0] : null;
 
-    internal bool IsValid() => (Layout is "RU" or "EN") &&
+    internal bool IsValid() => (Layout is "RU" or "EN") && (Navigation == null || Navigation.Valid) &&
         (Kind == "text" ? Value?.Length == 1 && (TypingKeyboard.Supports(Value[0]) || Value[0] is '\n' or '\t') :
         Kind == "command" && Gesture.TryParse(Value, out var g) && g.Chords.Length == 1 && g.Chords[0].Label == Value);
 }
@@ -41,7 +41,9 @@ internal sealed partial class MixedTypingRun
     {
         ["Digits"] = "Цифры", ["TopRow"] = "Цифры и знаки верхнего ряда",
         ["Hotkeys"] = "Горячие клавиши", [SystemMode] = "Win/Super и Alt · с захватом клавиш", ["WordsDigits"] = "Слова и цифры",
-        ["WordsDigitsHotkeys"] = "Слова, цифры и горячие клавиши"
+        ["WordsDigitsHotkeys"] = "Слова, цифры и горячие клавиши",
+        [NavigationPractice.WordsMode] = "Shorts Word + стрелки",
+        [NavigationPractice.EditMode] = "Shorts Word · редактирование"
     };
     // These run inside a normal unprivileged foreground window. System-reserved chords
     // (e.g. Alt+Tab) match by the same mechanism if delivered, but are not made a
@@ -160,6 +162,7 @@ internal sealed partial class MixedTypingRun
                 .Select(key => new TypingAtom("command", key, layout)).ToArray();
             return new(mode, title, layout, 0, 0, false, [plan], random) { Exam = examMode ? new ExamHintBudget() : null };
         }
+        if (NavigationPractice.IsMode(mode)) examMode = false;
         if (examMode) infinite = false;
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
             .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode)).ToArray();
@@ -185,6 +188,7 @@ internal sealed partial class MixedTypingRun
     private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode)
     {
         int goal = random.Next(350, 551);
+        if (NavigationPractice.IsMode(mode)) return NavigationPractice.Generate(mode, firstLayout, level, goal, random);
         var atoms = new List<TypingAtom>(goal);
         string[] commands = (level == 0 ? BasicCommands : [.. BasicCommands, .. MoreCommands]).OrderBy(_ => random.Next()).ToArray();
         // Repeat the foundation in both layouts, then practice explicit sides
@@ -358,6 +362,13 @@ internal sealed partial class MixedTypingRun
             else if (unavailable && PhysicalHands && !modifier)
                 handHint = ShortcutCatalog.AltGuideNote(chord, rightAltMode);
         }
+        else if (NavigationPractice.IsMode(Mode) && key is "Left" or "Right" or "Up" or "Down")
+        {
+            // Navigation keys have no text event; count a wrong arrow over a word exactly once.
+            consumedTriggers.Add(key);
+            ConsumePhysical = true;
+            Miss();
+        }
         else if (blockedText && !modifier) Miss(); // Ctrl+V over a text unit is not text input
         return ConsumePhysical;
     }
@@ -365,7 +376,7 @@ internal sealed partial class MixedTypingRun
     private bool Miss()
     {
         // Shortcut attempts still count for feedback. Text practice starts on the first matching character.
-        if (errorPause?.Pending == true || (WaitingForInput && !Expected.Command)) return false;
+        if (errorPause?.Pending == true || (WaitingForInput && (!Expected.Command || NavigationPractice.IsMode(Mode)))) return false;
         var atom = Expected;
         if (Exam != null && !atom.Command)
         {
@@ -446,6 +457,8 @@ internal sealed partial class MixedTypingRun
             "RAlt" => "Нащупайте правую клавишу Alt большим пальцем. Нажмите только её.",
             "RAlt+D" when rightAltMode == "alt" => "В адресную строку: правый Alt большим пальцем, D левым средним.",
             "RAlt+D" => "Правый Alt этой раскладки не подтверждён как обычный Alt. Выберите стандартную раскладку EN или RU.",
+            "Left" or "Right" or "Up" or "Down" when NavigationPractice.IsMode(Mode) =>
+                "Нажмите указанную стрелку — физическую или переназначенную в системе.",
             _ => atom?.Command == true ? ShortcutCatalog.AltGuideNote(atom.Chord, rightAltMode) : ""
         };
         if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&
@@ -469,6 +482,7 @@ internal sealed partial class MixedTypingRun
             expectedTargets = (showGuide ? targets : []).Select(k => new { key = k.Key, finger = k.Finger }).ToArray(),
             expectedNote = showGuide ? expectedNote : "", handHint = showGuide ? handHint : "",
             expected = atom == null ? "" : atom.Command ? showGuide ? atom.Value : ExamCommand(atom.Value) : CodeText.Display(atom.Value[0]),
+            navigation = atom?.Navigation, logicalNavigation = NavigationPractice.IsMode(Mode),
             examMode = Exam != null, isExam = Exam != null, examPassed = ExamPassed, requiredAccuracy = ExamThreshold,
             examFailed = Exam != null && Finished && !ExamPassed, examAction = Exam != null && atom?.Command == true ? ExamCommand(atom.Value) : "",
             examHint = Exam?.Revealed == true, examStepErrors = Exam?.StepErrors ?? 0, examHintsUsed = Exam?.HintsUsed ?? 0,

@@ -106,6 +106,7 @@ MOUSE_RESTRICTIONS = (
 )
 MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
+NAVIGATION_TYPING_MODES = {"ShortsArrows", "ShortsNavigation"}
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
 SHORTCUT_PRESET_GLYPHS = {
@@ -2213,9 +2214,9 @@ class Studio(Gtk.Application):
         if kind == "typing":
             # These generators start on the active keyboard, regardless of the reading filter.
             layout = self.practice_layout()
-            if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits"):
+            if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits", "ShortsArrows", "ShortsNavigation"):
                 layout = self.native_layout() or self.sources.guess(self.layout)
-            options.update(layout=layout, exam=self.typing_exam_toggle.get_active())
+            options.update(layout=layout, exam=mode not in NAVIGATION_TYPING_MODES and self.typing_exam_toggle.get_active())
         result = self.call("training-plan", action="pin", kind=kind, mode=mode, title=title, **options)
         if result is not None:
             self.message(f"В плане · {title}   —   Меню → Мой план")
@@ -2286,7 +2287,7 @@ class Studio(Gtk.Application):
                 b.set_sensitive(bool(title))
                 actions[key] = b
                 foot.prepend(expand(b))
-            if kind == "typing" and mode != "CodeAssist":
+            if kind == "typing" and mode != "CodeAssist" and mode not in NAVIGATION_TYPING_MODES:
                 launch("true", "True Type", lambda p=pin: self.launch_pin(dict(p, trueType=True, exam=False)))
             if kind == "preset" or (source or {}).get("canRecall"):
                 launch("names", "Названия команд", lambda p=pin: self.launch_pin(p, names_only=True))
@@ -3386,6 +3387,8 @@ class Studio(Gtk.Application):
                 badge = Gtk.CenterBox()
                 badge.add_css_class("keytile")
                 badge.add_css_class("recall-category")
+                badge.set_valign(Gtk.Align.CENTER)
+                badge.set_halign(Gtk.Align.CENTER)
                 badge.set_center_widget(category_glyph(category, 30))
                 badge.set_tooltip_text(category)
                 caption.add_css_class("keytile")
@@ -4318,7 +4321,8 @@ class Studio(Gtk.Application):
             self.lab.settings_menu.popup()
             return True
         repeat = keycode in self.physical_keyboard.down
-        key = self.physical_keyboard.press(keyval, keycode)
+        key = self.physical_keyboard.press(keyval, keycode, editor_navigation=(
+            self.workout == "typing" and self.state.get("logicalNavigation", False)))
         if self.shortcut_layout_prefix and key not in (self.shortcut_layout_prefix[1], "Space"):
             self.shortcut_layout_prefix = None
         if self.workout == "typing" and self.typing_duration_layer.get_visible():
@@ -4890,11 +4894,11 @@ class Studio(Gtk.Application):
         def summarize(*_):
             index = self.typing_cycles.get_selected()
             mode, title = self.typing_options[self.typing_pick.get_selected()]
-            if index == 5 and mode != "CodeAssist" and self.typing_exam_toggle.get_active():
+            if index == 5 and mode != "CodeAssist" and mode not in NAVIGATION_TYPING_MODES and self.typing_exam_toggle.get_active():
                 index = 0
             caption = ["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Бесконечная печать"][index]
             timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин", "30 с"][self.typing_time.get_selected()]
-            self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
+            self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams and mode not in NAVIGATION_TYPING_MODES)
             level = PYTHON_LEVELS[self.typing_level.get_selected()]
             self.typing_settings.set_label(f"Параметры занятия  ·  {level}  ·  {caption}")
             self.typing_settings.set_tooltip_text("Настройки упражнения «" + title + "»")
@@ -5064,6 +5068,15 @@ class Studio(Gtk.Application):
         self.typing_status_area.add_overlay(self.typing_recovery_prompt)
         self.typing_tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
         self.typing_tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
+        self.navigation_editor = box(gap=5)
+        self.navigation_editor.add_css_class("navigation-editor")
+        self.navigation_goal = text("", "navigation-goal", wrap=True)
+        self.navigation_buffer = Gtk.Label(xalign=0, yalign=.5, use_markup=True)
+        self.navigation_buffer.add_css_class("navigation-buffer")
+        bind_name(self.navigation_buffer, "Редактируемый текст")
+        self.navigation_editor.append(self.navigation_goal)
+        self.navigation_editor.append(self.navigation_buffer)
+        self.navigation_editor.set_visible(False)
         self.typing_progress.set_visible(False)
         self.guide = LessonGuide(self.library["keyboard"], function_row=False, fit_viewport=True)
         self.guide.reflow(self.window.get_width() or self.window_size[0])
@@ -5071,7 +5084,7 @@ class Studio(Gtk.Application):
         self.finish_button.set_visible(False)
         heading = add(row(10), expand(self.typing_tag), clock_row, self.typing_actions)
         self.typing_tag.set_xalign(0)
-        add(self.typing_hero, self.code_heading, heading, self.typing_tape_frame, self.code_view,
+        add(self.typing_hero, self.code_heading, heading, self.typing_tape_frame, self.code_view, self.navigation_editor,
             self.typing_progress, self.typing_layout_hint, self.typing_status_area, self.guide, self.typing_controls)
         self.code_heading.set_visible(False)
         self.code_view.set_visible(False)
@@ -5428,7 +5441,7 @@ class Studio(Gtk.Application):
             selected = (practice_reading or visible)[0] if practice else visible[0]
         self.typing_pick.set_selected(self.typing_indexes[selected])
         self.typing_choice = selected
-        self.typing_exam_toggle.set_visible(section != "exams" and selected != "CodeAssist")
+        self.typing_exam_toggle.set_visible(section != "exams" and selected != "CodeAssist" and selected not in NAVIGATION_TYPING_MODES)
         if created and not initializing and not exam_catalog:
             self.refresh_typing_records()
         self.apply_reference_theme()
@@ -5443,7 +5456,7 @@ class Studio(Gtk.Application):
         cards = []
         reading = group == "reading"
         specimens = {"Project": ".py", "CodeAssist": "( )", "CodeMixed": "AЯ",
-                     "BilingualDigits": "123", "BilingualSymbols": "{ }"}
+                     "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑", "ShortsNavigation": "a│bc"}
         if group and items:
             language = self.typing_lessons[items[0][0]]["language"].lower()
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
@@ -5527,7 +5540,7 @@ class Studio(Gtk.Application):
                 self.code_library_selector = self.make_code_library_selector()
                 tile.add_overlay(self.code_library_selector)
                 footer.set_margin_end(148)
-            else:
+            elif mode not in NAVIGATION_TYPING_MODES:
                 chip = button("True Type", lambda m=mode: self.start_typing_card(None, m, true_type=True),
                               "true-type-choice")
                 chip.set_halign(Gtk.Align.END)
@@ -5965,6 +5978,8 @@ class Studio(Gtk.Application):
                        infinite=choice == 5, seconds=[0, 60, 180, 300, 600, 30][self.typing_time.get_selected()],
                        layout=self.layout, examMode=exam_mode, trueType=true_type)
         options.update(replay or {})
+        if mode in NAVIGATION_TYPING_MODES:
+            options.update(examMode=False, trueType=False)
         if mode == "CodeAssist":
             options.setdefault("codeLibrary", self.library.get("typingCodeLibrary", "python"))
             options.update(examMode=False, trueType=False)
@@ -6031,6 +6046,7 @@ class Studio(Gtk.Application):
         bind_name(self.code_heading, "Практика Git" if terminal else "Практика кода")
         self.code_view.set_visible(code)
         self.typing_tape_frame.set_visible(not code)
+        self.navigation_editor.set_visible(bool(state.get("navigation")))
         self.typing_paint_toggle.set_visible(True)
         self.code_splash_toggle.set_visible(code)
         self.code_view.reset()
@@ -6294,6 +6310,21 @@ class Studio(Gtk.Application):
             detail = code["help"]
         if state.get("trueTypeBlocked"):
             detail = "Исправьте ошибку клавишей Backspace, чтобы продолжить"
+        navigation = state.get("navigation")
+        self.navigation_editor.set_visible(bool(navigation))
+        if navigation:
+            self.navigation_goal.set_label("Исправьте текст:  " + navigation["goalFirst"] + "  /  " + navigation["goalSecond"])
+            lines = [navigation["first"], navigation["second"]]
+            row_index, column = navigation["row"], navigation["column"]
+            # This cursor is derived from the accepted engine action, never from an optimistic local edit.
+            rendered = []
+            for i, line in enumerate(lines):
+                if i == row_index:
+                    rendered.append(GLib.markup_escape_text(line[:column]) + '<span foreground="#f6a8d0" weight="bold">│</span>' + GLib.markup_escape_text(line[column:]))
+                else:
+                    rendered.append(GLib.markup_escape_text(line))
+            self.navigation_buffer.set_markup("\n".join(rendered))
+            detail = navigation["instruction"]
         self.typing_detail.set_label(detail)
         self.typing_detail.set_tooltip_text(detail or None)
         if switch:

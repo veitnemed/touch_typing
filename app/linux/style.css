@@ -2383,12 +2383,17 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   padding: 0 20px; min-width: 280px;
 }
 .arcade-window .lesson-page.hotkey-theme .command-practice .keytile.recall-category {
-  min-width: 59px; min-height: 59px; padding: 0;
+  min-width: 62px; min-height: 59px; padding: 0;
   background: #56384d; color: #ffe5f1; border-color: #9c6c88;
 }
 .arcade-window .lesson-page.hotkey-theme.compact-height .command-practice .keytile.recall-category {
-  min-width: 44px; min-height: 44px;
+  min-width: 47px; min-height: 44px;
 }
+.navigation-editor { padding: 9px 16px; background: #211b2b; border: 1px solid #69536f; border-radius: 6px; }
+.navigation-goal { font: 500 15px Roboto, sans-serif; color: #dec3e9; }
+.navigation-buffer { font: 600 26px "DejaVu Sans Mono", monospace; color: #f6f1fa; }
+window.reference-light .navigation-editor { background: #f6f1fa; border-color: #b6a4c4; }
+window.reference-light .navigation-goal, window.reference-light .navigation-buffer { color: #33213f; }
 .arcade-window .lesson-page.hotkey-theme .command-practice .shortcut-side-notch { background: #3d2031; }
 .arcade-window .lesson-page.hotkey-theme .command-practice .scene {
   background: @hotkey_inset; border-color: #604458;

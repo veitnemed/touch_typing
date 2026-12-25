@@ -109,7 +109,7 @@ _X11_SERVICE_KEYS = {
 _EDITOR_NAVIGATION = {
     **{prefix + name: key for prefix in ("", "KP_") for name, key in (
         ("Page_Up", "PageUp"), ("Prior", "PageUp"), ("Page_Down", "PageDown"), ("Next", "PageDown"))},
-    **{"KP_" + key: key for key in ("Left", "Right", "Up", "Down")},
+    **{prefix + key: key for prefix in ("", "KP_") for key in ("Left", "Right", "Up", "Down")},
 }
 _X11_FALLBACK_TEXT = {code: key for code, key in PHYSICAL.items() if len(key) == 1}
 _XKB_CORE_KEYBOARD = 0x0100

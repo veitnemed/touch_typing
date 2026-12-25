@@ -509,6 +509,7 @@ namespace TouchTypingStudio
                 tile.Children.Add(libraryChoice);
                 return tile;
             }
+            if (option.Value is "ShortsArrows" or "ShortsNavigation") return tile;
             // The primary and secondary actions remain sibling controls for independent activation.
             bool reading = IsReadingCard(option.Value);
             var mode = MakeTrueTypeControl(option, reading, practice);

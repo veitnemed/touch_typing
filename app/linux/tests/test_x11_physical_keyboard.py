@@ -58,6 +58,19 @@ class X11PhysicalKeyboardTest(unittest.TestCase):
                 self.assertEqual(keys.press(name, code, editor_navigation=True), expected)
                 self.assertEqual(keys.release(name, code), expected)
 
+    def test_caps_layer_arrows_use_native_logical_key_and_latch_release(self):
+        for backend in ("Wayland", "X11"):
+            with patch("platform_linux._x11_physical_codes", return_value=PHYSICAL):
+                keys = PhysicalKeyboard(Gdk, display(backend))
+            for letter, arrow in (("I", "Up"), ("J", "Left"), ("K", "Down"), ("L", "Right")):
+                code = next(code for code, key in PHYSICAL.items() if key == letter)
+                self.assertEqual(keys.press(arrow, code), letter)
+                self.assertEqual(keys.release(letter.lower(), code), letter)
+                self.assertEqual(keys.press(arrow, code, editor_navigation=True), arrow)
+                self.assertEqual(keys.release(letter.lower(), code), arrow)
+                self.assertEqual(keys.press(letter.lower(), code, editor_navigation=True), letter)
+                self.assertEqual(keys.release(letter.lower(), code), letter)
+
     @unittest.skipUnless(shutil.which("xkbcomp"), "X.Org keymap compiler not installed")
     def test_installed_xfree86_and_evdev_maps_include_exactly_our_pc_physical_keys(self):
         for keycodes, down, keypad_enter, home, right_ctrl, left_super in (

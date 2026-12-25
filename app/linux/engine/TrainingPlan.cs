@@ -55,7 +55,7 @@ internal sealed partial class PracticeService
                         _ => Text(message, "layout") == "EN" ? "EN" : "RU"
                     };
                     if (mode == "CodeAssist") pin.CodeLibrary = PythonCompletion.Library(p.TypingCodeLibrary);
-                    else
+                    else if (!NavigationPractice.IsMode(mode))
                     {
                         pin.TrueType = Flag(message, "trueType");
                         pin.Exam = !pin.TrueType && Flag(message, "exam");

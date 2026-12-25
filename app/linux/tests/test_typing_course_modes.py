@@ -54,6 +54,48 @@ class CourseModes(unittest.TestCase):
         self.assertEqual(s["progressDone"], 2)
         self.engine.call("typing-stop", layout=s["wantedLayout"])
 
+    def test_shorts_navigation_modes(self):
+        self.platform = "linux"
+        for self.layout in ("EN", "RU"):
+            temp, env = self.temp_profile()
+            with temp, env:
+                self.open_engine()
+                try:
+                    for mode in ("ShortsArrows", "ShortsNavigation"):
+                        run = self.start(mode)
+                        self.assertTrue(run["logicalNavigation"])
+                        self.assertGreaterEqual(run["progressTotal"], 350)
+                        self.assertLessEqual(run["progressTotal"], 550)
+                        arrows = dict.fromkeys(("Up", "Down", "Left", "Right"), 0)
+                        first = run["expected"]
+                        wrong = "Right" if first != "Right" else "Left"
+                        miss = transitions("typing-physical", wrong, lambda op, **args:
+                            self.engine.call(op, layout=self.layout, **args))
+                        self.assertEqual((miss["progressDone"], miss["errors"]), (0, 0))
+                        while not run["finished"]:
+                            old = run
+                            if old["expectedKind"] == "command":
+                                if old["expected"] in arrows:
+                                    arrows[old["expected"]] += 1
+                                fake = self.engine.call("typing-key", text="x", layout=self.layout)
+                                self.assertEqual(fake["progressDone"], old["progressDone"])
+                            run = self.advance(old)
+                            self.assertEqual(run["progressDone"], old["progressDone"] + 1)
+                            if mode == "ShortsNavigation" and not run["finished"]:
+                                previous, current = old["navigation"], run["navigation"]
+                                if old["expected"] == "Backspace":
+                                    line = "first" if previous["row"] == 0 else "second"
+                                    self.assertEqual(len(current[line]), len(previous[line]) - 1)
+                                    self.assertEqual(current["column"], previous["column"] - 1)
+                                elif old["expected"] in arrows:
+                                    self.assertEqual((current["first"], current["second"]),
+                                                     (previous["first"], previous["second"]))
+                        self.assertTrue(all(arrows.values()), arrows)
+                        if mode == "ShortsArrows":
+                            self.assertLessEqual(max(arrows.values()) - min(arrows.values()), 1)
+                finally:
+                    self.engine.close()
+
     def test_bilingual_practice_requires_switches_and_tracks_a_whole_attempt(self):
         mode = "Bilingual"
         for self.platform, self.layout, other in (("linux", "EN", "RU"), ("windows", "RU", "EN")):
