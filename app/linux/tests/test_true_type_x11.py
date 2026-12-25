@@ -231,14 +231,76 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("LShift+Right")
         file = view.state["files"][0]
         assert abs(file["anchor"] - file["caret"]) == 1
-        assert view.editor.get_buffer().get_has_selection()
+        # The existing Live editor paints the engine selection via a GTK
+        # text tag, deliberately not via the desktop primary clipboard.
+        buffer = view.editor.get_buffer()
+        selection_tag = buffer.get_tag_table().lookup("exercise-selection")
+        assert selection_tag is not None
+        a, b = sorted((file["anchor"], file["caret"]))
+        assert buffer.get_iter_at_mark(buffer.get_insert()).get_offset() == file["caret"]
+        assert all(buffer.get_iter_at_offset(i).has_tag(selection_tag) == (a <= i < b)
+                   for i in range(len(file["text"])))
+        assert not buffer.get_has_selection(), "exercise selection must stay out of PRIMARY"
         yield from self.landmark("navigation-course-selection")
         yield from self.chord("LShift+Right")
         assert view.state["solved"] == 9
         yield from self.chord("Esc")
         assert view.state["paused"]
         yield from self.landmark("navigation-course-pause")
-        print("PASS native navigation course: caret positions and GTK selection", flush=True)
+        yield from self.chord("Enter")
+        assert not view.state["paused"]
+
+        # Complete every remaining goal with real keyboard input, including
+        # edits in the actual GTK editor and the unguided final block.
+        while not view.state["finished"]:
+            state = view.state
+            goal = state["navigationTarget"]
+            before = state["solved"]
+            a, b = goal["start"], goal["end"]
+            file = state["files"][0]
+            if goal["exam"]:
+                assert not state["hint"], state
+            if goal["kind"] == "cursor":
+                for _ in range(len(file["text"]) + 1):
+                    if view.state["solved"] != before:
+                        break
+                    at = view.state["files"][0]["caret"]
+                    yield from self.chord("Right" if at < a else "Left")
+                assert view.state["solved"] == before + 1
+                continue
+            for _ in range(len(file["text"]) + 1):
+                at = view.state["files"][0]["caret"]
+                if at == a:
+                    break
+                yield from self.chord("Right" if at < a else "Left")
+            assert view.state["files"][0]["caret"] == a
+            for _ in range(b - a):
+                yield from self.chord("LShift+Right")
+            if goal["kind"] == "selection":
+                assert view.state["solved"] == before + 1
+                continue
+            assert view.state["solved"] == before
+            replacement = ("total" if "total" in state["task"] else
+                           "quick" if "quick" in state["task"] else
+                           "return" if "ключевом" in state["task"] else "")
+            if replacement:
+                for char in replacement:
+                    yield from self.chord(char.upper())
+            else:
+                yield from self.chord("Backspace")
+            expected = file["text"][:a] + replacement + file["text"][b:]
+            assert view.state["files"][0]["text"] == expected
+            actual = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+            assert actual == expected
+            if before == 13:
+                yield from self.landmark("navigation-course-edit")
+            yield from self.chord("Enter")
+            assert view.state["solved"] == before + 1
+        assert view.state["solved"] == 20
+        assert view.state["report"]["navigation"]["edits"] == 5
+        assert view.state["report"]["navigation"]["editAccuracy"] == 100
+        yield from self.landmark("navigation-course-result")
+        print("PASS native navigation course: 20 goals, caret, painted GTK selection, edit and exam", flush=True)
 
     def rename_command(self):
         name = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту"
