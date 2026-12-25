@@ -209,7 +209,7 @@ namespace TouchTypingStudio
                 start.IsEnabled = ready;
                 AutomationProperties.SetName(start, "Начать " + title);
                 launch.Children.Add(start);
-                if (kind == "typing" && mode is not ("CodeAssist" or "ShortsArrows" or "ShortsNavigation"))
+                if (kind == "typing" && mode != "CodeAssist" && mode != "ShortsArrows" && mode != "ShortsNavigation")
                     launch.Children.Add(PlanAction("True Type", "true-" + i, delegate {
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), false, true);

@@ -615,7 +615,7 @@ namespace TouchTypingStudio
             Action describe = delegate {
                 int index = Math.Max(0, typingCycles.SelectedIndex);
                 string mode = Get(typingSelect);
-                typingExamToggle.IsEnabled = mode is not ("CodeAssist" or "ShortsArrows" or "ShortsNavigation");
+                typingExamToggle.IsEnabled = mode != "CodeAssist" && mode != "ShortsArrows" && mode != "ShortsNavigation";
                 if (!typingExamToggle.IsEnabled) typingExamToggle.IsChecked = false;
                 if (index == 5 && typingExamToggle.IsChecked == true) index = 0;
                 settingsTitle.Text = "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
@@ -889,7 +889,7 @@ namespace TouchTypingStudio
             bool trueType = false, string editorButton = null, double editorScroll = 0, string repeatSource = "")
         {
             if (IsShortcutTypingMode(mode) || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
-            if (mode is "CodeAssist" or "ShortsArrows" or "ShortsNavigation") examMode = trueType = false;
+            if (mode == "CodeAssist" || mode == "ShortsArrows" || mode == "ShortsNavigation") examMode = trueType = false;
             var origin = center.Content as ScrollViewer;
             bool rememberOrigin = repeatSource.Length == 0 && (editorButton != null || origin != null);
             string originPage = editorButton == null ? page : EditorPage;
