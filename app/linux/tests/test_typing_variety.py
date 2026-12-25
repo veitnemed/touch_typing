@@ -90,11 +90,28 @@ class TypingVariety(unittest.TestCase):
                 self.assertEqual(fixed[0], fixed[1], "An explicitly selected round must stay stable")
 
     def test_new_attempts_across_primary_modes_lessons_and_exams(self):
-        for mode in ("Russian", "English"):
-            state = self.engine.call("typing-start", mode=mode)
-            self.engine.call("typing-key", text=state["after"][0])
-            self.engine.call("typing-key", text="1")
-            self.engine.call("typing-stop")
+        # Weak practice requires a saved letter error in the actual language.
+        # An arbitrary unseeded opening could place the only miss on a
+        # space/punctuation mark and yield no usable word-review evidence.
+        for mode, layout in (("Russian", "RU"), ("English", "EN")):
+            state = self.engine.call("typing-start", mode=mode, seed=13, layout=layout)
+            state = self.engine.call("typing-key", text=state["after"][0], layout=layout)
+            self.assertEqual(state["progressDone"], 1)
+            for _ in range(20):
+                if state["after"][0].isalpha() and state["after"][0].islower():
+                    break
+                state = self.engine.call("typing-key", text=state["after"][0], layout=layout)
+            else:
+                self.fail(f"No letter in the seeded opening of {mode}")
+            before = state["progressDone"]
+            expected = state["after"][0]
+            state = self.engine.call("typing-key", text="1", layout=layout)
+            self.assertEqual((state["progressDone"], state["errors"]), (before, 1))
+            state = self.engine.call("typing-key", text=expected, layout=layout)
+            self.assertEqual(state["progressDone"], before + 1)
+            self.engine.call("typing-stop", layout=layout)
+            review = self.engine.call("typing-start", mode="Weak" + layout, seed=13, layout=layout)
+            self.assertTrue(review["after"], mode)
 
         groups = {}
         for entry in self.catalog["modes"]:
