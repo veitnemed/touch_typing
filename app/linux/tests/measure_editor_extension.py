@@ -20,7 +20,8 @@ ABILITY = "Смена активного примера"
 
 
 def append_trainer(folder):
-    end = "    ];\n\n    internal static IEnumerable<EditorLesson>"
+    # Insert inside the registered Live workshop array, before the independent navigation lesson.
+    end = "    ];\n\n    private static readonly EditorLesson NavigationLesson"
     extra = '''        Workshop("editor-extra", "Два блока", "Смените активный блок.", "Ctrl+L · Ctrl+/",
             "Готово", "Оба блока изменены",
             new(EditorExercise.Comments, "Проверка пробного блока", LiveSkillMap.Select,
