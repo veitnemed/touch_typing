@@ -206,6 +206,40 @@ class TrueTypeWindow(NativeMixed):
             yield from self.chord("Alt+2")
         print("PASS GTK short words/arrows and real navigation editing", flush=True)
 
+    def native_navigation_editor(self):
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.os_layout("EN")
+        yield from self.activate_button(self.navigation_text_card)
+        view = self.selection
+        assert view and view.state["lessonId"] == "navigation-text"
+        assert view.editor.get_mapped()
+        yield from self.landmark("navigation-course-cursor")
+        # Reach the first selection task by any native arrow path. State is
+        # only observed; text and cursor are not injected.
+        for _ in range(160):
+            if view.state["solved"] == 8: break
+            target = view.state["navigationTarget"]
+            before = view.state["solved"]
+            file = view.state["files"][0]
+            key = "Right" if file["caret"] < target["start"] else "Left"
+            yield from self.chord(key)
+            assert view.state["solved"] == before or view.state["solved"] == before + 1
+        assert view.state["solved"] == 8
+        target = view.state["navigationTarget"]
+        assert target["kind"] == "selection"
+        yield from self.chord("LShift+Right")
+        file = view.state["files"][0]
+        assert abs(file["anchor"] - file["caret"]) == 1
+        assert view.editor.get_buffer().get_has_selection()
+        yield from self.landmark("navigation-course-selection")
+        yield from self.chord("LShift+Right")
+        assert view.state["solved"] == 9
+        yield from self.chord("Esc")
+        assert view.state["paused"]
+        yield from self.landmark("navigation-course-pause")
+        print("PASS native navigation course: caret positions and GTK selection", flush=True)
+
     def rename_command(self):
         name = "Отменить последнее изменение в текущем документе и вернуться к исходному тексту"
         yield from self.chord("Alt+6")
@@ -243,10 +277,10 @@ class TrueTypeWindow(NativeMixed):
         yield from self.os_layout("EN")
         yield from self.recall_commands()
         yield from self.named_category_previews()
-        yield from self.native_navigation_modes()
         yield from self.os_layout("RU")
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
+        for _ in range(8): yield
         self.header_layout()
         modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist", "ShortsArrows", "ShortsNavigation"}
         assert modes == set(self.true_type_buttons)
@@ -450,6 +484,10 @@ class TrueTypeWindow(NativeMixed):
                               "editor Finish did not restore the initiating True Type button")
         print("PASS centered two-row controls, True Type cards, real red glyph, bounded input, editing, retry and finish origins",
               flush=True)
+
+        yield from self.native_navigation_modes()
+        yield from self.native_navigation_editor()
+
 
 
 if __name__ == "__main__":

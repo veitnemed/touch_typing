@@ -32,7 +32,7 @@ internal sealed partial class PracticeService
             string kind = Text(message, "kind");
             string mode = Bounded(Text(message, "mode"), 256, "Выберите упражнение.");
             string title = Bounded(Text(message, "title"), 512, "Укажите название.");
-            if (kind is not ("typing" or "command" or "preset"))
+            if (kind is not ("typing" or "command" or "preset" or "navigation") || kind == "navigation" && mode != NavigationTextProject.LessonId)
                 throw new ArgumentException("Неизвестный вид тренировки.");
             int level = Number(message, "level"), count = Number(message, "count");
             if (kind == "command" && (level is < 0 or > 3 || count is not (10 or 20 or 30 or 40)))
@@ -64,6 +64,7 @@ internal sealed partial class PracticeService
                     }
                 }
                 else if (kind == "command") { pin.Level = level; pin.Volume = count; }
+                else if (kind == "navigation") pin.Volume = EditorProject.Total;
                 else pin.Volume = ValidPresetLength(p.ShortcutPresetSessionLength)
                     ? p.ShortcutPresetSessionLength : DefaultPresetLength;
                 NormalizeCards(p);
@@ -86,7 +87,7 @@ internal sealed partial class PracticeService
                 {
                     var pin = list[index];
                     int value = Number(message, "level", -1);
-                    if (pin.Kind == "preset" || value < 0 || value > (pin.Kind == "command" ? 3 : 2))
+                    if (pin.Kind is "preset" or "navigation" || value < 0 || value > (pin.Kind == "command" ? 3 : 2))
                         throw new ArgumentException("Недоступная сложность.");
                     pin.Level = value;
                     pin.Key = CardKey(pin);

@@ -21,6 +21,7 @@ internal sealed partial class SelectionTraining
 
     internal override void Demonstrate(LivePreview demo, int progress)
     {
+        if (Project is NavigationTextProject) return;
         if (Project is DiagnosticProject diagnostic)
         {
             diagnostic.Demonstrate(demo);

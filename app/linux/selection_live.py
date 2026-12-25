@@ -1815,7 +1815,7 @@ class SelectionLive(Gtk.Box):
             self.render(self.state)
 
     def start(self):
-        payload = {"practiceSeconds": getattr(self.host, "live_practice_seconds", 600)}
+        payload = {"practiceSeconds": 0 if self.lesson_id == "navigation-text" else getattr(self.host, "live_practice_seconds", 600)}
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         if self.desktop_profile is not None:
             payload.update(id=self.lesson_id, desktopProfile=self.desktop_profile)
@@ -2007,6 +2007,8 @@ class SelectionLive(Gtk.Box):
         if not self.state:
             return True
         if key == "F7":
+            if self.lesson_id == "navigation-text":
+                return True
             if key not in self.ui_keys:
                 self.ui_keys.add(key)
                 self.demo.toggle()
@@ -2091,7 +2093,7 @@ class SelectionLive(Gtk.Box):
             # Only these two fields accept text. Ctrl shortcuts still use the
             # physical position even when the desktop has switched languages.
             if keyval is not None and (self.state.get("picker") is not None or
-                                       self.state.get("lessonId") == "diagnostics" or
+                                       self.state.get("lessonId") in ("diagnostics", "navigation-text") or
                                        isinstance(self.state.get("notebook"), dict)):
                 code = Gdk.keyval_to_unicode(keyval)
                 self.send("selection-key", key=key, pressed=True, repeat=repeat,
@@ -2165,6 +2167,13 @@ class SelectionLive(Gtk.Box):
             focus = str((state.get("cue") or {}).get("focus") or "")
             task = instruction_with_focus(task, focus)
             self.task.set_label(task)
+            if state.get("navigation"):
+                nav = state["navigation"]
+                self.practice_status.set_label(f'Задание {state["solved"] + 1}/{state["total"]} · '
+                                               f'Движений: {nav["actions"]} · '
+                                               f'Ошибок: {state["errors"]}' +
+                                               (' · Экзамен без подсказок' if nav["exam"] else ''))
+                self.practice_status.set_visible(not paused and not finished)
             if state.get("wrong"):
                 self.task.add_css_class("selection-wrong")
             else:
@@ -2671,11 +2680,18 @@ class SelectionLive(Gtk.Box):
         shown_accuracy = "< 100%" if errors and accuracy >= 99.95 else format_accuracy(accuracy)
         accuracy_box = box(Gtk.Orientation.VERTICAL, 0)
         accuracy_box.append(text(shown_accuracy, "live-practice-accuracy"))
-        accuracy_box.append(text("Точность", "live-practice-metric-label"))
+        accuracy_box.append(text("Точность выполнения", "live-practice-metric-label"))
         facts = box(Gtk.Orientation.VERTICAL, 4, "live-practice-facts")
         if errors: facts.append(text(f"Ошибок: {errors}", "live-practice-result-copy"))
         if report.get("seconds"):
             facts.append(text("Время: " + f"{report['seconds']:.1f}".replace(".", ",") + " с", "live-practice-result-copy"))
+        nav = report.get("navigation")
+        if nav:
+            facts.append(text(f'Навигационных действий: {nav["actions"]}', "live-practice-result-copy"))
+            facts.append(text(f'Ошибки перемещения: {nav["movementErrors"]} · выделения: {nav["selectionErrors"]}', "live-practice-result-copy"))
+            facts.append(text(f'Правок: {nav["edits"]} · ошибок: {nav["editingErrors"]}', "live-practice-result-copy"))
+            if nav.get("editAccuracy") is not None:
+                facts.append(text(f'Точность отправленных правок: {nav["editAccuracy"]:.0f}%', "live-practice-result-copy"))
         metrics.append(accuracy_box); metrics.append(facts)
         self.panel.append(metrics)
         actions = row(8, "workshop-report-actions")
@@ -2688,7 +2704,7 @@ class SelectionLive(Gtk.Box):
             bind_name(next_button, next_name)
             actions.append(next_button)
         actions.append(self.view_signals.button("Повторить", self.restart, *(("workshop-repeat",) if next_lesson else ("reference-primary",))))
-        actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate("selection-catalog"), "workshop-repeat"))
+        actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate("plan" if self.lesson_id == "navigation-text" and getattr(self.host, "plan_pin", None) else "typing" if self.lesson_id == "navigation-text" else "selection-catalog"), "workshop-repeat"))
         self.panel.append(actions)
         if projects:
             self.panel.append(text("ПРОЕКТЫ", "workshop-section"))

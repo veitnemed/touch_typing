@@ -33,6 +33,7 @@ internal sealed partial class PracticeService
             throw new ArgumentException("Выберите одно задание или десять минут.");
         int? seed = verifyInputs && message.TryGetProperty("seed", out _) ? Number(message, "seed") : null;
         string id = Text(message, "id");
+        if (id == NavigationTextProject.LessonId) duration = 0;
         bool windows = RequestedDesktop(message) == "windows";
         // Look up a validated card before replacing any active workspace.
         bool story = Broadcast.Owns(id);
@@ -132,7 +133,7 @@ internal sealed partial class PracticeService
         else
         {
             var lesson = EditorLesson.Find(id);
-            var projects = liveDeck.Deal(lesson, windows, next, adaptation);
+            var projects = liveDeck.Deal(lesson, windows, next, adaptation, profile);
             previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
         }
     }

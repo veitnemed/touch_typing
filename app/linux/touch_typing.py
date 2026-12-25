@@ -2256,20 +2256,20 @@ class Studio(Gtk.Application):
         for i, pin in enumerate(pins):
             kind, mode = pin["kind"], pin["mode"]
             source = (available if kind == "preset" else skills).get(mode)
-            title = pin["title"] if kind == "typing" else (source or {}).get("title")
+            title = pin["title"] if kind in ("typing", "navigation") else (source or {}).get("title")
             label = title or pin["title"]
             coding = mode in (*PYTHON_PRACTICE_MODES, "GitBasics", "GitAdvanced")
-            category = "КОД" if coding else "ПЕЧАТЬ" if kind == "typing" else "КЛАВИШИ"
+            category = "КОД" if coding else "НАВИГАЦИЯ" if kind == "navigation" else "ПЕЧАТЬ" if kind == "typing" else "КЛАВИШИ"
             badge = text(f"{i+1:02}  {category}", "plan-kicker")
             head = add(row(5), expand(badge))
-            if kind != "preset":
+            if kind not in ("preset", "navigation"):
                 choices = PYTHON_LEVELS if kind == "typing" else ("Авто", *PYTHON_LEVELS)
                 level = bind_name(dropdown(choices), "Сложность · " + label)
                 level.set_selected(pin["level"])
                 level.connect("notify::selected", lambda w, _, k=pin["key"]: self.change_plan_level(k, w.get_selected()))
                 head.append(level)
             else:
-                head.append(text("Набор", "plan-kicker"))
+                head.append(text("Курс" if kind == "navigation" else "Набор", "plan-kicker"))
             actions = {}
             self.plan_actions.append(actions)
             foot = row(5)
@@ -2305,7 +2305,9 @@ class Studio(Gtk.Application):
             detail = text(" · ".join(filter(None, parts)) if title else "Недоступно в каталоге", "plan-info")
             detail.set_ellipsize(Pango.EllipsizeMode.END)
             detail.set_tooltip_text(detail.get_label())
-            if coding:
+            if kind == "navigation":
+                graphic = add(box(Gtk.Orientation.VERTICAL, 5, "plan-editor"), text("01  →  20", "plan-kicker"), text("value│ + result", "plan-code"))
+            elif coding:
                 sample = "git status" if mode.startswith("Git") else "cfg.fs = 8800"
                 graphic = add(box(Gtk.Orientation.VERTICAL, 5, "plan-editor"), text("●  ●  ●", "plan-kicker"),
                               text("01   " + sample, "plan-code"))
@@ -2349,6 +2351,10 @@ class Studio(Gtk.Application):
 
     def launch_pin(self, pin, *, names_only=False):
         mode = pin["mode"]
+        if pin["kind"] == "navigation":
+            self.open_navigation_text()
+            self.plan_pin = pin
+            return
         if pin["kind"] == "typing":
             self.typing_choice = mode
             self.navigate("typing")
@@ -2459,7 +2465,10 @@ class Studio(Gtk.Application):
             info = catalog.get("selection") or {}
             allowed = any(lesson.get("id") == selection_id and lesson.get("available")
                           for lesson in info.get("lessons", (info,)))
-            if selection_id == "night-express":
+            if selection_id == "navigation-text":
+                allowed = True
+                code_available = True
+            elif selection_id == "night-express":
                 allowed = bool((info.get("mission") or {}).get("available"))
             elif selection_id.startswith("field-night-"):
                 allowed = any(item.get("id") == selection_id and item.get("available")
@@ -5224,7 +5233,59 @@ class Studio(Gtk.Application):
                 section = add(box(gap=7), text(group["title"], "typing-section-title"))
                 if group["id"] == "code":
                     section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
+                if group["id"] == "navigation":
+                    card = self.navigation_text_card = button("Навигация и редактирование текста", self.open_navigation_text, "reference-primary")
+                    card.set_tooltip_text("20 интерактивных задач на курсор, выделение и редактирование. Итоговый экзамен.")
+                    settings = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
+                    pin = button("+", lambda: self.pin_exercise("navigation", "navigation-text", "Навигация и редактирование текста"), "plan-mini")
+                    pin.set_tooltip_text("Добавить в «Мой план»")
+                    section.append(add(row(8), expand(card), settings, pin))
                 content.append(add(section, self.typing_card_grid(items, len(items))))
+
+    def open_navigation_text(self):
+        self.selection_module = "code"
+        self.live_practice_seconds = 0
+        self.navigate("selection-live", selection_id="navigation-text")
+
+    def navigation_settings_dialog(self):
+        result = self.call("navigation-settings")
+        if not result:
+            return
+        dialog = Gtk.Window(title="Навигационный слой", transient_for=self.window, modal=True)
+        dialog.set_default_size(760, 550)
+        body = box(gap=10)
+        body.set_margin_top(16); body.set_margin_bottom(16)
+        body.set_margin_start(16); body.set_margin_end(16)
+        body.append(text("Названия и сочетания навигации", "journey-section-title"))
+        body.append(text("Caps Lock обычно преобразуется ремаппером в логическое событие. Обозначение подсказки и фактическое событие задаются отдельно. Системные параметры не меняются.", "muted", wrap=True))
+        grid = Gtk.Grid(column_spacing=8, row_spacing=6)
+        for i, caption in enumerate(("Название", "Подсказка", "Событие", "")):
+            grid.attach(text(caption, "muted"), i, 0, 1, 1)
+        status = text("", "muted", wrap=True)
+        for i, item in enumerate(result["bindings"], 1):
+            fields = []
+            for j, key in enumerate(("name", "label", "event")):
+                entry = Gtk.Entry(text=item[key])
+                entry.set_max_length(80 if j == 0 else 40)
+                entry.set_hexpand(j == 0)
+                entry.set_width_chars(12 if j else 24)
+                grid.attach(entry, j, i, 1, 1)
+                fields.append(entry)
+            def save(binding=item["id"], entries=fields):
+                name, label, event = [field.get_text() for field in entries]
+                updated = self.call("navigation-settings", action="save", id=binding, name=name, label=label, event=event)
+                status.set_label("Сохранено" if updated else "Проверьте сочетание: " + self.banner.get_label())
+            grid.attach(button("Сохранить", save, "reference-quiet"), 3, i, 1, 1)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(grid); scroll.set_vexpand(True)
+        body.append(scroll); body.append(status)
+        def reset():
+            if self.call("navigation-settings", action="reset"):
+                dialog.close()
+                self.navigation_settings_dialog()
+        body.append(add(row(8), button("Сбросить", reset, "reference-quiet"), button("Закрыть", dialog.close, "reference-primary")))
+        dialog.set_child(body)
+        dialog.present()
 
     @staticmethod
     def typing_exam_requirements(exam, separator="  ·  "):

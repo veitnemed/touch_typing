@@ -80,6 +80,14 @@ namespace TouchTypingStudio
         public bool TrueType { get; set; }
     }
 
+    public sealed class NavigationBinding
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Label { get; set; }
+        public string Event { get; set; }
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -87,6 +95,8 @@ namespace TouchTypingStudio
 
         public SelectionRecord SelectionBest;
         public SelectionRecord AssemblyBest;
+        public List<NavigationBinding> NavigationBindings = new List<NavigationBinding>();
+        public bool ShouldSerializeNavigationBindings() { return NavigationBindings != null && NavigationBindings.Count > 0; }
         public List<EditorLessonRecord> EditorLessonBests = new List<EditorLessonRecord>();
         public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
         public List<LiveSkillRecord> LiveSkills = new List<LiveSkillRecord>();

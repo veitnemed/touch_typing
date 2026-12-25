@@ -124,6 +124,7 @@ internal sealed partial class PracticeService
             mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
             review?.Run.SetGuide(profile.RightHandChord, alt, windows);
         }
+        if (command == "navigation-settings") return NavigationSettings(message);
         if (command.StartsWith("selection-", StringComparison.Ordinal)) return SelectionCommand(message, command);
         if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
             !LegacyTraining)

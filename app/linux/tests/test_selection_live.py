@@ -93,6 +93,93 @@ class EditorCase(unittest.TestCase):
 
 
 class SelectionTests(EditorCase):
+    def test_navigation_workshop_accepts_alternative_routes_and_exact_edits(self):
+        def start():
+            return self.engine.call("selection-start", id="navigation-text", seed=13, verifyClock=True)
+        s = start()
+        self.assertIn("Caps + L", s["hint"])
+        self.assertEqual(s["total"], 20)
+        blocked = self.tap("Left")
+        self.assertEqual((blocked["solved"], blocked["navigation"]["movementErrors"]), (0, 1))
+        self.assertFalse(blocked["navigationTarget"]["exam"])
+        # An alternative route via the end of the document is also valid.
+        s = self.tap("LCtrl", "End")
+        while s["solved"] == 0:
+            s = self.tap("Left")
+        self.assertEqual(s["solved"], 1)
+        while not s["finished"]:
+            self.advance(100)
+            done, target = s["solved"], s["navigationTarget"]
+            if target["exam"]:
+                self.assertEqual(s["hint"], "")
+                self.assertEqual(self.tap("F1")["hint"], "")
+            a, b = target["start"], target["end"]
+            file = s["files"][0]
+            if target["kind"] == "cursor":
+                while s["solved"] == done:
+                    s = self.tap("Right" if s["files"][0]["caret"] < a else "Left")
+                continue
+            while s["files"][0]["caret"] != a:
+                s = self.tap("Right" if s["files"][0]["caret"] < a else "Left")
+            # In another selection exercise, use word movement instead of individual characters.
+            if target["kind"] == "selection" and file["text"][a:b].isalpha() and b-a == 5:
+                s = self.tap("LCtrl", "LShift", "Right")
+            else:
+                for _ in range(b-a):
+                    s = self.tap("LShift", "Right")
+            if target["kind"] == "selection":
+                self.assertEqual(s["solved"], done + 1)
+                continue
+            self.assertEqual(s["solved"], done)
+            # Wrong content cannot pass just by pressing Enter.
+            wrong = self.tap("Enter")
+            self.assertEqual(wrong["solved"], done)
+            replacement = ("total" if "total" in s["task"] else "quick" if "quick" in s["task"] else
+                           "return" if "ключевом" in s["task"] else "")
+            if not replacement:
+                s = self.tap("Backspace")
+            else:
+                for c in replacement:
+                    s = self.engine.call("selection-key", key=c.upper(), pressed=True, character=c)
+                    s = self.engine.call("selection-key", key=c.upper(), pressed=False, character="")
+            s = self.tap("Enter")
+            self.assertEqual(s["solved"], done + 1, s)
+        report = s["report"]
+        self.assertEqual(report["navigation"]["edits"], 5)
+        self.assertEqual(report["navigation"]["submitted"], 10)
+        self.assertEqual(report["navigation"]["editAccuracy"], 50)
+        self.assertTrue(report["saved"])
+        self.assertGreater(report["navigation"]["actions"], 20)
+
+    def test_navigation_plan_pin_is_finite_and_valid(self):
+        plan = self.engine.call("training-plan", action="pin", kind="navigation", mode="navigation-text",
+                                title="Навигация и редактирование текста")
+        pin = plan["pins"][0]
+        self.assertEqual((pin["kind"], pin["volume"]), ("navigation", 20))
+        self.assertFalse(pin["exam"])
+        with self.assertRaises(EngineError):
+            self.engine.call("training-plan", action="level", key=pin["key"], level=2)
+        with self.assertRaises(EngineError):
+            self.engine.call("training-plan", action="pin", kind="navigation", mode="bad", title="bad")
+        self.assertEqual(self.engine.call("training-plan", action="remove", key=pin["key"])["pins"], [])
+
+    def test_navigation_bindings_are_local_and_remembered(self):
+        initial = self.engine.call("navigation-settings")["bindings"]
+        self.assertEqual(len(initial), 10)
+        result = self.engine.call("navigation-settings", action="save", id="right",
+                                  name="Моё вправо", label="Caps + L", event="Ctrl+D")
+        self.assertEqual(next(row for row in result["bindings"] if row["id"] == "right")["event"], "Ctrl+D")
+        with self.assertRaises(EngineError):
+            self.engine.call("navigation-settings", action="save", id="left", name="Неверно", label="Ctrl+D", event="Ctrl+D")
+        self.engine.close()
+        self.engine = self.open()
+        s = self.engine.call("selection-start", id="navigation-text", seed=13)
+        self.assertIn("Моё вправо", s["hint"])
+        s = self.tap("LCtrl", "D")
+        self.assertEqual(s["files"][0]["caret"], 1)
+        # Native arrows remain a valid alternative.
+        self.assertEqual(self.tap("Right")["files"][0]["caret"], 2)
+
     def test_archive_flag_cannot_open_an_ordinary_profile(self):
         with patch.dict(os.environ, GITHUB_ACTIONS="true", TOUCH_TYPING_QA_LEGACY_LIVE="1",
                         XDG_DATA_HOME=str(self.data), NABIRASHKA_UPDATE_OFFLINE="1", NABIRASHKA_DEV_PROFILE=""):

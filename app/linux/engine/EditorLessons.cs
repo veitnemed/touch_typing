@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal enum EditorExercise { Assembly, Cells, Definitions, Comments, Diagnostics, Search }
+internal enum EditorExercise { Assembly, Cells, Definitions, Comments, Diagnostics, Search, Navigation }
 
 internal sealed record EditorDrill(EditorExercise Exercise, string Skill, LiveAbility First, LiveAbility Second)
 {
@@ -53,9 +53,14 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             new(EditorExercise.Search, "Открытие файла по имени", LiveSkillMap.QuickFile, new("open-match", "Открытие из результатов"))),
     ];
 
+    private static readonly EditorLesson NavigationLesson =
+        Workshop(NavigationTextProject.LessonId, "Навигация и редактирование текста", "Курсор, выделение и исправление текста с навигационным слоем Caps Lock.", "Caps + IJKL · RT · FG · UO",
+            "Навигация проверена", "20 целей выполнены; экзамен пройден без подсказок.",
+            new(EditorExercise.Navigation, "Навигация по тексту", LiveSkillMap.Text, LiveSkillMap.Select));
+
     internal static IEnumerable<EditorLesson> Training => All;
 
-    internal static EditorLesson Find(string id) => string.IsNullOrEmpty(id) ? All[0] :
+    internal static EditorLesson Find(string id) => id == NavigationTextProject.LessonId ? NavigationLesson : string.IsNullOrEmpty(id) ? All[0] :
         Array.Find(All, lesson => lesson.Id == id) ?? throw new InvalidOperationException("Эта тренировка пока закрыта.");
 
     internal static object Catalog(StudioProfile profile, string environment) =>
@@ -69,6 +74,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     internal object Next()
     {
+        if (Id == NavigationTextProject.LessonId) return null;
         int next = Array.IndexOf(All, this) + 1;
         return next < All.Length ? new { All[next].Id, All[next].Title } : null;
     }
@@ -170,9 +176,15 @@ internal sealed class EditorDeck(Random random)
         return file;
     }
 
-    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation)
+    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation, StudioProfile profile = null)
     {
         var exercise = lesson.Drill.Exercise;
+        if (exercise == EditorExercise.Navigation)
+        {
+            int navSeed = random.Next();
+            var bindings = NavigationBindings.Read(profile ?? new StudioProfile());
+            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings)).ToArray(); };
+        }
         if (exercise == EditorExercise.Assembly)
         {
             var pieces = scripts.Deal();

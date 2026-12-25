@@ -135,10 +135,11 @@ namespace TouchTypingStudio
                 string kind = pin.S("kind"), mode = pin.S("mode");
                 int level = pin.I("level"), volume = pin.I("volume");
                 var source = (kind == "preset" ? presets : skills).FirstOrDefault(x => x.S("id") == mode);
-                bool ready = kind == "typing" || source != null;
+                bool ready = kind == "typing" || kind == "navigation" || source != null;
                 string title = (source == null ? pin.S("title") : source.S("title"));
                 string description = kind == "preset" ? "Набор · " + volume : "Команда · " +
                     (level == 0 ? "Авто" : PythonDifficultyNames[level-1]) + " · " + volume;
+                if (kind == "navigation") description = "Навигация · 20 заданий";
                 if (kind == "typing")
                     description = "Печать · " + (mode == "CodeMixed" ? "RU / EN" : pin.S("layout")) + " · " + PythonDifficultyNames[level] +
                         (volume == 5 ? " · без лимита" : " · " + (volume+1) + " цикл.") +
@@ -166,7 +167,7 @@ namespace TouchTypingStudio
                     DockPanel.SetDock(move, Dock.Right);
                     (action == "remove" ? header : actions).Children.Add(move);
                 }
-                if (kind != "preset")
+                if (kind != "preset" && kind != "navigation")
                 {
                     var choices = kind == "typing" ? PythonDifficultyNames : new[] { "Авто" }.Concat(PythonDifficultyNames).ToArray();
                     var picker = Select("Сложность · " + title, choices, level, 114);
@@ -180,7 +181,7 @@ namespace TouchTypingStudio
                     DockPanel.SetDock(picker, Dock.Right);
                     header.Children.Add(picker);
                 }
-                var badge = ReferenceLabel((i+1).ToString("00") + (coding ? "  КОД" : kind == "typing" ? "  ПЕЧАТЬ" : "  КЛАВИШИ"), 11, PlumAccent, true);
+                var badge = ReferenceLabel((i+1).ToString("00") + (coding ? "  КОД" : kind == "typing" ? "  ПЕЧАТЬ" : kind == "navigation" ? "  НАВИГАЦИЯ" : "  КЛАВИШИ"), 11, PlumAccent, true);
                 badge.VerticalAlignment = VerticalAlignment.Center;
                 header.Children.Add(badge);
                 var heading = ReferenceLabel(title, 17, ReferenceText, true);
@@ -203,6 +204,7 @@ namespace TouchTypingStudio
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), pin.B("exam"), pin.B("trueType"));
                     }
+                    else if (kind == "navigation") StartSelection(mode);
                     else if (kind == "preset") StartShortcutPreset(mode, volume);
                     else StartShortcutSeries(new[] { source }, Math.Max(0, level-1), level == 0, false, volume);
                 }, true);
@@ -214,7 +216,7 @@ namespace TouchTypingStudio
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), false, true);
                     }));
-                else if (ready && kind != "typing" && (kind == "preset" || source.B("canRecall")))
+                else if (ready && kind != "typing" && kind != "navigation" && (kind == "preset" || source.B("canRecall")))
                 {
                     var names = NamesButton(kind + ":" + mode, delegate {
                         if (kind == "preset") StartShortcutPreset(mode, volume, true);

@@ -288,7 +288,7 @@ namespace TouchTypingStudio
             }
             // Match shortcuts by key position, but interpret text under the
             // active layout. Never send text from an unrelated lesson.
-            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "run-cells" && selectionState.D("notebook").B("editing") || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
+            bool typing = down && (selectionState.D("picker").Exists || (selectionLessonId == "diagnostics" || selectionLessonId == "navigation-text") || selectionLessonId == "run-cells" && selectionState.D("notebook").B("editing") || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
             Data next;
             if (selectionLessonId.StartsWith("field-"))
             {

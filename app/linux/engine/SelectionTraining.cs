@@ -63,7 +63,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         if (startedProject && !Project.Complete) runningSince = now;
     }
 
-    private bool ShowHint => manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
+    private bool ShowHint => Project is NavigationTextProject nav ? !nav.Exam && nav.Guided && (manualHint ?? true) :
+        manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
 
     internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
@@ -84,7 +85,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var stroke = Stroke(key, character);
         // A held arrow can extend a selection. Never replay a command, submit
         // a result twice, or let a held key leak across a focus boundary.
-        bool repeatEdit = Project is CellProject { Editing: true } && !stroke.Ctrl &&
+        bool repeatEdit = (Project is CellProject { Editing: true } || Project is NavigationTextProject) && !stroke.Ctrl &&
             (stroke.Printable.HasValue || key is "Backspace" or "Delete");
         if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
             !stroke.Motion && !repeatEdit && !(key == "Backspace" && Project is FileSearchProject))) return;
@@ -92,7 +93,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         if (keypadNotice) return;
         if (key == "F1")
         {
-            if (stroke.Bare)
+            if (stroke.Bare && Project is not NavigationTextProject { Exam: true })
             {
                 manualHint = !ShowHint;
                 if (manualHint == true && Hint().Length > 0) Practice?.Assisted();
@@ -114,6 +115,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 runningSince ??= now;
             }
         }
+        if (Project is NavigationTextProject && action.Shortcut != null && !startedProject)
+        { startedProject = true; runningSince ??= now; }
         AfterInput(previousFile, before, action, now);
     }
 
@@ -130,6 +133,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     {
         Track(previousFile, action, now);
         if (before == Project.Solved) return;
+        if (Project is NavigationTextProject) StopRepeats();
         if (taskErrors == 0) bestStreak = Math.Max(bestStreak, ++streak);
         taskErrors = 0;
         manualHint = null;
@@ -214,6 +218,17 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         Saved = true;
     }
 
+    private object NavigationMetrics()
+    {
+        if (Project is not NavigationTextProject) return null;
+        var all = projectsDeck.OfType<NavigationTextProject>();
+        int submitted = all.Sum(p => p.EditSubmissions), correct = all.Sum(p => p.CorrectEdits);
+        return new { actions = all.Sum(p => p.NavigationActions), movementErrors = all.Sum(p => p.MovementErrors),
+            selectionErrors = all.Sum(p => p.SelectionErrors), editingErrors = all.Sum(p => p.EditingErrors),
+            edits = correct, submitted, editAccuracy = submitted == 0 ? (double?)null : 100d * correct / submitted,
+            exam = Project is NavigationTextProject { Exam: true } };
+    }
+
     private object Report()
     {
         var rows = scores.Select(pair => new
@@ -224,7 +239,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         }).ToArray();
         return new
         {
-            accuracy = Accuracy(Solved, errors), errors, seconds = elapsed / 1000d,
+            accuracy = Accuracy(Solved, errors), errors, seconds = elapsed / 1000d, navigation = NavigationMetrics(),
             averageSeconds = elapsed / (1000d * EditorProject.Total), byShortcut = rows,
             weakest = rows.Where(r => r.Errors != 0).OrderBy(r => r.accuracy).Take(3).Select(r => r.label),
             lesson.Headline, outcome = string.Format(lesson.Outcome, Project.Output),
@@ -276,6 +291,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     {
         session, practice = Practice?.View(this, now), title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title, cue = Cue(),
         progressLabel = Project is SelectionEditor ? "вставок" : "шагов",
+        navigation = NavigationMetrics(), navigationTarget = (Project as NavigationTextProject)?.TargetView,
         Project.Active, files = Project.Files.Select(file => file.View), task = Project.Complete ? "Проект готов" : Project.Task,
         scriptTitle = Project.Title, scriptNumber = index + 1, scriptCount = projectsDeck.Length,
         part = Math.Min(Project.Solved + 1, EditorProject.Parts), parts = EditorProject.Parts,

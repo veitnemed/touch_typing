@@ -233,6 +233,13 @@ namespace TouchTypingStudio
                             guide.Margin = new Thickness(0, 0, 0, 8);
                             content.Children.Add(guide);
                         }
+                        if (groupId == "navigation")
+                        {
+                            var navigation = Stack(true);
+                            navigation.Children.Add(ActionButton("Навигация и редактирование текста", delegate { StartSelection("navigation-text"); }, true));
+                            navigation.Children.Add(PinControl("navigation", "navigation-text", "Навигация и редактирование текста"));
+                            content.Children.Add(navigation);
+                        }
                         content.Children.Add(BuildTypingGrid(entries, python));
                     }
                     if (typingRows.Count > 0 && !typingRows.Any(row => row.Mode == Get(typingSelect)))

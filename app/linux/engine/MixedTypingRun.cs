@@ -464,8 +464,9 @@ internal sealed partial class MixedTypingRun
         if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&
             (rightAltMode == "alt" || !atom.Chord.Modifiers.Contains("RAlt")))
             expectedNote = (expectedNote + " " + ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(atom.Chord, rightAltMode == "alt", paired: paired))).Trim();
-        string Display(TypingAtom item, bool isCurrent) => Exam != null && item.Command && !(isCurrent && showGuide)
-            ? "⟦Действие⟧" : item.DisplayFor(WindowsLabels);
+        string Display(TypingAtom item, bool isCurrent) => NavigationPractice.IsMode(Mode) && item.Command
+            ? "⟦" + (item.Value switch { "Left" => "←", "Right" => "→", "Up" => "↑", "Down" => "↓", "Backspace" => "⌫", _ => item.Value }) + "⟧"
+            : Exam != null && item.Command && !(isCurrent && showGuide) ? "⟦Действие⟧" : item.DisplayFor(WindowsLabels);
         int visibleIndex = Position - absoluteOffset;
         string before = (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => Display(a, false)));
         string after = string.Concat(plan.Skip(visibleIndex).Take(75).Select((a, i) => Display(a, i == 0)));

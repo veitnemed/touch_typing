@@ -52,6 +52,28 @@ internal sealed class AssemblyDocument(string name, string text)
         Place(FocusStart + value.Length);
     }
 
+    // Free editing, unlike Insert(), which fills a protected slot.
+    internal bool ReplaceSelection(string value)
+    {
+        int left = Left, right = Right;
+        if (left == right && value.Length == 0) return false;
+        string updated = Text[..left] + value + Text[right..];
+        if (updated.Length > 4096) return false;
+        Text = updated;
+        Place(left + value.Length);
+        return true;
+    }
+
+    internal bool Erase(bool backward)
+    {
+        if (Anchor == Caret)
+        {
+            if (backward && Caret == 0 || !backward && Caret == Text.Length) return false;
+            Place(Caret + (backward ? -1 : 1), true);
+        }
+        return ReplaceSelection("");
+    }
+
     private int Start(int offset) => offset <= 0 ? 0 : Text.LastIndexOf('\n', offset - 1) + 1;
     private int End(int offset)
     {
