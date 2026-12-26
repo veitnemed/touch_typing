@@ -109,7 +109,7 @@ PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 NAVIGATION_TYPING_MODES = {"ShortsArrows", "ShortsNavigation"}
 NAVIGATION_COURSES = {
     "navigation-text": ("Навигация и редактирование текста", "a│bc", "navigationBest", "20 задач на курсор, выделение и редактирование. Итоговый экзамен."),
-    "navigation-switch": ("Переключение: печать и навигация", "Aa ↔", "navigationSwitchBest", "Печать, неожиданная смена цели, редактирование и продолжение текста. 20 задач."),
+    "navigation-switch": ("Переключение: правки и навигация", "Aa ↔", "navigationSwitchBest", "Готовый связный текст: 14 осмысленных замен, навигация, выделение и короткие дополнения. 20 задач."),
 }
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"

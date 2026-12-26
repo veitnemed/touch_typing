@@ -59,9 +59,9 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             new(EditorExercise.Navigation, "Навигация по тексту", LiveSkillMap.Text, LiveSkillMap.Select));
 
     private static readonly EditorLesson NavigationSwitchLesson =
-        Workshop(NavigationTextProject.SwitchLessonId, "Переключение: печать и навигация", "Наберите текст, неожиданно получите цель и продолжите тот же текст.", "Shift · Caps + IJKL",
+        Workshop(NavigationTextProject.SwitchLessonId, "Переключение: правки и навигация", "Готовый документ: 14 смысловых замен, выделение и навигация, четыре коротких дополнения.", "Shift · Caps + IJKL",
             "Переключение проверено", "20 смешанных целей выполнены; экзамен пройден.",
-            new(EditorExercise.Navigation, "Переключение между печатью и навигацией", LiveSkillMap.Text, LiveSkillMap.Select));
+            new(EditorExercise.Navigation, "Переключение между правками и навигацией", LiveSkillMap.Text, LiveSkillMap.Select));
 
     internal static IEnumerable<EditorLesson> Training => All;
 
@@ -86,7 +86,10 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     // The Problems workflow takes a different route through twenty steps.
     // Keep the earlier marker drill's benchmark readable by older clients.
-    private string RecordKey => Id == Diagnostics ? "diagnostics-problems" : Id;
+    // The edit-heavy 3.5.7 course is not comparable to the old copy-heavy
+    // lesson. Leave the old record intact; older builds retain their own best.
+    private string RecordKey => Id == Diagnostics ? "diagnostics-problems" :
+        Id == NavigationTextProject.SwitchLessonId ? "navigation-switch-edits" : Id;
 
     // Keep the 2.8.13 assembly field for compatibility.
     internal SelectionRecord Best(StudioProfile profile)

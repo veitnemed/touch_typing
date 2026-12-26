@@ -44,9 +44,6 @@ def exercise_single_language(app, language):
     def target():
         return state()["navigationTarget"]
 
-    def fragment():
-        return target()["replacementText"] if target()["stage"] == 1 else target()["typingText"]
-
     def verify_document(expected=None):
         file = doc()
         buffer = view.editor.get_buffer()
@@ -67,23 +64,30 @@ def exercise_single_language(app, language):
 
     def stage_display():
         assert view.mixed_goal.get_mapped()
-        phase = {0: "ПЕЧАТЬ", 2: "ПРОДОЛЖЕНИЕ"}.get(target()["stage"],
-                    {"cursor": "НАВИГАЦИЯ", "selection": "ВЫДЕЛЕНИЕ", "text": "ПРАВКА"}.get(target()["kind"]))
+        phase = {"typing": "ПРОДОЛЖЕНИЕ", "cursor": "НАВИГАЦИЯ",
+                 "selection": "ВЫДЕЛЕНИЕ", "text": "ПРАВКА"}[target()["kind"]]
         assert view.mixed_phase.get_label().startswith(phase), view.mixed_phase.get_label()
         assert target()["sessionLayout"] == language
         assert view.nav_layout_hint.get_mapped()
         assert view.nav_caret_marker.get_mapped()
         assert not view.editor.get_cursor_visible(), "native caret doubles the steady practice caret"
-        if target()["stage"] in (0, 2):
-            assert target()["inputLayout"] == language
-            if target()["typingRemaining"]:
+        if target()["kind"] == "typing":
+            assert target()["stage"] == 2 and target()["inputLayout"] == language
+            at_end = doc()["caret"] == doc()["anchor"] == len(doc()["text"])
+            if at_end and target()["typingRemaining"]:
                 assert any(label.get_mapped() for label in view.nav_ghost_labels)
-            if doc()["caret"] != len(doc()["text"]) and target()["typingRemaining"]:
-                assert view.nav_destination_marker.get_mapped(), "append destination must be visible"
+            elif target()["typingRemaining"]:
+                assert view.mixed_instruction.get_mapped()
+                assert "Конец текста" in view.mixed_instruction.get_label()
+                # Far destinations need the line cue until the actual caret
+                # moves there; nearby destinations also display the overlay.
         elif target()["kind"] == "cursor":
-            assert view.nav_target_marker.get_mapped()
-        for widget in (view.mixed_goal, view.mixed_phase, view.editor):
+            assert target()["stage"] == 1
+            if not view.nav_target_marker.get_mapped():
+                assert "Строка" in view.mixed_instruction.get_label()
+        for widget in (view.mixed_goal, view.mixed_phase, view.scroller, view.nav_caret_marker):
             visible(widget)
+        assert view.editor.get_mapped()
         assert not view.task.get_visible(), "do not duplicate the large mixed goal in bottom bar"
 
     def type_text(value):
@@ -101,9 +105,15 @@ def exercise_single_language(app, language):
             assert char in mapping, ("no real physical key", char, language, value)
             yield from app.chord(mapping[char])
 
+    def motion(key):
+        before = state()["errors"]
+        yield from app.chord(key)
+        assert state()["errors"] == before, ("invalid native movement", key, doc(), target(), state()["feedback"])
+
     def caret_to(position, stage=1):
+        solved = state()["solved"]
         for _ in range(len(doc()["text"]) + 4):
-            if target()["stage"] != stage or doc()["caret"] == position:
+            if state()["solved"] != solved or target()["stage"] != stage or doc()["caret"] == position:
                 return
             file = doc()
             current = file["caret"]
@@ -115,7 +125,7 @@ def exercise_single_language(app, language):
                 key = "Down"
             else:
                 key = "Right" if current < position else "Left"
-            yield from app.chord(key)
+            yield from motion(key)
             if key in ("Up", "Down") and doc()["text"] == file["text"]:
                 if doc()["text"].count("\n", 0, doc()["caret"]) != line:
                     witnessed.add(key)
@@ -128,6 +138,7 @@ def exercise_single_language(app, language):
         # Wait for the next layout and paint, then check actual widget geometry.
         for _ in range(7):
             yield
+        yield from app.until(lambda: view.nav_caret_marker.get_mapped(), "actual caret not visible")
         stage_display()
         verify_document()
         yield from app.landmark(evidence(name))
@@ -137,21 +148,26 @@ def exercise_single_language(app, language):
     for _ in range(15):
         yield
     assert abs(app.ui_scale.factor - 1) < .02, app.ui_scale.factor
-    yield from capture("navigation-switch-typing-1440-100")
+    assert target()["kind"] == "cursor" and target()["stage"] == 1
+    assert doc()["text"].count("\n") >= 8 and len(doc()["text"]) >= 160
+    yield from capture("navigation-switch-ready-1440-100")
+    assert view.nav_target_marker.get_mapped(), "initial target must be visible"
     app.ui_scale.set_percent(125)
     for _ in range(15):
         yield
     assert abs(app.ui_scale.factor - 1.25) < .02, app.ui_scale.factor
-    yield from capture("navigation-switch-typing-1440-125")
-    image100 = (out / (evidence("navigation-switch-typing-1440-100") + ".png")).read_bytes()
-    image125 = (out / (evidence("navigation-switch-typing-1440-125") + ".png")).read_bytes()
+    yield from capture("navigation-switch-ready-1440-125")
+    assert view.nav_target_marker.get_mapped(), "initial target missing at 125%"
+    image100 = (out / (evidence("navigation-switch-ready-1440-100") + ".png")).read_bytes()
+    image125 = (out / (evidence("navigation-switch-ready-1440-125") + ".png")).read_bytes()
     assert sha256(image100).digest() != sha256(image125).digest(), "real 125% render is identical"
     app.ui_scale.set_percent(100)
     yield from ExamWindow.resize_window(app, 720, 600)
     for _ in range(15):
         yield
     assert .73 <= app.ui_scale.factor <= .77, app.ui_scale.factor
-    yield from capture("navigation-switch-typing-720")
+    yield from capture("navigation-switch-ready-720")
+    assert view.nav_target_marker.get_mapped(), "initial compact target missing"
 
     # The isolated Xvfb has no window manager to restore top-level input
     # focus after allocating/scaling the native window. Observe the actual
@@ -177,59 +193,41 @@ def exercise_single_language(app, language):
     assert app.window.get_focus() is view.editor, ("mixed editor lost internal focus after resize", app.window.get_focus())
     assert not view.state["paused"], "mixed exercise unexpectedly paused after resize"
 
-    witnessed = set()
-    expected_document = ""
-    for _ in range(20):
-        assert not state()["finished"] and target()["stage"] == 0
-        before = state()["solved"]
-        initial = fragment()
-        assert doc()["text"] == expected_document
-        assert target()["typingDocument"] == expected_document + initial
-        assert target()["typingRemaining"] == initial
-        assert initial and any(c.isalpha() for c in initial)
-        text_language = "RU" if any(c.lower() in RU for c in initial) else "EN"
-        assert text_language == language
-        witnessed.add(text_language)
-        if before == 0:
-            errors = state()["errors"]
-            yield from app.os_layout(opposite)
-            assert native_focus() == xid and app.window.get_focus() is view.editor, "focus lost during XKB switch"
-            yield from app.chord("X")  # lower-case wrong first symbol
-            assert state()["errors"] == errors and doc()["text"] == ""
-            assert state().get("editorNotice") and not state().get("wrong")
-            yield from app.until(lambda: view.nav_layout_hint.has_css_class("switch-needed"), "wrong OS layout not visible")
-            # Native XKB change, no focus click: same engine state must survive.
-            yield from app.chord("LSuper+Space")
-            assert state()["errors"] == errors and doc()["text"] == ""
-            yield from app.os_layout(language)
-            yield from app.until(lambda: not view.nav_layout_hint.has_css_class("switch-needed"), "layout chip did not recover")
-            assert app.selection is view and native_focus() == xid
-            assert app.window.get_focus() is view.editor
+    witnessed = {language}
+    expected_document = doc()["text"]
+    original_document = expected_document
+    counts = {"text": 0, "selection": 0, "cursor": 0, "typing": 0}
+    replacement_chars = 0
+    appended_chars = 0
+    initial_state = (doc()["text"], doc()["caret"], doc()["anchor"], state()["solved"], state()["errors"])
+    yield from app.until(lambda: view.nav_layout_hint.has_css_class("switch-needed"), "initial layout mismatch missing")
+    yield from app.chord("LSuper+Space")
+    assert (doc()["text"], doc()["caret"], doc()["anchor"], state()["solved"], state()["errors"]) == initial_state
+    yield from app.os_layout(language)
+    yield from app.until(lambda: not view.nav_layout_hint.has_css_class("switch-needed"), "layout chip did not recover")
+    assert app.selection is view and native_focus() == xid
+    assert app.window.get_focus() is view.editor
+    assert (doc()["text"], doc()["caret"], doc()["anchor"], state()["solved"], state()["errors"]) == initial_state
 
-        yield from type_text(initial)
-        assert target()["stage"] == 1 and state()["solved"] == before
-        added = initial
-        initial = expected_document + added
-        verify_document(initial)
-        assert focus_tag.get_property("background-set")
+    for index in range(20):
+        assert not state()["finished"] and target()["stage"] == 1
+        before = state()["solved"]
+        assert before == index and doc()["text"] == expected_document
+        verify_document(expected_document)
+        kind = target()["kind"]
+        assert kind in ("cursor", "selection", "text"), target()
+        counts[kind] += 1
         a, b = target()["start"], target()["end"]
-        assert 0 <= a <= b <= len(initial)
+        assert 0 <= a <= b <= len(expected_document)
         mark_a, mark_b = doc().get("focusStart", -1), doc().get("focusEnd", -1)
-        if 0 <= mark_a < mark_b <= len(initial):
+        if 0 <= mark_a < mark_b <= len(expected_document):
             assert view.buffer.get_iter_at_offset(mark_a).has_tag(focus_tag)
         else:
-            assert target()["kind"] == "cursor" and a == b
-            # Exact insertion points, including EOL, need a caret marker,
-            # not a misleading highlight of an adjacent character.
-            yield from app.until(lambda: view.nav_target_marker.get_mapped(), "exact cursor target hidden")
-        current_line = initial.count("\n", 0, doc()["caret"])
-        if initial.count("\n", 0, a) != current_line and "vertical-target" not in witnessed:
+            assert kind == "cursor" and a == b
+        current_line = expected_document.count("\n", 0, doc()["caret"])
+        if expected_document.count("\n", 0, a) != current_line and "vertical-target" not in witnessed:
             yield from capture("navigation-switch-multiline-target-720")
             witnessed.add("vertical-target")
-        kind = target()["kind"]
-        if "target" not in witnessed:
-            yield from capture("navigation-switch-reaction-720")
-            witnessed.add("target")
         if target()["exam"] and "exam" not in witnessed:
             assert not state()["hint"]
             yield from app.chord("Esc")
@@ -239,18 +237,32 @@ def exercise_single_language(app, language):
             assert not state()["paused"] and not state()["hint"]
             witnessed.add("exam")
 
-        expected = initial
+        if kind == "text":
+            original = expected_document[a:b]
+            replacement = target()["replacementText"]
+            assert original and replacement and original.casefold() != replacement.casefold()
+            assert target()["targetText"] == original
+            assert original in view.mixed_instruction.get_label()
+            assert replacement in view.mixed_instruction.get_label()
         yield from caret_to(a)
         if kind == "cursor":
-            assert target()["stage"] == 2, state()
-            if "cursor" not in witnessed:
-                yield from capture("navigation-switch-cursor-success-720")
+            if state()["solved"] == before and target()["stage"] == 1 and doc()["anchor"] != doc()["caret"]:
+                yield from motion("Right" if doc()["caret"] < len(expected_document) else "Left")
+                yield from caret_to(a)
+            # A cursor target may immediately finish, or open a short append.
+            assert state()["solved"] == before + 1 or target()["stage"] == 2
         else:
-            assert target()["stage"] == 1 and doc()["caret"] == a
+            assert state()["solved"] == before and target()["stage"] == 1 and doc()["caret"] == a
             assert b > a
-            for index in range(b-a):
-                yield from app.chord("LShift+Right")
-                if kind == "selection" and index == 0 and b-a > 1 and "partial" not in witnessed:
+            if doc()["anchor"] != a:
+                # A previous completed selection can remain selected.
+                # Collapse via actual navigation, then return to the start.
+                yield from motion("Right" if doc()["caret"] < len(expected_document) else "Left")
+                yield from caret_to(a)
+                assert doc()["anchor"] == doc()["caret"] == a
+            for selection_index in range(b-a):
+                yield from motion("LShift+Right")
+                if selection_index == 0 and b-a > 1 and "partial" not in witnessed:
                     file = doc()
                     assert file["anchor"] == a and file["caret"] == a + 1
                     assert view.buffer.get_iter_at_offset(a).has_tag(selection_tag)
@@ -258,50 +270,61 @@ def exercise_single_language(app, language):
                     yield from capture("navigation-switch-selection-partial-720")
                     witnessed.add("partial")
             if kind == "text":
-                assert target()["stage"] == 1
-                replacement = fragment()
-                original = initial[a:b]
-                assert original and replacement and original.casefold() != replacement.casefold()
-                assert original in view.mixed_instruction.get_label()
-                assert replacement in view.mixed_instruction.get_label()
+                assert state()["solved"] == before and target()["stage"] == 1
+                assert sorted((doc()["anchor"], doc()["caret"])) == [a,b]
                 if "edit" not in witnessed:
-                    # Intentionally verify the unmodified text: the goal must
-                    # stay active and display real corrective feedback.
+                    yield from capture("navigation-switch-edit-selected-720")
+                    # An invalid verification must not modify the document.
                     yield from app.chord("Enter")
-                    assert target()["stage"] == 1 and state().get("wrong"), state()
-                    yield from capture("navigation-switch-edit-wrong-720")
-                    # An Enter must not alter the text or the selected range.
-                    assert doc()["text"] == initial
+                    assert state()["solved"] == before and state().get("wrong"), state()
+                    assert doc()["text"] == expected_document
                     assert sorted((doc()["anchor"], doc()["caret"])) == [a,b]
+                    yield from capture("navigation-switch-edit-wrong-720")
+                    # Actual XKB change during a selected edit: same session,
+                    # text, range, and physical input recovered without click.
+                    selected = (doc()["text"], doc()["anchor"], doc()["caret"], state()["errors"])
+                    yield from app.os_layout(opposite)
+                    yield from app.until(lambda: view.nav_layout_hint.has_css_class("switch-needed"), "edit layout mismatch missing")
+                    yield from app.chord("LSuper+Space")
+                    yield from app.os_layout(language)
+                    yield from app.until(lambda: not view.nav_layout_hint.has_css_class("switch-needed"), "edit layout did not recover")
+                    assert (doc()["text"], doc()["anchor"], doc()["caret"], state()["errors"]) == selected
+                    assert app.selection is view and app.window.get_focus() is view.editor
                 yield from type_text(replacement)
-                expected = initial[:a] + replacement + initial[b:]
-                verify_document(expected)
+                expected_document = expected_document[:a] + replacement + expected_document[b:]
+                replacement_chars += len(replacement)
+                verify_document(expected_document)
                 if "edit" not in witnessed:
                     yield from capture("navigation-switch-edit-correct-720")
                 yield from app.chord("Enter")
                 witnessed.add("edit")
-        assert target()["stage"] == 2 and state()["solved"] == before, state()
-        verify_document(expected)
-        tail = fragment()
-        assert tail
-        assert target()["typingDocument"] == expected + tail
-        if "continuation" not in witnessed:
-            yield from capture("navigation-switch-continuation-720")
-            witnessed.add("continuation")
-        if doc()["caret"] != len(expected) or doc()["anchor"] != len(expected):
-            yield from caret_to(len(expected), stage=2)
-            if doc()["anchor"] != doc()["caret"]:
-                yield from app.chord("End")
-            assert doc()["anchor"] == doc()["caret"] == len(expected), doc()
-        # The same document remains intact across every completed goal,
-        # including the phase/project boundary at goals 4, 8, 12 and 16.
-        yield from type_text(tail[:-1])
-        verify_document(expected + tail[:-1])
-        yield from type_text(tail[-1:])
+
+        if state()["solved"] == before:
+            assert target()["stage"] == 2 and target()["kind"] == "typing", state()
+            counts["typing"] += 1
+            tail = target()["typingText"]
+            assert tail and target()["typingRemaining"] == tail and len(tail) <= 32
+            assert target()["typingDocument"] == expected_document + tail
+            verify_document(expected_document)
+            if "continuation" not in witnessed:
+                yield from capture("navigation-switch-append-destination-720")
+            if doc()["caret"] != len(expected_document) or doc()["anchor"] != len(expected_document):
+                yield from caret_to(len(expected_document), stage=2)
+                if doc()["anchor"] != doc()["caret"]:
+                    yield from motion("End")
+            assert doc()["anchor"] == doc()["caret"] == len(expected_document), doc()
+            if "continuation" not in witnessed:
+                yield from capture("navigation-switch-append-ready-720")
+                witnessed.add("continuation")
+            yield from type_text(tail[:-1])
+            verify_document(expected_document + tail[:-1])
+            yield from type_text(tail[-1:])
+            expected_document += tail
+            appended_chars += len(tail)
+
         assert state()["solved"] == before + 1, state()
-        expected_document = expected + tail
         verify_document(expected_document)
-        if before in (0, 3, 11) and not state()["finished"]:
+        if before in (3, 11) and not state()["finished"]:
             yield from capture("navigation-switch-cumulative-" + str(before+1) + "-720")
         witnessed.add(kind)
 
@@ -310,14 +333,18 @@ def exercise_single_language(app, language):
     yield from app.until(lambda: view.panel_scroll.get_mapped() and not view.workspace.get_mapped(),
                          "final result did not replace the editor")
     assert view.panel.get_first_child().get_label() == "Результат тренировки"
-    assert {language,"cursor","selection","text","partial","exam","vertical-target","Up","Down"} <= witnessed, witnessed
-    assert expected_document.count("\n") >= 10 and len(expected_document) >= 400, expected_document
+    assert {language,"cursor","selection","text","partial","exam","vertical-target","Up","Down","continuation"} <= witnessed, witnessed
+    assert counts == {"text": 14, "selection": 3, "cursor": 3, "typing": 4}, counts
+    assert expected_document != original_document
+    assert expected_document.count("\n") >= 12 and len(expected_document) >= 180, expected_document
     report = state()["report"]["navigation"]
-    assert report["switches"] == 40 and report["typedCharacters"] > 0
-    assert report["edits"] > 0 and report["typingErrors"] == 0
+    assert report["switches"] == 8 and report["switchSamples"] == 8
+    assert report["typedCharacters"] == replacement_chars + appended_chars, (report, replacement_chars, appended_chars)
+    assert report["edits"] == counts["text"] and report["typingErrors"] == 0
+    assert report["movementErrors"] == 0 and report["selectionErrors"] == 0
     yield from app.landmark(evidence("navigation-switch-result-720"))
     yield from app.chord("Esc")
     assert app.mode == "typing" and app.selection is None
     yield from ExamWindow.resize_window(app, *app.window_size)
     yield from app.os_layout("EN")
-    print("PASS native navigation-switch: real Shift/Up/Down, semantic edits, one cumulative text in 20 goals, actual 125%, compact", flush=True)
+    print("PASS native navigation-switch: real Shift/Up/Down, 14 semantic replacements vs 4 short appends in 20 goals, ready/cumulative document, 125%, compact", flush=True)

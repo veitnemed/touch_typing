@@ -772,12 +772,15 @@ class LabWindowTest(Studio):
         yield from wait_until(lambda: self.selection is not None and self.selection.state and self.selection.editor.has_focus(), "navigation ready")
         view = self.selection
         assert view.state["navigationTarget"]["sessionLayout"] == language
-        assert view.state["navigationTarget"]["typingRemaining"]
+        assert view.state["navigationTarget"]["kind"] == "cursor"
+        ready_document = view.state["files"][0]["text"]
+        assert ready_document.count("\n") >= 8
         output = Path(os.environ["TOUCH_TYPING_QA_OUTPUT"])
         def snapshot():
             s = view.state
             file = s["files"][0]
-            return s["session"], file["text"], file["caret"], s["solved"], s["errors"]
+            return (s["session"], file["text"], file["caret"], file["anchor"],
+                    s["solved"], s["errors"], s["navigationTarget"]["stage"])
 
         def nav_switch(held, manually_paused=False, backwards=False):
             previous = layout()
@@ -807,6 +810,35 @@ class LabWindowTest(Studio):
         self.capture_widget_png(output / "navigation-wayland-layout-mismatch.png")
         yield from nav_switch(held=False, backwards=True)
         yield from wait_until(lambda: not view.nav_layout_hint.has_css_class("switch-needed") and view.editor.has_focus(), "original layout and editor recovered")
+        # First ready-document cursor goal leads to a short append. Perform
+        # actual vertical navigation and retain the whole prefilled document.
+        target = view.state["navigationTarget"]["start"]
+        direction_seen = False
+        for _ in range(len(ready_document) + 2):
+            if view.state["navigationTarget"]["stage"] == 2:
+                break
+            file = view.state["files"][0]
+            current = file["caret"]
+            line = ready_document.count("\n", 0, current)
+            wanted = ready_document.count("\n", 0, target)
+            key = "Up" if line > wanted else "Down" if line < wanted else "Right" if current < target else "Left"
+            yield from chord(key)
+            direction_seen |= key in ("Up", "Down")
+        assert direction_seen and view.state["navigationTarget"]["stage"] == 2
+        assert view.state["files"][0]["text"] == ready_document
+        # Switch while the next operation really is typing, not just while
+        # the editor is waiting for cursor movement.
+        yield from nav_switch(held=True)
+        yield from nav_switch(held=False, backwards=True)
+        for _ in range(ready_document.count("\n") + 2):
+            file = view.state["files"][0]
+            if ready_document.count("\n", 0, file["caret"]) == ready_document.count("\n"):
+                break
+            yield from chord("Down")
+        file = view.state["files"][0]
+        if file["caret"] != len(ready_document) or file["anchor"] != len(ready_document):
+            yield from chord("End")
+        assert view.state["files"][0]["caret"] == len(ready_document)
         ru = dict(zip("йцукенгшщзхъфывапролджэячсмитьбюё", "QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.`"))
         initial = view.state["navigationTarget"]["typingRemaining"]
         # Type a real word and following space: catches swallowed Shift/Space releases.
@@ -814,11 +846,13 @@ class LabWindowTest(Studio):
         for char in prefix:
             if char == " ":
                 key = "Space"
+            elif char == "\n":
+                key = "Enter"
             else:
                 key = ru.get(char.lower(), char.upper()) if language == "RU" else char.upper()
                 if char.isupper(): key = "LShift+" + key
             yield from chord(key)
-        assert view.state["files"][0]["text"] == prefix, (view.state, prefix)
+        assert view.state["files"][0]["text"] == ready_document + prefix, (view.state, prefix)
         assert view.state["errors"] == 0
         self.capture_widget_png(output / "navigation-wayland-layout-resumed.png")
         yield from chord("Esc")
@@ -827,7 +861,7 @@ class LabWindowTest(Studio):
         yield from nav_switch(held=False, manually_paused=True, backwards=True)
         yield from chord("Enter")
         assert not view.state["paused"] and view.editor.has_focus()
-        print("PASS native GNOME navigation layout picker: held, quick reverse, real word and space, intentional pause retained", flush=True)
+        print("PASS native GNOME ready-document layout picker: cursor/typing, held, quick reverse, real word and space, intentional pause retained", flush=True)
 
 
     def exercise_system_shortcut(self, chord, capture_png, output):

@@ -417,6 +417,9 @@ class PracticePoller:
         navigation = getattr(owner, "navigation_practice", False)
         if navigation and active:
             owner.refresh_navigation_layout(read_native=True)
+            # A logical scale change need not resize the native surface.
+            if owner.nav_layout_size != (owner.get_width(), owner.get_height()):
+                owner.schedule_responsive_layout()
         if active and (state.get("following") or practice.get("running") or navigation) and time.monotonic() - self.last >= interval:
             self.last = time.monotonic()
             owner.send("selection-state", clockOnly=not state.get("following"))
@@ -1573,6 +1576,8 @@ class SelectionLive(Gtk.Box):
         self.nav_focus_ticket = None
         self.nav_focus_timer = 0
         self.nav_visual_timer = 0
+        self.nav_scroll_timer = 0
+        self.nav_layout_size = None
         self.nav_switch_seen = False
         self.nav_switch_keys = set()
         self.nav_hint_signature = None
@@ -1920,6 +1925,16 @@ class SelectionLive(Gtk.Box):
         self.nav_destination_marker = marker("navigation-destination-caret")
         for adjustment in (self.scroller.get_hadjustment(), self.scroller.get_vadjustment()):
             self.view_signals.connect(adjustment, "value-changed", self.schedule_navigation_visuals)
+            # Gtk adjusts the viewport after resize/scale allocation.
+            self.view_signals.connect(adjustment, "notify::page-size", self.schedule_navigation_context)
+
+    def schedule_navigation_context(self, *_):
+        if not self.nav_scroll_timer:
+            self.nav_scroll_timer = GLib.timeout_add(40, self.refresh_navigation_context)
+
+    def refresh_navigation_context(self):
+        self.nav_scroll_timer = 0
+        return self.scroll_to_caret()
 
     def refresh_navigation_layout(self, layout=None, *, read_native=False):
         if not self.navigation_practice:
@@ -2124,6 +2139,7 @@ class SelectionLive(Gtk.Box):
         self.layout_timer = None
         width, height = self.get_width(), self.get_height()
         if self.navigation_practice:
+            self.nav_layout_size = (width, height)
             inset = max(18, (width - 1160) // 2)
             self.workspace.set_margin_start(inset)
             self.workspace.set_margin_end(inset)
@@ -2138,6 +2154,7 @@ class SelectionLive(Gtk.Box):
             self.scroller.set_min_content_height(desired)
             self.scroller.set_max_content_height(desired)
             self.schedule_navigation_visuals()
+            self.schedule_navigation_context()
         self.panel.set_spacing(6 if height < 650 else 10)
         # Preserve a usable editor while leaving enough room for several rows.
         self.problems_panel.set_size_request(-1, max(132, min(210, int(height * .30))))
@@ -2218,7 +2235,7 @@ class SelectionLive(Gtk.Box):
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False)
-        for key in ("nav_focus_timer", "nav_visual_timer"):
+        for key in ("nav_focus_timer", "nav_visual_timer", "nav_scroll_timer"):
             timer = getattr(self, key, 0)
             if timer:
                 GLib.source_remove(timer)
@@ -2571,18 +2588,25 @@ class SelectionLive(Gtk.Box):
                 start, end = target.get("start", -1), target.get("end", -1)
                 if signature != self.nav_hint_signature:
                     self.nav_edit_before = document[start:end] if 0 <= start <= end <= len(document) else ""
+                where = f" · Строка {document.count(chr(10), 0, start) + 1}" if start >= 0 else ""
+                awaiting_end = (kind == "typing" and
+                                (file.get("caret", 0) != len(document) or file.get("anchor", 0) != len(document)))
                 if kind == "text":
                     if replacement is None:
                         # Old-engine fallback while integrating the new protocol.
                         self.mixed_instruction.set_label(str(state.get("task") or ""))
                     else:
                         original = target.get("targetText") or self.nav_edit_before
-                        self.mixed_instruction.set_label(f'{original or "∅"} → {replacement or "∅"}   ·   Enter — проверить')
+                        self.mixed_instruction.set_label(f'{original or "∅"} → {replacement or "∅"}{where}   ·   Enter — проверить')
+                elif awaiting_end:
+                    # An earlier edit can leave the learner several rows
+                    # away from the append point. Indicate the destination
+                    # without moving the caret or obscuring the real text.
+                    self.mixed_instruction.set_label(f"↓ Конец текста · Строка {document.count(chr(10)) + 1}")
                 else:
-                    where = f" · Строка {document.count(chr(10), 0, start) + 1}" if start >= 0 else ""
                     self.mixed_instruction.set_label(("┃  Целевая позиция" + where) if kind == "cursor" else
                                                      ("▰  Целевой фрагмент" + where) if kind == "selection" else "")
-                self.mixed_instruction.set_visible(kind != "typing")
+                self.mixed_instruction.set_visible(kind != "typing" or awaiting_end)
                 self.nav_crumb.set_label(f'{state.get("scriptTitle","")}  ·  {state.get("scriptNumber",1)}/{state.get("scriptCount",5)}' +
                                          ("  ·  Экзамен" if target.get("exam") else ""))
                 if signature != self.nav_hint_signature:
@@ -3239,7 +3263,7 @@ class SelectionLive(Gtk.Box):
                    f'Перемещение: {nav.get("movementErrors",0)} ошибок · Выделение: {nav.get("selectionErrors",0)}',
                    f'Правки: {nav.get("edits",0)} · Ошибок: {nav.get("editingErrors",0)}']
         if nav.get("switches"):
-            details.append(f'Переключений: {nav.get("switches",0)} · Набрано: {nav.get("typedCharacters",0)} · Ошибок набора: {nav.get("typingErrors",0)}')
+            details.append(f'Переключений: {nav.get("switches",0)} · Символов правок и дополнений: {nav.get("typedCharacters",0)} · Ошибок набора: {nav.get("typingErrors",0)}')
         if nav.get("editAccuracy") is not None:
             details.append(f'Точность правки: {nav["editAccuracy"]:.0f}%')
         self.panel.append(text("\n".join(details), "navigation-result-facts", wrap=True))
