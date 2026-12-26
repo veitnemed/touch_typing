@@ -3225,7 +3225,7 @@ class Studio(Gtk.Application):
             for index, key in enumerate(keys):
                 if index:
                     self.tiles.append(text("+", "plus"))
-                self.tiles.append(shortcut_cap(key))
+                self.tiles.append(shortcut_cap(key, explicit_side=True))
 
         if waiting:
             self.tiles.append(text("Ожидание разрешения…", "ready-line"))
@@ -3399,7 +3399,7 @@ class Studio(Gtk.Application):
                     for j, key in enumerate(part.split("+")):
                         if j:
                             self.tiles.append(text("+", "plus"))
-                        self.tiles.append(shortcut_cap(key))
+                        self.tiles.append(shortcut_cap(key, explicit_side=True))
             else:
                 caption = Gtk.Label(label=state["skill"]["title"], xalign=.5, yalign=.5)
                 caption.set_wrap(True)
@@ -3497,7 +3497,8 @@ class Studio(Gtk.Application):
         self.practice_effect(self.shortcut_arcade, state["solved"], score["count"] - score["correct"], fraction,
                              state["tier"], active=not self.paused and not waiting, command=True)
         if names_only:
-            self.feedback.set_label("Попробуйте ещё раз" if state["feedback"] == "error" else "")
+            self.feedback.set_label((state.get("recallSideFeedback") or "Попробуйте ещё раз")
+                                    if state["feedback"] == "error" else "")
             self.feedback.set_visible(state["feedback"] == "error" and not self.paused)
         elif state["held"] and not self.paused:
             self.feedback.set_visible(True)

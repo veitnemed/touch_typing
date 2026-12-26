@@ -170,6 +170,53 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.chord("Esc")
         print("PASS GTK names: pointer, keyboard, wrong, both Ctrl sides, EN/RU, two strokes, result, retry", flush=True)
 
+    def strict_ctrl_preset(self):
+        saved = self.call("shortcut-save", title="Перейти к первому окну", group="Работа", keys="RCtrl+1")
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["skill"]["editable"]
+                   and row["skill"]["keys"] == "RCtrl+1")
+        preset = self.call("shortcut-preset-save", title="Рабочие команды",
+                           items=[dict(id=own, weight=1, customTitle="1-ое окно",
+                                       customCategory="VS Code")])["selectedId"]
+        self.navigate("shortcut-presets")
+        for names in (True, False):
+            start = self.preset_cards[preset][0]
+            yield from self.activate_button(start.get_next_sibling() if names else start)
+            assert self.state["preset"] == preset and self.state["namesOnly"] == names
+            if names:
+                self.check_names_only()
+                for attempt in range(3):
+                    yield from self.chord("LCtrl+1")
+                    assert self.state["solved"] == 0 and self.state["score"]["count"] == attempt + 1
+                    assert self.feedback.get_label() == "Неверная сторона клавиши Ctrl."
+                    assert self.state["recallHint"] == ("RCtrl+1" if attempt == 2 else "")
+                cap = self.tiles.get_first_child()
+                assert cap.get_child().get_text() == "Ctrl прав."
+                yield from self.collage_frames("strict-right-ctrl")
+                yield from self.chord("RCtrl+2")
+                assert self.state["solved"] == 0 and self.feedback.get_label() == "Попробуйте ещё раз"
+                yield from self.chord("RCtrl+LShift+1")
+                assert self.state["solved"] == 0
+                yield from self.os_layout("RU")
+            else:
+                cap = self.tiles.get_first_child()
+                assert cap.get_child().get_text() == "Ctrl прав."
+                yield from self.chord("LCtrl+1")
+                assert self.state["solved"] == 0
+                yield from self.os_layout("EN")
+            yield from self.chord("RCtrl+1")
+            assert self.state["solved"] == self.state["score"]["correct"] == 1
+            yield from self.chord("F10")
+            assert self.result_kind == "shortcuts"
+            yield from self.chord("Esc")
+            if self.mode != "shortcut-presets":
+                self.navigate("shortcut-presets")
+        entry, = next(p["items"] for p in self.call("shortcut-presets")["presets"] if p["id"] == preset)
+        assert entry["keys"] == "RCtrl+1" and entry["title"] == "1-ое окно"
+        self.call("shortcut-preset-delete", id=preset)
+        self.call("shortcut-delete", id=own)
+        self.navigate("shortcut-presets")
+        print("PASS native saved RCtrl+1: wrong hand, hint, wrong digit, extra modifier, two modes and layouts", flush=True)
+
     def named_category_previews(self):
         yield from self.chord("Alt+6")
         yield from self.activate_button(self.command_library_tab)
@@ -416,6 +463,7 @@ class TrueTypeWindow(NativeMixed):
             return
         yield from self.os_layout("EN")
         yield from self.recall_commands()
+        yield from self.strict_ctrl_preset()
         yield from self.named_category_previews()
         yield from self.os_layout("RU")
         yield from self.chord("Alt+2")

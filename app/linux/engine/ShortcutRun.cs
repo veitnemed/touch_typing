@@ -42,6 +42,12 @@ internal sealed class ShortcutRun
     private int recallErrors;
     internal string RecallHint => !NamesOnly || Finished || recallErrors < 3 ? "" :
         Skill.Action == "reboot" ? "reboot → Enter" : IsLayout ? "A → " + Skill.Keys + " → A" : Skill.Keys;
+    // A hand-specific recorded shortcut is still exact in recall mode. Explain
+    // a wrong side without disclosing the trigger or changing the hint budget.
+    internal string RecallSideFeedback => NamesOnly && Feedback == "error" && MistakeKey != null &&
+        KeyChord.IsModifier(MistakeKey) && Chord != null && Chord.Modifiers.Any(expected =>
+            KeyChord.IsModifier(expected) && expected != MistakeKey && KeyChord.Family(expected) == KeyChord.Family(MistakeKey))
+        ? $"Неверная сторона клавиши {KeyChord.Family(MistakeKey)}." : "";
     internal bool NamesOnly { get; set; }
     internal bool ShowGuide => !NamesOnly && (Exam == null || Exam.Revealed);
     internal bool ExamMode => Exam != null;

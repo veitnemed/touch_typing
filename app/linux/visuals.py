@@ -96,8 +96,10 @@ def shortcut_cap_labels(key):
     return label, label, "neutral"
 
 
-def shortcut_cap(key):
+def shortcut_cap(key, *, explicit_side=False):
     label, spoken, side = shortcut_cap_labels(key)
+    if explicit_side and side != "neutral":
+        label = key_label(key)
     cap = Gtk.Label(label=label)
     cap.add_css_class("keytile")
     cap.add_css_class("cap-" + side)

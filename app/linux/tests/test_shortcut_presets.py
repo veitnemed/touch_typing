@@ -86,6 +86,44 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(chord("LCtrl", "C")["solved"], 0)
         self.assertEqual(chord("RCtrl", "C")["solved"], 1)
 
+    def test_saved_side_specific_ctrl_has_clear_feedback_and_keeps_binding(self):
+        e = self.engine
+        saved = e.call("shortcut-save", title="Перейти к первому окну", group="Работа",
+                       keys="RCtrl+1")
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["skill"]["editable"])
+        preset = e.call("shortcut-preset-save", title="Рабочие команды",
+                        items=[dict(id=own, weight=1, customTitle="1-ое окно",
+                                    customCategory="VS Code")])["selectedId"]
+
+        def chord(*keys):
+            for key in keys:
+                e.call("shortcut-key", key=key, pressed=True)
+            for key in reversed(keys):
+                state = e.call("shortcut-key", key=key, pressed=False)
+            return state
+
+        for names in (True, False):
+            for layout in ("EN", "RU"):
+                e.call("configure", layout=layout, forward="Super+Space", backward="Super+Shift+Space")
+                state = e.call("shortcut-start", preset=preset, namesOnly=names,
+                               physicalHands=True, limit=3)
+                for attempt in range(3):
+                    state = chord("LCtrl", "1")
+                    self.assertEqual(state["solved"], 0)
+                    self.assertEqual(state["score"]["count"], attempt + 1)
+                    self.assertEqual(state["recallSideFeedback"], "Неверная сторона клавиши Ctrl." if names else "")
+                    self.assertEqual(state["recallHint"], "RCtrl+1" if names and attempt == 2 else "")
+                state = chord("RCtrl", "2")
+                self.assertEqual(state["solved"], 0)
+                self.assertEqual(state["recallSideFeedback"], "")
+                self.assertEqual(chord("RCtrl", "LShift", "1")["solved"], 0)
+                state = chord("RCtrl", "1")
+                self.assertEqual((state["solved"], state["score"]["correct"]), (1, 1))
+                self.assertEqual(state["recallSideFeedback"], "")
+                e.call("shortcut-result")
+        entry, = self.presets(e)[preset]["items"]
+        self.assertEqual((entry["keys"], entry["title"]), ("RCtrl+1", "1-ое окно"))
+
     def test_names_only_modifiers_layout_and_simulated_command_reveal_once(self):
         e = self.engine
         def tap(*keys, text=""):

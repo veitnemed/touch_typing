@@ -992,6 +992,34 @@ class LabWindowTest(Studio):
             print("PASS GNOME reserved the entire chord; only the training equivalent was credited", flush=True)
         capture_png(output / "system-shortcut-native-layout.png")
         self.stop()
+        # The reported custom preset is not a compositor-reserved key. Test it
+        # through actual Wayland input, not a direct GestureTracker invocation.
+        saved = self.call("shortcut-save", title="Перейти к первому окну", group="Работа", keys="RCtrl+1")
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["skill"]["editable"]
+                   and row["skill"]["keys"] == "RCtrl+1")
+        preset = self.call("shortcut-preset-save", title="Рабочие команды",
+                           items=[dict(id=own, weight=1, customTitle="1-ое окно",
+                                       customCategory="VS Code")])["selectedId"]
+        self.navigate("shortcut-presets")
+        names = self.preset_cards[preset][0].get_next_sibling()
+        names.grab_focus()
+        yield from chord("Enter")
+        assert self.workout == "shortcuts" and self.state["preset"] == preset and self.state["namesOnly"]
+        for attempt in range(3):
+            yield from chord("LCtrl+1")
+            assert self.state["solved"] == 0 and self.state["score"]["count"] == attempt + 1
+            assert self.feedback.get_label() == "Неверная сторона клавиши Ctrl."
+        assert self.state["recallHint"] == "RCtrl+1"
+        assert self.tiles.get_first_child().get_child().get_text() == "Ctrl прав."
+        capture_png(output / "strict-right-ctrl-wayland.png")
+        yield from chord("RCtrl+2")
+        assert self.state["solved"] == 0 and self.feedback.get_label() == "Попробуйте ещё раз"
+        yield from chord("RCtrl+1")
+        assert self.state["solved"] == self.state["score"]["correct"] == 1
+        self.stop()
+        self.call("shortcut-preset-delete", id=preset)
+        self.call("shortcut-delete", id=own)
+        print("PASS GNOME Wayland: custom RCtrl+1 rejects left Ctrl, displays side and accepts right Ctrl", flush=True)
         self.navigate("typing")
         self.show_typing_section("free")
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
