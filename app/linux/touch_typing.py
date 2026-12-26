@@ -2352,7 +2352,7 @@ class Studio(Gtk.Application):
     def launch_pin(self, pin, *, names_only=False):
         mode = pin["mode"]
         if pin["kind"] == "navigation":
-            self.open_navigation_text()
+            self.open_navigation_text(mode)
             self.plan_pin = pin
             return
         if pin["kind"] == "typing":
@@ -2465,7 +2465,7 @@ class Studio(Gtk.Application):
             info = catalog.get("selection") or {}
             allowed = any(lesson.get("id") == selection_id and lesson.get("available")
                           for lesson in info.get("lessons", (info,)))
-            if selection_id == "navigation-text":
+            if selection_id in ("navigation-text", "navigation-switch"):
                 allowed = True
                 code_available = True
             elif selection_id == "night-express":
@@ -5246,15 +5246,23 @@ class Studio(Gtk.Application):
                     pin.set_tooltip_text("Добавить в «Мой план»")
                     bind_name(pin, "Добавить навигацию в Мой план")
                     section.append(add(row(8), expand(card), settings, pin))
+                    mixed_card = self.navigation_switch_card = button("Переключение: печать и навигация", lambda: self.open_navigation_text("navigation-switch"), "reference-primary")
+                    mixed_card.set_tooltip_text("Наберите текст с заглавными, выполните неожиданную цель, продолжите тот же текст. 20 задач, RU/EN.")
+                    mixed_pin = self.navigation_switch_pin = button("+", lambda: self.pin_exercise("navigation", "navigation-switch", "Переключение: печать и навигация"), "plan-mini")
+                    bind_name(mixed_pin, "Добавить переключение в Мой план")
+                    section.append(add(row(8), expand(mixed_card), mixed_pin))
+                    mixed_best = self.library.get("navigationSwitchBest")
+                    if mixed_best:
+                        section.append(text(f'Рекорд переключения: {mixed_best["accuracy"]:.1f}% · {mixed_best["seconds"]:.1f} с', "muted"))
                     best = self.library.get("navigationBest")
                     if best:
                         section.append(text(f'Рекорд курса: {best["accuracy"]:.1f}% · {best["seconds"]:.1f} с', "muted"))
                 content.append(add(section, self.typing_card_grid(items, len(items))))
 
-    def open_navigation_text(self):
+    def open_navigation_text(self, lesson_id="navigation-text"):
         self.selection_module = "code"
         self.live_practice_seconds = 0
-        self.navigate("selection-live", selection_id="navigation-text")
+        self.navigate("selection-live", selection_id=lesson_id)
 
     def navigation_settings_dialog(self):
         result = self.call("navigation-settings")

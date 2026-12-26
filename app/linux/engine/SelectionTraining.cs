@@ -32,6 +32,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private bool paused, newRecord, keypadNotice, startedProject, workspacePreview;
     private bool? manualHint;
     private int taskErrors, errors, streak, bestStreak;
+    private long? switchStarted;
+    private int switchStage;
     private SelectionRecord best = Valid(previous) ? previous : null;
     internal override bool Paused => paused;
     internal override int PreviewIndex => Solved;
@@ -106,7 +108,25 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var diagnostic = Project as DiagnosticProject;
         int activity = diagnostic?.Activity ?? 0;
         bool problemsFocused = diagnostic?.ProblemsFocused == true;
+        int transition = (Project as NavigationTextProject)?.Transition ?? 0;
         var action = Project is CellProject cell ? cell.Press(stroke, now) : Project.Press(stroke);
+        if (Project is NavigationTextProject changed)
+        {
+            if (switchStarted.HasValue && !action.Failed && action.Shortcut != null &&
+                (switchStage == 1 || switchStage == 2 && (repeatStroke.Printable.HasValue || repeatStroke.Enter)))
+            {
+                changed.SwitchSamples++;
+                changed.SwitchLatencyMs += Math.Max(0, Time(now) - switchStarted.Value);
+                switchStarted = null;
+            }
+            if (changed.Transition != transition)
+            {
+                StopRepeats();
+                if (changed.Mixed && !changed.Complete && changed.MixedStage != 0)
+                { switchStarted = Time(now); switchStage = changed.MixedStage; }
+                else switchStarted = null;
+            }
+        }
         if (diagnostic != null)
         {
             if (diagnostic.ProblemsFocused != problemsFocused) StopRepeats();
@@ -116,7 +136,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 runningSince ??= now;
             }
         }
-        if (Project is NavigationTextProject && action.Shortcut != null && !startedProject)
+        if (Project is NavigationTextProject navProject && action.Shortcut != null && !startedProject && (!navProject.Mixed || !action.Failed))
         { startedProject = true; runningSince ??= now; }
         AfterInput(previousFile, before, action, now);
     }
@@ -236,12 +256,15 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var all = projectsDeck.OfType<NavigationTextProject>();
         return new NavigationRecord { Actions = all.Sum(p => p.NavigationActions), MovementErrors = all.Sum(p => p.MovementErrors),
             SelectionErrors = all.Sum(p => p.SelectionErrors), EditingErrors = all.Sum(p => p.EditingErrors),
-            Edits = all.Sum(p => p.CorrectEdits), Submitted = all.Sum(p => p.EditSubmissions) };
+            Edits = all.Sum(p => p.CorrectEdits), Submitted = all.Sum(p => p.EditSubmissions),
+            TypedCharacters = all.Sum(p => p.TypedCharacters), TypingErrors = all.Sum(p => p.TypingErrors), Switches = all.Sum(p => p.Switches), SwitchSamples = all.Sum(p => p.SwitchSamples),
+            SwitchLatencyMs = all.Sum(p => p.SwitchLatencyMs) };
     }
 
     private static object NavigationView(NavigationRecord record, bool exam = true) => record == null ? null : new
     {
-        record.Actions, record.MovementErrors, record.SelectionErrors, record.EditingErrors, record.Edits, record.Submitted,
+        record.Actions, record.MovementErrors, record.SelectionErrors, record.EditingErrors, record.Edits, record.Submitted, record.TypedCharacters, record.TypingErrors, record.Switches, record.SwitchSamples,
+        switchAverageMs = record.SwitchSamples == 0 ? (double?)null : (double)record.SwitchLatencyMs / record.SwitchSamples,
         editAccuracy = record.Submitted == 0 ? (double?)null : 100d * record.Edits / record.Submitted, exam
     };
 

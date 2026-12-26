@@ -9,29 +9,46 @@ namespace TouchTypingStudio;
 internal sealed class NavigationTextProject : EditorProject
 {
     internal const string LessonId = "navigation-text";
+    internal const string SwitchLessonId = "navigation-switch";
+    internal static bool Owns(string id) => id is LessonId or SwitchLessonId;
     private enum GoalKind { Cursor, Selection, Text }
     private sealed record Goal(string Text, int Initial, int Start, int End, GoalKind Kind,
-        string Task, string Hint, string Result = null, bool Python = false);
+        string Task, string Hint, string Result = null, bool Python = false, string Tail = null);
     private readonly Goal[] goals;
     private readonly NavigationBinding[] bindings;
-    private readonly bool exam;
+    private readonly bool exam, mixed;
+    private int mixedStage;
+    private bool startedMixedTyping;
+    internal int Transition { get; private set; }
+    internal int TypedCharacters, TypingErrors, Switches, SwitchSamples;
+    internal long SwitchLatencyMs;
+    internal int MixedStage => mixedStage;
+    private bool Typing => mixed && mixedStage != 1;
+    private string TypingTarget => mixedStage == 0 ? GoalNow.Text :
+        (GoalNow.Kind == GoalKind.Text ? GoalNow.Result : GoalNow.Text) + GoalNow.Tail;
+    private string InsertText => mixedStage == 0 ? GoalNow.Text : GoalNow.Tail;
+    internal bool Mixed => mixed;
     private Goal GoalNow => goals[Math.Min(Solved, goals.Length - 1)];
     internal int NavigationActions, MovementErrors, SelectionErrors, EditingErrors, EditSubmissions, CorrectEdits;
     internal bool Exam => exam;
-    internal bool Guided => !exam && GoalNow.Hint.Length != 0;
-    internal object TargetView => new { kind = GoalNow.Kind.ToString().ToLowerInvariant(), start = GoalNow.Start, end = GoalNow.End, exam };
+    internal bool Guided => !exam && !Typing && GoalNow.Hint.Length != 0;
+    internal object TargetView => new { kind = Typing ? "typing" : GoalNow.Kind.ToString().ToLowerInvariant(),
+        start = Typing ? -1 : GoalNow.Start, end = Typing ? -1 : GoalNow.End, exam, mixed, stage = mixedStage };
     internal override bool AllowRepeat => true;
     internal override string Output => Complete ? "Все четыре задания выполнены" : "";
-    internal override string Task => Complete ? Output : GoalNow.Task;
+    internal override string Task => Complete ? Output : Typing ?
+        (mixedStage == 0 ? "Наберите текст: «" : "Продолжите в конце документа: «") + InsertText + "»" : GoalNow.Task;
     internal override string Guidance() => !Guided ? "" : NavigationBindings.FormatHint(GoalNow.Hint, bindings);
     internal override string FileName => Current.Name;
 
-    internal NavigationTextProject(int phase, Random random, NavigationBinding[] settings)
-        : base(new[] { "Символы и строки", "Слова и границы строк", "Выделение", "Комбинирование и правки", "Экзамен" }[phase],
+    internal NavigationTextProject(int phase, Random random, NavigationBinding[] settings, bool switching = false)
+        : base(switching ? new[] { "Вход в ритм", "Смена действий", "Смешанная практика", "Смена задачи", "Экзамен" }[phase] : new[] { "Символы и строки", "Слова и границы строк", "Выделение", "Комбинирование и правки", "Экзамен" }[phase],
               "Достигните цели любым корректным маршрутом. Для правок нажмите Enter, чтобы проверить результат.")
     {
         exam = phase == 4;
+        mixed = switching;
         bindings = settings;
+        if (mixed) { goals = MixedGoals(phase, random); Load(); return; }
         string[] words = ["alpha", "buffer", "data", "omega", "cache", "gamma", "signal", "state"];
         random.Shuffle(words);
         string line = string.Join(" ", words[..3]);
@@ -92,9 +109,82 @@ internal sealed class NavigationTextProject : EditorProject
         Load();
     }
 
+    // Each challenge is one document: first type, then react to a previously
+    // hidden goal, finally extend the very same document without resetting focus.
+    private static Goal[] MixedGoals(int phase, Random random)
+    {
+        string[][] en = [
+            ["Run Quick Check", "Quick", "Safe", " now"],
+            ["Open Local File", "Local", "New", " today"],
+            ["Send Draft Note", "Draft", "Final", " soon"],
+            ["Read Short Text", "Short", "Long", " again"],
+            ["Save Blue Report", "Blue", "Green", " here"],
+            ["Check Old Result", "Old", "New", " first"],
+            ["Keep Small Copy", "Small", "Clean", " ready"],
+            ["Test Fast Build", "Fast", "Fresh", " next"]
+        ];
+        string[][] ru = [
+            ["Проверь Новый Файл", "Новый", "Старый", " сейчас"],
+            ["Открой Чистый Лист", "Чистый", "Белый", " сегодня"],
+            ["Найди Краткий Ответ", "Краткий", "Полный", " снова"],
+            ["Запиши Важный Итог", "Важный", "Новый", " сразу"],
+            ["Сохрани Синий Текст", "Синий", "Новый", " здесь"],
+            ["Прочти Первый Абзац", "Первый", "Второй", " ещё"],
+            ["Выбери Малый Объём", "Малый", "Большой", " потом"],
+            ["Проверь Старый Код", "Старый", "Новый", " позже"]
+        ];
+        var order = new[] { GoalKind.Cursor, GoalKind.Selection, GoalKind.Text, GoalKind.Selection };
+        if (phase > 0) random.Shuffle(order);
+        var deck = new List<Goal>();
+        for (int i = 0; i < order.Length; i++)
+        {
+            bool russian = (phase + i) % 2 == 1;
+            var choices = russian ? ru : en;
+            var row = choices[random.Next(choices.Length)];
+            string text = row[0];
+            GoalKind kind = order[i];
+            string selectedWord = row[1];
+            if (phase >= 2 && kind != GoalKind.Text)
+            {
+                string extra = russian ? "Новый Шаг" : "Next Step";
+                if (random.Next(2) == 1) text += "\n" + extra;
+                var available = text.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                selectedWord = available[random.Next(available.Length - 1)];
+            }
+            int a = text.IndexOf(selectedWord, StringComparison.Ordinal), b = a + selectedWord.Length;
+            string full = text + row[3];
+            // Change the interruption point within the same meaningful phrase,
+            // sometimes immediately after the target, sometimes much later.
+            int split = phase == 0 ? text.Length : random.Next(b, full.Length);
+            text = full[..split];
+            string tail = full[split..];
+            string task = kind switch {
+                GoalKind.Cursor => "Поставьте курсор перед выделенной целью.",
+                GoalKind.Selection => "Выделите только отмеченное слово.",
+                _ => "Замените отмеченное слово на «" + row[2] + "». Enter — проверить."
+            };
+            string result = kind == GoalKind.Text ? text[..a] + row[2] + text[b..] : null;
+            // Help is available early, not an ordered command sequence. Later
+            // phases practise reaction without naming the combination.
+            string hint = phase < 2 ? kind == GoalKind.Cursor ? "word-left,word-left" : "word-left,word-left,select-right" : "";
+            deck.Add(new Goal(text, 0, a, kind == GoalKind.Cursor ? a : b, kind, task, hint,
+                result, false, tail));
+        }
+        return deck.ToArray();
+    }
+
+    private void ShowMixedTarget()
+    {
+        mixedStage = 1; Transition++; Switches++;
+        var g = GoalNow;
+        Current.Mark(g.Start, g.Kind == GoalKind.Cursor ? g.Start + 1 : g.End);
+        ClearFeedback();
+    }
+
     private void Load()
     {
         var g = GoalNow;
+        if (mixed) { mixedStage = 0; Files = [new AssemblyDocument("navigation.txt", "")]; Current.Mark(-1, -1); return; }
         Files = [new AssemblyDocument(g.Python ? "navigation.py" : "navigation.txt", g.Text)];
         Current.Place(g.Initial);
         // For a cursor at EOL, highlight the last visible character; the
@@ -108,7 +198,7 @@ internal sealed class NavigationTextProject : EditorProject
         Current.Mark(a, b);
     }
 
-    private bool Exact => GoalNow.Kind switch
+    private bool Exact => Typing ? Current.Text == TypingTarget : GoalNow.Kind switch
     {
         GoalKind.Cursor => Current.Anchor == GoalNow.Start && Current.Caret == GoalNow.Start,
         GoalKind.Selection => Math.Min(Current.Anchor, Current.Caret) == GoalNow.Start &&
@@ -118,7 +208,25 @@ internal sealed class NavigationTextProject : EditorProject
 
     private EditorAction Finish(EditorKey key)
     {
-        if (GoalNow.Kind == GoalKind.Text) CorrectEdits++;
+        if (mixed)
+        {
+            if (mixedStage == 0)
+            {
+                TypedCharacters += GoalNow.Text.Length;
+                ShowMixedTarget();
+                return new(key.Label, "Переключение");
+            }
+            if (mixedStage == 1)
+            {
+                if (GoalNow.Kind == GoalKind.Text) CorrectEdits++;
+                mixedStage = 2; Transition++; Switches++;
+                Current.Mark(-1, -1); ClearFeedback();
+                return new(key.Label, "Переключение");
+            }
+            TypedCharacters += GoalNow.Tail.Length;
+            Transition++;
+        }
+        else if (GoalNow.Kind == GoalKind.Text) CorrectEdits++;
         var result = Credit(key.Label, "Цель достигнута", "Задание выполнено");
         if (!Complete) Load();
         return result;
@@ -130,7 +238,13 @@ internal sealed class NavigationTextProject : EditorProject
     {
         if (Complete) return default;
         var key = ResolveStroke(raw);
-        bool edit = GoalNow.Kind == GoalKind.Text;
+        bool edit = Typing || GoalNow.Kind == GoalKind.Text;
+        if (Typing && mixedStage == 0 && !startedMixedTyping)
+        {
+            // Like other typing modes, start only on the first correct symbol.
+            if (key.Printable != TypingTarget[0]) return default;
+            startedMixedTyping = true;
+        }
         if (key.Motion && !key.Alt)
         {
             // Moving away can be a valid alternative route. Only an action
@@ -148,6 +262,21 @@ internal sealed class NavigationTextProject : EditorProject
         }
         if (key.Enter && !key.Ctrl && !key.Alt)
         {
+            if (Typing)
+            {
+                if (Exact) return Finish(raw);
+                // Enter inserts a required newline only in a typing step.
+                if (Current.Anchor == Current.Caret && Current.Caret == Current.Text.Length &&
+                    Current.Text.Length < TypingTarget.Length &&
+                    TypingTarget.StartsWith(Current.Text, StringComparison.Ordinal) &&
+                    TypingTarget[Current.Text.Length] == '\n')
+                {
+                    Current.ReplaceSelection("\n"); ClearFeedback();
+                    return Exact ? Finish(raw) : new(raw.Label, "Набор текста");
+                }
+                TypingErrors++;
+                return Miss("Enter", "Набор текста", "Сверьте текст и регистр.", advice: "Сверьте текст и регистр.");
+            }
             if (edit) EditSubmissions++;
             if (Exact) return Finish(raw);
             if (edit) { EditingErrors++; return Miss("Enter", "Проверка правки", "Проверьте итоговый текст.", advice: "Проверьте итоговый текст."); }
@@ -156,9 +285,28 @@ internal sealed class NavigationTextProject : EditorProject
         }
         if (edit && !key.Ctrl && !key.Alt)
         {
+            int insertion = Math.Min(Current.Anchor, Current.Caret);
+            if (Typing && key.Printable is char typed)
+            {
+                string proposed = Current.Text[..insertion] + typed + Current.Text[Math.Max(Current.Anchor, Current.Caret)..];
+                if (!TypingTarget.StartsWith(proposed, StringComparison.Ordinal))
+                {
+                    TypingErrors++;
+                    return Miss(raw.Label, "Набор текста", "Сверьте следующий символ, регистр и позицию.", advice: "Сверьте текст и регистр.");
+                }
+            }
             bool changed = key.Key is "Backspace" or "Delete" ? Current.Erase(key.Key == "Backspace") :
                 key.Printable is char c && Current.ReplaceSelection(c.ToString());
-            if (changed) { Current.Mark(-1, -1); ClearFeedback(); return new(raw.Label, "Редактирование"); }
+            if (changed)
+            {
+                Current.Mark(-1, -1); ClearFeedback();
+                if (Typing)
+                {
+                    if (Exact) return Finish(raw);
+                    return new(raw.Label, "Набор текста");
+                }
+                return new(raw.Label, "Редактирование");
+            }
             if (key.Key is "Backspace" or "Delete")
             {
                 EditingErrors++;

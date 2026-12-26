@@ -230,6 +230,161 @@ class SelectionTests(EditorCase):
         s = self.tap("LShift", "Left")
         self.assertEqual(s["solved"], 10)
 
+    def test_mixed_navigation_switch_continuous_documents(self):
+        from collections import Counter
+        variants, kinds, scripts = set(), Counter(), set()
+        def typed(c):
+            if c == "\n":
+                return self.tap("Enter")
+            key = "Space" if c == " " else c.upper() if c.isascii() else "A"
+            if c.isupper():
+                self.key("LShift")
+            s = self.engine.call("selection-key", key=key, pressed=True, character=c)
+            self.engine.call("selection-key", key=key, pressed=False, character="")
+            if c.isupper():
+                s = self.key("LShift", False)
+            return s
+        def enter_string(value):
+            for c in value:
+                s = typed(c)
+            return s
+        def move(s, target):
+            for _ in range(len(s["files"][0]["text"]) + 1):
+                at = s["files"][0]["caret"]
+                if at == target: return s
+                s = self.tap("Right" if at < target else "Left")
+            self.fail("cannot reach target")
+        for seed in range(20):
+            s = self.engine.call("selection-start", id="navigation-switch", seed=seed, verifyClock=True)
+            self.assertEqual(s["total"], 20)
+            for i in range(20):
+                expected = s["task"].split("«", 1)[1].rsplit("»", 1)[0]
+                self.assertEqual(s["navigationTarget"]["kind"], "typing")
+                self.assertEqual(s["files"][0]["text"], "")
+                variants.add(expected); scripts.add("RU" if any("А" <= c <= "я" for c in expected) else "EN")
+                if seed == i == 0:
+                    s = typed(expected[0].lower())
+                    self.assertEqual(s["navigationTarget"]["stage"], 0)
+                    self.assertEqual(s["navigation"]["typingErrors"], 0)
+                    self.assertEqual(s["files"][0]["text"], "")
+                    self.assertTrue(s["waitingForInput"])
+                    s = typed(expected[0])
+                    s = typed("!")
+                    self.assertEqual(s["navigation"]["typingErrors"], 1)
+                    self.assertEqual(s["files"][0]["text"], expected[0])
+                    s = typed(expected[1])
+                    self.assertEqual(s["navigation"]["typingErrors"], 1)
+                    s = enter_string(expected[2:])
+                else:
+                    s = enter_string(expected)
+                self.assertEqual(s["solved"], i)
+                self.assertEqual(s["navigationTarget"]["stage"], 1)
+                self.assertEqual(s["files"][0]["text"], expected)
+                goal = s["navigationTarget"]; kinds[goal["kind"]] += 1
+                a,b = goal["start"],goal["end"]
+                if goal["exam"]:
+                    self.assertEqual(self.tap("F1")["hint"], "")
+                    self.assertEqual(self.tap("F7")["hint"], "")
+                if goal["kind"] == "cursor":
+                    s = move(s, a)
+                    self.assertEqual(s["navigationTarget"]["stage"], 2)
+                    self.assertEqual(s["files"][0]["text"], expected)
+                elif goal["kind"] == "selection":
+                    if i % 2:
+                        s = move(s, b)
+                        for _ in range(b-a): s = self.tap("LShift", "Left")
+                    else:
+                        s = move(s, a)
+                        for _ in range(b-a): s = self.tap("LShift", "Right")
+                    self.assertEqual(s["navigationTarget"]["stage"], 2)
+                    self.assertEqual(s["files"][0]["text"], expected)
+                else:
+                    replacement = s["task"].split("«", 1)[1].rsplit("»", 1)[0]
+                    s = move(s,a)
+                    for _ in range(b-a): s = self.tap("LShift", "Right")
+                    self.assertEqual(self.tap("Enter")["navigationTarget"]["stage"], 1)
+                    s = enter_string(replacement)
+                    s = self.tap("Enter")
+                    expected = expected[:a] + replacement + expected[b:]
+                    self.assertEqual(s["navigationTarget"]["stage"], 2)
+                    self.assertEqual(s["files"][0]["text"], expected)
+                suffix = s["task"].split("«", 1)[1].rsplit("»", 1)[0]
+                f = s["files"][0]
+                if f["caret"] != len(expected) or f["anchor"] != f["caret"]:
+                    s = self.tap("LCtrl", "End")
+                prior = s["navigation"]["switchSamples"]
+                if suffix.startswith("\n"):
+                    self.advance(100)
+                    s = typed("\n")
+                    self.assertEqual(s["navigation"]["switchSamples"], prior + 1)
+                    self.advance(900)
+                    s = enter_string(suffix[1:]) if len(suffix) > 1 else s
+                else:
+                    s = enter_string(suffix)
+                self.assertEqual(s["solved"], i + 1)
+            nav = s["report"]["navigation"]
+            self.assertEqual(nav["switches"], 40)
+            self.assertEqual(nav["switchSamples"], 40)
+            self.assertEqual(nav["edits"], 5)
+            self.assertEqual(nav["submitted"], 10)
+            self.assertGreater(nav["typedCharacters"], 300)
+            self.assertEqual(nav["typingErrors"], 1 if seed == 0 else 0)
+        self.assertEqual(set(kinds), {"cursor", "selection", "text"})
+        self.assertEqual(scripts, {"RU", "EN"})
+        self.assertGreater(len(variants), 16)
+        pin = self.engine.call("training-plan", action="pin", kind="navigation", mode="navigation-switch", title="Переключение")["pins"][0]
+        self.assertEqual(pin["volume"], 20)
+        self.engine.close()
+        self.engine = self.open()
+        self.assertEqual(self.engine.call("library")["navigationSwitchBest"]["navigation"]["switches"], 40)
+
+    def test_mixed_navigation_switch_clock_and_repeat_boundaries(self):
+        def typed(c, release=True):
+            key = "Space" if c == " " else c.upper() if c.isascii() else "A"
+            if c.isupper(): self.key("LShift")
+            s = self.engine.call("selection-key", key=key, pressed=True, character=c)
+            if release:
+                s = self.engine.call("selection-key", key=key, pressed=False, character="")
+                if c.isupper(): s = self.key("LShift", False)
+            return s
+        s = self.engine.call("selection-start", id="navigation-switch", seed=0, verifyClock=True)
+        phrase = s["task"].split("«",1)[1].rsplit("»",1)[0]
+        self.assertEqual(self.tap("Left")["errors"], 0)
+        s = typed(phrase[0].lower())
+        self.advance(5000)
+        s = self.engine.call("selection-state")
+        self.assertTrue(s["waitingForInput"])
+        self.assertEqual((s["seconds"], s["errors"], s["files"][0]["text"]), (0,0,""))
+        for c in phrase[:-1]: s = typed(c)
+        s = typed(phrase[-1], release=False)
+        self.assertEqual(s["navigationTarget"]["stage"], 1)
+        self.assertEqual(s["files"][0]["text"], phrase)
+        held = phrase[-1].upper()
+        repeated = self.engine.call("selection-key", key=held, pressed=True, repeat=True, character=phrase[-1])
+        self.assertEqual(repeated["files"][0]["text"], phrase)
+        self.key(held, False)
+        self.advance(1000)
+        self.engine.call("selection-pause")
+        self.advance(5000)
+        self.engine.call("selection-resume")
+        self.advance(500)
+        s = self.tap("LCtrl", "Left")
+        self.assertEqual(s["navigation"]["switchSamples"], 1)
+        self.assertAlmostEqual(s["navigation"]["switchAverageMs"], 1500)
+        target = s["navigationTarget"]["start"]
+        while s["navigationTarget"]["stage"] == 1:
+            s = self.tap("Left" if s["files"][0]["caret"] > target else "Right")
+        self.assertEqual(s["navigationTarget"]["stage"], 2)
+        self.assertEqual(s["files"][0]["text"], phrase)
+        suffix = s["task"].split("«",1)[1].rsplit("»",1)[0]
+        s = self.tap("LCtrl", "End")
+        self.advance(750)
+        s = typed(suffix[0])
+        self.assertEqual(s["navigation"]["switchSamples"], 2)
+        self.assertAlmostEqual(s["navigation"]["switchAverageMs"], 1125)
+        for c in suffix[1:]: s = typed(c)
+        self.assertEqual(s["solved"], 1)
+
     def test_navigation_plan_pin_is_finite_and_valid(self):
         plan = self.engine.call("training-plan", action="pin", kind="navigation", mode="navigation-text",
                                 title="Навигация и редактирование текста")

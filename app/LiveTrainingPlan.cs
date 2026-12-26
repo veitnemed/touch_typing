@@ -204,7 +204,7 @@ namespace TouchTypingStudio
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), pin.B("exam"), pin.B("trueType"));
                     }
-                    else if (kind == "navigation") StartSelection(mode);
+                    else if (kind == "navigation") { navigationFromPlan = true; StartSelection(mode); }
                     else if (kind == "preset") StartShortcutPreset(mode, volume);
                     else StartShortcutSeries(new[] { source }, Math.Max(0, level-1), level == 0, false, volume);
                 }, true);

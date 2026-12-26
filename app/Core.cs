@@ -20,6 +20,8 @@ namespace TouchTypingStudio
     public sealed class NavigationRecord
     {
         public int Actions, MovementErrors, SelectionErrors, EditingErrors, Edits, Submitted;
+        public int TypedCharacters, TypingErrors, Switches, SwitchSamples;
+        public long SwitchLatencyMs;
     }
 
     public sealed class EditorLessonRecord

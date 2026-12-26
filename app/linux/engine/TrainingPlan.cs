@@ -32,7 +32,7 @@ internal sealed partial class PracticeService
             string kind = Text(message, "kind");
             string mode = Bounded(Text(message, "mode"), 256, "Выберите упражнение.");
             string title = Bounded(Text(message, "title"), 512, "Укажите название.");
-            if (kind is not ("typing" or "command" or "preset" or "navigation") || kind == "navigation" && mode != NavigationTextProject.LessonId)
+            if (kind is not ("typing" or "command" or "preset" or "navigation") || kind == "navigation" && !NavigationTextProject.Owns(mode))
                 throw new ArgumentException("Неизвестный вид тренировки.");
             int level = Number(message, "level"), count = Number(message, "count");
             if (kind == "command" && (level is < 0 or > 3 || count is not (10 or 20 or 30 or 40)))

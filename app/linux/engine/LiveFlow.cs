@@ -33,7 +33,7 @@ internal sealed partial class PracticeService
             throw new ArgumentException("Выберите одно задание или десять минут.");
         int? seed = verifyInputs && message.TryGetProperty("seed", out _) ? Number(message, "seed") : null;
         string id = Text(message, "id");
-        if (id == NavigationTextProject.LessonId) duration = 0;
+        if (NavigationTextProject.Owns(id)) duration = 0;
         bool windows = RequestedDesktop(message) == "windows";
         // Look up a validated card before replacing any active workspace.
         bool story = Broadcast.Owns(id);

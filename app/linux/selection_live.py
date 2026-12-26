@@ -1620,6 +1620,13 @@ class SelectionLive(Gtk.Box):
         self.workspace.append(expand(self.workbench_body, True))
         self.tabs = row(0, "selection-tabs")
         self.editor_stack.append(self.tabs)
+        self.mixed_goal = box(Gtk.Orientation.VERTICAL, 3, "navigation-editor")
+        self.mixed_phase = text("", "navigation-goal", wrap=True)
+        self.mixed_instruction = text("", "selection-task", wrap=True)
+        self.mixed_goal.append(self.mixed_phase)
+        self.mixed_goal.append(self.mixed_instruction)
+        self.mixed_goal.set_visible(False)
+        self.editor_stack.append(self.mixed_goal)
         self.path = text("  PYTHON PROJECT  ›  main.py", "selection-path")
         self.path.set_width_chars(1)
         self.path.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
@@ -1817,7 +1824,7 @@ class SelectionLive(Gtk.Box):
             self.render(self.state)
 
     def start(self):
-        payload = {"practiceSeconds": 0 if self.lesson_id == "navigation-text" else getattr(self.host, "live_practice_seconds", 600)}
+        payload = {"practiceSeconds": 0 if self.lesson_id in ("navigation-text", "navigation-switch") else getattr(self.host, "live_practice_seconds", 600)}
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         if self.desktop_profile is not None:
             payload.update(id=self.lesson_id, desktopProfile=self.desktop_profile)
@@ -1942,7 +1949,7 @@ class SelectionLive(Gtk.Box):
         self.send("selection-pointer", **payload)
 
     def return_page(self):
-        if self.lesson_id == "navigation-text":
+        if self.lesson_id in ("navigation-text", "navigation-switch"):
             return "plan" if getattr(self.host, "plan_pin", None) else "typing"
         return "selection-catalog"
 
@@ -2014,7 +2021,7 @@ class SelectionLive(Gtk.Box):
         if not self.state:
             return True
         if key == "F7":
-            if self.lesson_id == "navigation-text":
+            if self.lesson_id in ("navigation-text", "navigation-switch"):
                 return True
             if key not in self.ui_keys:
                 self.ui_keys.add(key)
@@ -2100,7 +2107,7 @@ class SelectionLive(Gtk.Box):
             # Only these two fields accept text. Ctrl shortcuts still use the
             # physical position even when the desktop has switched languages.
             if keyval is not None and (self.state.get("picker") is not None or
-                                       self.state.get("lessonId") in ("diagnostics", "navigation-text") or
+                                       self.state.get("lessonId") in ("diagnostics", "navigation-text", "navigation-switch") or
                                        isinstance(self.state.get("notebook"), dict)):
                 code = Gdk.keyval_to_unicode(keyval)
                 self.send("selection-key", key=key, pressed=True, repeat=repeat,
@@ -2182,6 +2189,15 @@ class SelectionLive(Gtk.Box):
             focus = str((state.get("cue") or {}).get("focus") or "")
             task = instruction_with_focus(task, focus)
             self.task.set_label(task)
+            mixed = self.lesson_id == "navigation-switch"
+            if mixed:
+                target = state.get("navigationTarget") or {}
+                stage = target.get("stage", 0)
+                phase = ("ПЕЧАТЬ" if stage == 0 else "ПРОДОЛЖЕНИЕ" if stage == 2 else
+                         {"cursor":"НАВИГАЦИЯ", "selection":"ВЫДЕЛЕНИЕ", "text":"ПРАВКА"}.get(target.get("kind"), "НАВИГАЦИЯ"))
+                self.mixed_phase.set_label(f'{phase} · {state.get("solved", 0)+1}/{state.get("total", 20)}')
+                self.mixed_instruction.set_label(task)
+            self.mixed_goal.set_visible(mixed and not paused and not finished)
             if state.get("wrong"):
                 self.task.add_css_class("selection-wrong")
             else:
@@ -2201,7 +2217,7 @@ class SelectionLive(Gtk.Box):
                 self.add_css_class("editor-completed")
             else:
                 self.remove_css_class("editor-completed")
-            self.task.set_visible(not paused and not finished)
+            self.task.set_visible(not paused and not finished and not mixed)
         # Update before the content/selection cache. Ctrl+C can have feedback
         # without moving the caret, changing the document or scoring a step.
         notice = "" if getattr(self, "_rendering_demo", False) else state.get("editorNotice", "")
@@ -2225,7 +2241,7 @@ class SelectionLive(Gtk.Box):
                 if state.get("practice"):
                     actions.append(self.view_signals.button("Завершить", lambda: self.send("selection-finish"), "workshop-repeat"))
                 add(actions, self.view_signals.button("Начать сначала", self.restart))
-                if self.lesson_id == "navigation-text":
+                if self.lesson_id in ("navigation-text", "navigation-switch"):
                     help_text = ("Экзамен без подсказок" if (state.get("navigation") or {}).get("exam") else
                                  "Навигация и редактирование текста · F1 — подсказка, если доступна")
                 else:
@@ -2300,7 +2316,7 @@ class SelectionLive(Gtk.Box):
                 bind_name(file_label, filename)
                 if i == active: file_label.add_css_class("active")
                 self.explorer_files.append(file_label)
-            self.window_title.set_label(("Редактор" if self.lesson_id == "navigation-text" else "VS Code") + "  ·  " + names[active])
+            self.window_title.set_label(("Редактор" if self.lesson_id in ("navigation-text", "navigation-switch") else "VS Code") + "  ·  " + names[active])
             equal_tabs = len(names) >= 4
             self.tabs.set_homogeneous(equal_tabs)
             for index, name in enumerate(names):
@@ -2390,7 +2406,7 @@ class SelectionLive(Gtk.Box):
             self.buffer.remove_tag_by_name("problem-marker", self.buffer.get_start_iter(), self.buffer.get_end_iter())
             self.buffer.remove_tag_by_name("problem-context", self.buffer.get_start_iter(), self.buffer.get_end_iter())
         if isinstance(focus_start, int) and isinstance(focus_end, int) and 0 <= focus_start < focus_end <= end:
-            tag = "navigation-target" if self.lesson_id == "navigation-text" else "exercise-focus"
+            tag = "navigation-target" if self.lesson_id in ("navigation-text", "navigation-switch") else "exercise-focus"
             self.buffer.apply_tag_by_name(tag, self.buffer.get_iter_at_offset(focus_start),
                                           self.buffer.get_iter_at_offset(focus_end))
         # Paint the engine selection ourselves: GtkTextBuffer's selection would
@@ -2706,6 +2722,10 @@ class SelectionLive(Gtk.Box):
             facts.append(text(f'Навигационных действий: {nav["actions"]}', "live-practice-result-copy"))
             facts.append(text(f'Ошибки перемещения: {nav["movementErrors"]} · выделения: {nav["selectionErrors"]}', "live-practice-result-copy"))
             facts.append(text(f'Правок: {nav["edits"]} · ошибок: {nav["editingErrors"]}', "live-practice-result-copy"))
+            if nav.get("switches"):
+                facts.append(text(f'Переключений: {nav["switches"]} · Набрано: {nav["typedCharacters"]} · Ошибок набора: {nav["typingErrors"]}', "live-practice-result-copy"))
+                if nav.get("switchAverageMs") is not None:
+                    facts.append(text(f'Реакция на смену: {nav["switchAverageMs"] / 1000:.2f} с', "live-practice-result-copy"))
             if nav.get("editAccuracy") is not None:
                 facts.append(text(f'Точность отправленных правок: {nav["editAccuracy"]:.0f}%', "live-practice-result-copy"))
         metrics.append(accuracy_box); metrics.append(facts)

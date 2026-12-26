@@ -730,6 +730,7 @@ internal sealed partial class PracticeService
             }),
             typing = TypingRun.Catalog(profile, allowContinuation: !freshAttempts),
             navigationBest = SelectionTraining.Record(EditorLesson.Find(NavigationTextProject.LessonId).Best(profile)),
+            navigationSwitchBest = SelectionTraining.Record(EditorLesson.Find(NavigationTextProject.SwitchLessonId).Best(profile)),
             typingHistory = profile.Results.Where(item => item.Activity is "LinuxTyping" or "TypingPractice" or "TypingMistakeReview")
                 .TakeLast(60).Reverse().Select(item => new
             {

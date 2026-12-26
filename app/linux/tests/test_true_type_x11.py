@@ -616,6 +616,8 @@ class TrueTypeWindow(NativeMixed):
 
         yield from self.native_navigation_modes()
         yield from self.native_navigation_editor()
+        from navigation_switch_native import exercise_navigation_switch
+        yield from exercise_navigation_switch(self)
 
 
 

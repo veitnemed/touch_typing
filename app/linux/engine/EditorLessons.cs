@@ -58,9 +58,14 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             "Навигация проверена", "20 целей выполнены; экзамен пройден без подсказок.",
             new(EditorExercise.Navigation, "Навигация по тексту", LiveSkillMap.Text, LiveSkillMap.Select));
 
+    private static readonly EditorLesson NavigationSwitchLesson =
+        Workshop(NavigationTextProject.SwitchLessonId, "Переключение: печать и навигация", "Наберите текст, неожиданно получите цель и продолжите тот же текст.", "Shift · Caps + IJKL",
+            "Переключение проверено", "20 смешанных целей выполнены; экзамен пройден.",
+            new(EditorExercise.Navigation, "Переключение между печатью и навигацией", LiveSkillMap.Text, LiveSkillMap.Select));
+
     internal static IEnumerable<EditorLesson> Training => All;
 
-    internal static EditorLesson Find(string id) => id == NavigationTextProject.LessonId ? NavigationLesson : string.IsNullOrEmpty(id) ? All[0] :
+    internal static EditorLesson Find(string id) => id == NavigationTextProject.SwitchLessonId ? NavigationSwitchLesson : id == NavigationTextProject.LessonId ? NavigationLesson : string.IsNullOrEmpty(id) ? All[0] :
         Array.Find(All, lesson => lesson.Id == id) ?? throw new InvalidOperationException("Эта тренировка пока закрыта.");
 
     internal static object Catalog(StudioProfile profile, string environment) =>
@@ -74,7 +79,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     internal object Next()
     {
-        if (Id == NavigationTextProject.LessonId) return null;
+        if (NavigationTextProject.Owns(Id)) return null;
         int next = Array.IndexOf(All, this) + 1;
         return next < All.Length ? new { All[next].Id, All[next].Title } : null;
     }
@@ -183,7 +188,7 @@ internal sealed class EditorDeck(Random random)
         {
             int navSeed = random.Next();
             var bindings = NavigationBindings.Read(profile ?? new StudioProfile());
-            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings)).ToArray(); };
+            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings, lesson.Id == NavigationTextProject.SwitchLessonId)).ToArray(); };
         }
         if (exercise == EditorExercise.Assembly)
         {

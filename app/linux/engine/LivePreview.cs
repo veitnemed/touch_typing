@@ -14,7 +14,7 @@ internal static class LiveBadges
         return JsonSerializer.Deserialize<Dictionary<string, string>>(stream) ?? [];
     }
 
-    internal static string For(string id) => Icons.GetValueOrDefault(id == NavigationTextProject.LessonId ? EditorLesson.Assembly : id, "");
+    internal static string For(string id) => Icons.GetValueOrDefault(NavigationTextProject.Owns(id) ? EditorLesson.Assembly : id, "");
 }
 
 // A preview plays real input against a new copy of the deal. It never uses the

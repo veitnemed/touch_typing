@@ -180,7 +180,7 @@ namespace TouchTypingStudio
             if (RouteCapturedMouseResetKey(demoKey, down, selectionModifiers)) return;
             if (demoKey == "F7" && !selectionState.B("finished"))
             {
-                if (down && !repeat) { if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo(); }
+                if (down && !repeat && selectionLessonId != "navigation-switch" && selectionLessonId != "navigation-text") { if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo(); }
                 return;
             }
             // A release alone, including synthetic releases during a change
@@ -288,7 +288,7 @@ namespace TouchTypingStudio
             }
             // Match shortcuts by key position, but interpret text under the
             // active layout. Never send text from an unrelated lesson.
-            bool typing = down && (selectionState.D("picker").Exists || (selectionLessonId == "diagnostics" || selectionLessonId == "navigation-text") || selectionLessonId == "run-cells" && selectionState.D("notebook").B("editing") || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
+            bool typing = down && (selectionState.D("picker").Exists || (selectionLessonId == "diagnostics" || (selectionLessonId == "navigation-text" || selectionLessonId == "navigation-switch")) || selectionLessonId == "run-cells" && selectionState.D("notebook").B("editing") || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
             Data next;
             if (selectionLessonId.StartsWith("field-"))
             {
@@ -478,6 +478,8 @@ namespace TouchTypingStudio
             CompleteSelectionLeave();
         }
 
+        private bool navigationFromPlan;
+
         private void CompleteSelectionLeave()
         {
             selectionPauseDemoArmed = false;
@@ -489,7 +491,14 @@ namespace TouchTypingStudio
             if (wasSerial) livePracticeSeconds = serialPreviousDuration;
             selectionRunning = false; selectionState = Data.Empty; selectionSaveRetry = null; SetSelectionEditorHeader(false); SetExpressShell(false);
             if (wasExpress) center.Content = null;
-            if (wasSerial) OpenSerial(); else OpenSelectionCatalog();
+            if (wasSerial) OpenSerial();
+            else if (selectionLessonId == "navigation-text" || selectionLessonId == "navigation-switch")
+            {
+                if (navigationFromPlan) ShowPage(PlanPage);
+                else { typingCatalogSection = "free"; ShowPage(TypingPage); }
+                navigationFromPlan = false;
+            }
+            else OpenSelectionCatalog();
             if (wasExpress && center.Content == null) ExpressEngineFailure();
         }
         // The last keystroke suspends the capture and replaces the scene. The new
@@ -767,16 +776,19 @@ namespace TouchTypingStudio
         {
             var root = Stack(); root.MaxWidth = 510; root.VerticalAlignment = VerticalAlignment.Center;
             root.Children.Add(TerminalHeading("Пауза"));
-            var intro = ReferenceLabel("F1 — подсказка · F7 — показать действие\nТренировка сохранена до возвращения.", 16, ReferenceMuted, false); intro.Margin = new Thickness(0, 10, 0, 20); root.Children.Add(intro);
+            bool navigation = selectionLessonId == "navigation-switch" || selectionLessonId == "navigation-text";
+            string help = navigation ? (selectionState.D("navigation").B("exam") ? "Экзамен без подсказок" : "F1 — подсказка, если доступна") :
+                "F1 — подсказка · F7 — показать действие";
+            var intro = ReferenceLabel(help + "\nТренировка сохранена до возвращения.", 16, ReferenceMuted, false); intro.Margin = new Thickness(0, 10, 0, 20); root.Children.Add(intro);
             var resume = ActionButton("Продолжить", ResumeSelection); AutomationProperties.SetAutomationId(resume, "SelectionResume"); root.Children.Add(resume);
             var show = ActionButton("Показать действие · F7", delegate { ResumeSelection(); StartSelectionDemo(); });
-            show.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(show, "SelectionDemoShow"); root.Children.Add(show);
+            show.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(show, "SelectionDemoShow"); if (!navigation) root.Children.Add(show);
             string pausedSession = selectionState.S("session");
             Button archive = null;
             archive = ActionButton("Архив · 1987", delegate {
                 OpenLiveAircheckFromPause(archive, delegate { return selectionRunning && selectionState.B("paused") && selectionState.S("session") == pausedSession; });
             });
-            archive.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(archive, "SelectionPauseArchive"); root.Children.Add(archive);
+            archive.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(archive, "SelectionPauseArchive"); if (!navigation) root.Children.Add(archive);
             var restart = ActionButton("Начать заново", RestartSelection); restart.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(restart, "SelectionRestart"); root.Children.Add(restart);
             if (selectionState.D("practice").Exists && !selectionState.D("practice").B("done"))
             {
@@ -845,6 +857,17 @@ namespace TouchTypingStudio
                 report.N("seconds") * 1000, "SelectionResult", out metrics);
             AutomationProperties.SetName(metrics, "Точность  " + accuracy + "     Проектов  " + report.I("scripts", projects.Length) + "     Лучшая серия  " + report.I("bestStreak") + "     Ошибки  " + report.I("errors") + "     Время  " + seconds + "     Среднее на " + (selectionLessonId == "selection-tabs" ? "вставку" : "шаг") + "  " + average);
             root.Children.Add(metricGroup);
+            var nav = report.D("navigation");
+            if (nav.Exists)
+            {
+                string text = "Движений: " + nav.I("actions") + " · Ошибок перемещения: " + nav.I("movementErrors") +
+                    " · выделения: " + nav.I("selectionErrors") + " · правок: " + nav.I("edits") + "/" + nav.I("submitted");
+                if (nav.I("switches") > 0) text += " · Переключений: " + nav.I("switches") + " · Набрано: " + nav.I("typedCharacters") +
+                    " · Ошибок набора: " + nav.I("typingErrors") + " · Реакция: " + SelectionResultNumber(nav.N("switchAverageMs") / 1000) + " с";
+                var navLabel = ReferenceLabel(text, 13, ReferenceMuted, false);
+                navLabel.TextWrapping = TextWrapping.Wrap;
+                root.Children.Add(navLabel);
+            }
             var actions = new WrapPanel { Margin = new Thickness(0, 17, 0, 5) };
             var nextLesson = selectionState.D("nextLesson");
             if (nextLesson.Exists)
