@@ -3,11 +3,13 @@
 All learner actions are real XTest chords. Engine state is read only as an
 oracle for exact text/caret/selection and progression; no state is injected.
 """
+import ctypes as C
 import re
 from hashlib import sha256
 
 from test_exams_native import ExamWindow
-from test_typing_mixed_native import out
+from gi.repository import GdkX11
+from test_typing_mixed_native import out, ptr, x
 
 RU = dict(zip("йцукенгшщзхъфывапролджэячсмитьбюё", "QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.`"))
 
@@ -120,6 +122,30 @@ def exercise_navigation_switch(app):
     assert .73 <= app.ui_scale.factor <= .77, app.ui_scale.factor
     yield from capture("navigation-switch-typing-720")
 
+    # The isolated Xvfb has no window manager to restore top-level input
+    # focus after allocating/scaling the native window. Observe the actual
+    # server focus, restore only that fixture boundary if needed, and then
+    # require the application to have retained its own editor focus. Never
+    # grab the internal editor here: that would mask a product regression.
+    x.XGetInputFocus.argtypes = [C.c_void_p, C.POINTER(C.c_ulong), C.POINTER(C.c_int)]
+    xid = GdkX11.X11Surface.get_xid(app.window.get_surface())
+
+    def native_focus():
+        focused, revert = C.c_ulong(), C.c_int()
+        assert x.XGetInputFocus(ptr, C.byref(focused), C.byref(revert))
+        return focused.value
+
+    actual = native_focus()
+    print(f"Mixed editor after compact resize: X focus={actual:#x}, expected={xid:#x}, "
+          f"GTK active={app.window.is_active()}, editor={app.window.get_focus() is view.editor}", flush=True)
+    if actual != xid:
+        app.focus_window()
+        x.XSync(ptr, False)
+    yield from app.until(lambda: native_focus() == xid and app.window.is_active(),
+                         "native fixture window did not receive X11 input focus")
+    assert app.window.get_focus() is view.editor, ("mixed editor lost internal focus after resize", app.window.get_focus())
+    assert not view.state["paused"], "mixed exercise unexpectedly paused after resize"
+
     witnessed = set()
     for _ in range(20):
         assert not state()["finished"] and target()["stage"] == 0
@@ -132,6 +158,7 @@ def exercise_navigation_switch(app):
         if before == 0:
             errors = state()["errors"]
             yield from app.os_layout("EN")
+            assert native_focus() == xid and app.window.get_focus() is view.editor, "focus lost during XKB switch"
             yield from app.chord("X")  # lower-case wrong first symbol
             assert state()["errors"] == errors and doc()["text"] == ""
         yield from type_text(initial)
