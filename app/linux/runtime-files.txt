@@ -28,6 +28,8 @@
 644 workshop.css
 644 icon.png
 644 hands.png
+644 category-vscode.png
+644 category-chrome.png
 644 README.md
 644 qa_runner.py
 644 lab_render.py

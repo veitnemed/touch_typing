@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../linux/hands.png" LogicalName="TouchTyping.Hands.png" />
+    <EmbeddedResource Include="../linux/category-vscode.png" LogicalName="TouchTyping.Category.vscode.png" />
+    <EmbeddedResource Include="../linux/category-chrome.png" LogicalName="TouchTyping.Category.chrome.png" />
     <EmbeddedResource Include="../linux/result-time.png" LogicalName="TouchTyping.Result.time.png" />
     <EmbeddedResource Include="../linux/result-count.png" LogicalName="TouchTyping.Result.count.png" />
     <EmbeddedResource Include="../linux/result-speed.png" LogicalName="TouchTyping.Result.speed.png" />

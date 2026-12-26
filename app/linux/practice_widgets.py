@@ -2,6 +2,8 @@
 
 import math
 import sys
+from functools import lru_cache
+from pathlib import Path
 
 import cairo
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
@@ -302,6 +304,13 @@ class ReferenceCanvas(Gtk.Widget):
         snapshot.append_texture(self.cached_texture, Graphene.Rect().init(0, 0, width, height))
 
 
+# The branded images are the unchanged-proportion official stable artwork,
+# downsampled for use as instructional product identifiers. No theme tint.
+@lru_cache(maxsize=2)
+def category_logo_surface(name):
+    return cairo.ImageSurface.create_from_png(str(Path(__file__).with_name("category-" + name + ".png")))
+
+
 class ReferenceGlyph(ReferenceCanvas):
     """Small native vector glyph. Names and focus belong to the owning button."""
     def __init__(self, name, size):
@@ -356,7 +365,7 @@ class ReferenceGlyph(ReferenceCanvas):
             rgb(.44, .79, 1)
             for row in range(2):
                 for col in range(2):
-                    cr.rectangle(10 + col * 15, 10 + row * 15, 13, 13)
+                    cr.rectangle(6 + col * 19, 6 + row * 19, 17, 17)
                     cr.fill()
         elif name == "ubuntu":
             rgb(1, .47, 0)
@@ -366,30 +375,18 @@ class ReferenceGlyph(ReferenceCanvas):
                 cr.stroke()
                 theta = math.radians(angle)
                 circle(24+18*math.cos(theta), 24+18*math.sin(theta), 4)
-        elif name in ("chrome", "shortcut-category-chrome"):
-            # Make the three segments rotationally identical with equal margins.
-            for angle, color in ((0, (.89, .23, .19)), (120, (.98, .73, .12)), (240, (.13, .63, .31))):
-                cr.save()
-                cr.translate(24, 24)
-                cr.rotate(math.radians(angle))
-                rgb(*color)
-                cr.move_to(-18.19, -10.5)
-                cr.arc(0, 0, 21, math.radians(210), math.radians(330))
-                cr.line_to(0, -10.5)
-                cr.line_to(-9.1, 5.25)
-                cr.close_path()
-                cr.fill()
-                cr.restore()
-            rgb(.98,.99,1); circle(24,24,10.6)
-            rgb(.12,.48,.89); circle(24,24,8.9)
-        elif name in ("code", "shortcut-category-code"):
-            # The crossing ribbon is centered and has a constant-width fold.
-            rgb(.04, .52, .82)
-            polygon((4,14),(10,10),(34,30),(34,18),(10,38),(4,34),(27,24),(4,14))
-            rgb(.10, .68, .95)
-            polygon((34,4),(44,9),(44,39),(34,44),(33,43),(33,5))
-            rgb(.03, .44, .75)
-            polygon((4,14),(10,10),(33,29),(33,35))
+        elif name in ("chrome", "shortcut-category-chrome", "code", "shortcut-category-code"):
+            logo = category_logo_surface("chrome" if "chrome" in name else "vscode")
+            # Keep the whole square source, at identical optical size, with
+            # clear space between artwork and the separate outer keycap.
+            extent = 44
+            cr.save()
+            cr.translate((48 - extent) / 2, (48 - extent) / 2)
+            cr.scale(extent / logo.get_width(), extent / logo.get_height())
+            cr.set_source_surface(logo, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BEST)
+            cr.paint()
+            cr.restore()
         elif name == "terminal":
             rgb(.99,.97,1)
             line((7,11),(19,24),(7,37))

@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 
@@ -765,7 +766,7 @@ namespace TouchTypingStudio
                 case "calendar":
                     stroke("M7,11 H41 V40 H7 Z M7,20 H41 M15,6 V15 M33,6 V15 M14,27 H20 M26,27 H32", white, 3.3); break;
                 case "windows":
-                    fill("M6,10 L22,7 L22,23 L6,23 Z M25,7 L43,4 L43,23 L25,23 Z M6,26 L22,26 L22,42 L6,39 Z M25,26 L43,26 L43,45 L25,42 Z", Ui.Brush("#6FC9FF"));
+                    fill("M6,6 H23 V23 H6 Z M25,6 H42 V23 H25 Z M6,25 H23 V42 H6 Z M25,25 H42 V42 H25 Z", Ui.Brush("#6FC9FF"));
                     break;
                 case "ubuntu":
                     var orange = Ui.Brush("#FF8415");
@@ -773,13 +774,21 @@ namespace TouchTypingStudio
                     circle(35, 6, 4.7, orange); circle(37, 40, 4.7, orange); circle(4.7, 23, 4.7, orange);
                     break;
                 case "chrome":
-                    fill("M 24,2 A 22,22 0 0 1 43.1,13 L 24,13 A 11,11 0 0 0 15,30 L 6,15 A 22,22 0 0 1 24,2 Z", Ui.Brush("#E64135"));
-                    fill("M 43.1,13 A 22,22 0 0 1 23,46 L 33.5,29.5 A 11,11 0 0 0 24,13 Z", Ui.Brush("#F7BD13"));
-                    fill("M 23,46 A 22,22 0 0 1 6,15 L 15,30 A 11,11 0 0 0 33.5,29.5 Z", LivePalette.Paint("#AA81E3", "#16A660"));
-                    circle(24, 24, 11, Ui.Brush("#EAF5FA")); circle(24, 24, 8.6, Ui.Brush("#1D7AE8")); break;
                 case "code":
-                    fill("M 34,3 L 46,9 L 46,39 L 34,45 L 7,30 L 2,34 L 0,31 L 9,23 L 0,16 L 3,11 L 9,16 Z M 34,14 L 17,23 34,34 Z", Ui.Brush("#0E8DD1"));
-                    fill("M 34,3 L 46,9 L 46,39 L 34,45 Z", Ui.Brush("#27B6ED")); break;
+                    // Same official, un-tinted instructional artwork as GTK.
+                    var logoName = icon == "code" ? "vscode" : "chrome";
+                    var logo = new BitmapImage();
+                    using (var stream = typeof(LiveStudio).Assembly.GetManifestResourceStream("TouchTyping.Category." + logoName + ".png"))
+                    {
+                        if (stream == null) throw new InvalidOperationException("Отсутствует значок категории: " + logoName);
+                        logo.BeginInit();
+                        logo.CacheOption = BitmapCacheOption.OnLoad;
+                        logo.StreamSource = stream;
+                        logo.EndInit();
+                    }
+                    logo.Freeze();
+                    drawing.Children.Add(new ImageDrawing(logo, new Rect(2, 2, 44, 44)));
+                    break;
                 case "terminal": stroke("M 7,12 L 20,24 7,36 M 24,36 L 41,36", white, 4.5); break;
                 case "workday": stroke("M 8,16 H 40 Q 42,16 42,19 V 35 Q 42,38 39,38 H 9 Q 6,38 6,35 V 19 Q 6,16 8,16 Z M 16,16 V 10 Q 16,7 19,7 H 29 Q 32,7 32,10 V 16", LivePalette.Paint("#FF91CE", "#236442"), 3.8); break;
                 case "home": stroke("M 5,23 L 24,7 43,23 M 10,20 L 10,41 19,41 19,29 29,29 29,41 38,41 38,20", white, 3.8); break;
