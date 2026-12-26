@@ -4970,6 +4970,7 @@ class Studio(Gtk.Application):
         self.course_languages, course_choices = self.make_typing_language_switch("Раскладка курса")
         self.practice_languages, self.practice_language_buttons = self.make_typing_language_switch("Раскладка практики")
         self.practice_languages.add_css_class("practice-filter")
+        self.navigation_language_buttons = {}
         heading = catalog_heading("Печать", tabs)
         self.typing_heading = heading.get_first_child()
         self.typing_prep.append(heading)
@@ -5265,6 +5266,11 @@ class Studio(Gtk.Application):
                     section.remove(section.get_first_child())
                     settings = self.navigation_settings_button = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
                     section.append(add(row(8), expand(text(group["title"], "typing-section-title")), settings))
+                    # Navigation follows the chosen document language, not the current OS input source.
+                    # Mirror the practice selector beside the cards so choosing EN never requires scrolling back.
+                    nav_languages, self.navigation_language_buttons = self.make_typing_language_switch("Язык текста навигации")
+                    nav_languages.set_halign(Gtk.Align.START)
+                    section.append(add(row(8), text("Язык текста", "muted"), nav_languages))
                     items += [(mode, data[0]) for mode, data in NAVIGATION_COURSES.items()]
                 content.append(add(section, self.typing_card_grid(items, len(items))))
 
@@ -5520,7 +5526,7 @@ class Studio(Gtk.Application):
                 tab.set_active(active_tab)
             else:
                 set_pressed(tab, active_tab)
-        for name, tab in self.practice_language_buttons.items():
+        for name, tab in (*self.practice_language_buttons.items(), *self.navigation_language_buttons.items()):
             active = name == practice_language
             if active:
                 tab.add_css_class("selected")
@@ -5698,7 +5704,7 @@ class Studio(Gtk.Application):
                         self.navigation_pin_button = pin
                     else:
                         self.navigation_switch_pin = pin
-                    picker = text("20 задач", "navigation-card-badge")
+                    picker = text("20 задач · RU / EN", "navigation-card-badge")
                     picker.set_can_target(False)
                     picker.set_tooltip_text("Сложность постепенно повышается в ходе курса")
                 else:

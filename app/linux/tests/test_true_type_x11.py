@@ -218,7 +218,8 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.os_layout("EN")
-        self.select_typing_language("EN")
+        yield from self.activate_button(self.navigation_language_buttons["EN"])
+        assert self.practice_layout() == "EN" and self.navigation_language_buttons["EN"].get_active()
         for _ in range(7): yield
         from test_exams_native import ExamWindow
         card = self.navigation_text_card
@@ -248,6 +249,8 @@ class TrueTypeWindow(NativeMixed):
         pin = next(i for i, item in enumerate(self.call("training-plan")["pins"]) if item["kind"] == "navigation")
         yield from self.activate_button(self.plan_actions[pin]["start"])
         assert self.selection and self.plan_pin
+        assert self.plan_pin["layout"] == "EN"
+        assert self.selection.state["navigationTarget"]["sessionLayout"] == "EN"
         yield from self.chord("Esc")
         assert self.selection.state["paused"]
         yield from self.chord("Esc")

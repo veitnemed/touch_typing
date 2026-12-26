@@ -22,7 +22,12 @@ def exercise_navigation_switch(app):
 def exercise_single_language(app, language):
     yield from app.chord("Alt+2")
     yield from app.activate_button(app.typing_catalog_tabs["free"])
-    app.select_typing_language(language)
+    # Exercise the visible selector even when saved practice and OS layouts differ.
+    yield from app.activate_button(app.navigation_language_buttons[language])
+    assert app.navigation_language_buttons[language].get_active()
+    assert app.practice_language_buttons[language].get_active()
+    assert app.practice_layout() == language
+    yield from app.landmark("navigation-language-catalog-" + language)
     for _ in range(7):
         yield
     opposite = "RU" if language == "EN" else "EN"

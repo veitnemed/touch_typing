@@ -181,12 +181,21 @@ class PracticeCatalogWindow(NativeMixed):
             assert card.has_css_class("training-card")
         assert all(card.has_css_class("typing-course-card") for card in cards[2:])
         assert self.practice_layout() == "EN"
+        assert self.navigation_language_buttons["EN"].get_mapped()
+        assert self.navigation_language_buttons["EN"].get_active()
         assert self.typing_pick.get_parent() is None
         assert "WordsEN" in self.typing_indexes and "WordsEN" not in self.typing_rows
         assert not any(mode.startswith(("project:", "set:")) for mode in self.typing_rows)
         shared = [self.typing_rows[mode] for mode in self.SHARED]
+        yield from self.select(self.navigation_language_buttons["RU"])
+        self.expect_reading_layout("RU")
+        assert self.navigation_language_buttons["RU"].get_active()
+        yield from self.chord("Right")
+        self.expect_reading_layout("EN")
+        assert self.navigation_language_buttons["EN"].get_active()
         yield from self.chord("Left")
         self.expect_reading_layout("RU")
+        assert self.navigation_language_buttons["RU"].get_active()
         assert all(self.typing_rows[mode] is row for mode, row in zip(self.SHARED, shared, strict=True))
         assert self.practice_layout() == "RU"
         assert self.navigation_text_card.get_parent().get_parent() is grid
