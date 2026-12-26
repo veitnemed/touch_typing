@@ -56,6 +56,36 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(row["skill"]["title"], "Отменить последнее изменение")
         self.assertEqual(row["score"]["correct"], 1)
 
+    def test_names_only_generic_ctrl_accepts_either_side_but_explicit_and_guided_are_strict(self):
+        e = self.engine
+
+        def chord(*keys):
+            for k in keys:
+                state = e.call("shortcut-key", key=k, pressed=True)
+            for k in reversed(keys):
+                state = e.call("shortcut-key", key=k, pressed=False)
+            return state
+
+        for command, letter in (("edit-copy", "C"), ("edit-undo", "Z"), ("edit-paste", "V"), ("tab-new", "T")):
+            with self.subTest(command=command):
+                e.call("shortcut-start", ids=[command], physicalHands=True, namesOnly=True, limit=3)
+                self.assertEqual(chord("LCtrl", letter)["solved"], 1)
+                self.assertEqual(chord("RCtrl", letter)["solved"], 2)
+                self.assertEqual(chord("LAlt", letter)["solved"], 2)
+                self.assertEqual(chord("LCtrl", "LShift", letter)["solved"], 2)
+                self.assertEqual(chord("LCtrl", letter)["solved"], 3)
+        for side in ("LCtrl", "RCtrl"):
+            e.call("shortcut-start", ids=["code-open-folder"], physicalHands=True, namesOnly=True, limit=3)
+            self.assertEqual(chord(side, "K")["step"], 1)
+            self.assertEqual(chord(side, "O")["solved"], 1)
+        for command, right, wrong in (("ctrl-left", "LCtrl", "RCtrl"), ("ctrl-right", "RCtrl", "LCtrl")):
+            e.call("shortcut-start", ids=[command], physicalHands=True, namesOnly=True, limit=3)
+            self.assertEqual(chord(wrong)["solved"], 0)
+            self.assertEqual(chord(right)["solved"], 1)
+        e.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)
+        self.assertEqual(chord("LCtrl", "C")["solved"], 0)
+        self.assertEqual(chord("RCtrl", "C")["solved"], 1)
+
     def test_names_only_modifiers_layout_and_simulated_command_reveal_once(self):
         e = self.engine
         def tap(*keys, text=""):

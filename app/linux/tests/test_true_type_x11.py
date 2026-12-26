@@ -110,8 +110,8 @@ class TrueTypeWindow(NativeMixed):
     def recall_commands(self):
         yield from self.chord("Alt+6")
         yield from self.activate_button(self.command_library_tab)
-        for skill, title, keys in (("edit-undo", "Отменить последнее изменение", ["RCtrl+Z"]),
-                                   ("code-open-folder", "Открыть папку проекта", ["LCtrl+K", "LCtrl+O"])):
+        for skill, title, keys in (("edit-undo", "Отменить последнее изменение", ["LCtrl+Z"]),
+                                   ("code-open-folder", "Открыть папку проекта", ["RCtrl+K", "RCtrl+O"])):
             self.set_group(skill)
             for _ in range(8): yield
             if len(keys) == 1:
@@ -150,6 +150,13 @@ class TrueTypeWindow(NativeMixed):
             yield from self.activate_button(self.result_again)
             self.check_names_only()
             assert self.state["solved"] == 0 and self.state["skill"]["id"] == skill
+            # Real XKB RU plus the opposite Ctrl side, with the same authored gesture.
+            yield from self.os_layout("RU")
+            opposite = ["RCtrl+Z"] if len(keys) == 1 else ["LCtrl+K", "LCtrl+O"]
+            for i, key in enumerate(opposite):
+                yield from self.chord(key)
+                assert self.state["solved"] == int(i + 1 == len(opposite)), self.state
+            yield from self.os_layout("EN")
             yield from self.chord("F10")
             yield from self.chord("Esc")
             assert self.mode == "shortcuts" and not self.workout
@@ -161,7 +168,7 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.collage_frames("ordinary-undo")
                 yield from self.chord("F10")
                 yield from self.chord("Esc")
-        print("PASS GTK names: pointer, keyboard, wrong, undo, two strokes, result, retry", flush=True)
+        print("PASS GTK names: pointer, keyboard, wrong, both Ctrl sides, EN/RU, two strokes, result, retry", flush=True)
 
     def named_category_previews(self):
         yield from self.chord("Alt+6")

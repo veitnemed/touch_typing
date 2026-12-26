@@ -212,13 +212,15 @@ internal sealed class ShortcutRun
         {
             if (Chord.Label == "RAlt" && rightAltMode == "altgr" && key == "RAlt" && tracker.Held.SequenceEqual(["LCtrl"]))
                 tracker.Reset(clock());
-            if (Chord.Trigger == null && KeyChord.IsModifier(key))
+            // Command recall tests the authored gesture, not a hidden hand-placement hint.
+            // GestureTracker still enforces explicitly authored LCtrl/RCtrl (and other sides).
+            if (!NamesOnly && Chord.Trigger == null && KeyChord.IsModifier(key))
             {
                 var modifiers = tracker.Held.Append(key);
                 if (Chord.FitsModifiers(modifiers))
                     wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, modifiers, rightAltMode == "alt", overrides, paired);
             }
-            else if (!KeyChord.IsModifier(key) && Chord.Modifiers.Length > 0 && (Chord.Trigger == key || Chord.AcceptsNavigationKeypad(key, tracker.Held)))
+            else if (!NamesOnly && !KeyChord.IsModifier(key) && Chord.Modifiers.Length > 0 && (Chord.Trigger == key || Chord.AcceptsNavigationKeypad(key, tracker.Held)))
             {
                 wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, tracker.Held, rightAltMode == "alt", overrides, paired);
             }
