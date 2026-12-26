@@ -839,19 +839,20 @@ class LabWindowTest(Studio):
         if file["caret"] != len(ready_document) or file["anchor"] != len(ready_document):
             yield from chord("End")
         assert view.state["files"][0]["caret"] == len(ready_document)
-        ru = dict(zip("йцукенгшщзхъфывапролджэячсмитьбюё", "QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.`"))
         initial = view.state["navigationTarget"]["typingRemaining"]
-        # Type a real word and following space: catches swallowed Shift/Space releases.
+        # Type a real word and following space: catches swallowed Shift/Space
+        # releases. Use the actual keyboard catalog for punctuation too.
         prefix = initial[:initial.index(" ") + 1]
+        mapping = {" ": "Space", "\n": "Enter"}
+        for row in self.library["keyboard"]:
+            for cap in row:
+                for suffix, modifier in (("", ""), ("Shift", "LShift+")):
+                    character = cap[language.lower()+suffix]
+                    if len(character) == 1 and character not in mapping:
+                        mapping[character] = modifier + cap["key"]
         for char in prefix:
-            if char == " ":
-                key = "Space"
-            elif char == "\n":
-                key = "Enter"
-            else:
-                key = ru.get(char.lower(), char.upper()) if language == "RU" else char.upper()
-                if char.isupper(): key = "LShift+" + key
-            yield from chord(key)
+            assert char in mapping, ("no real physical key", char, language, prefix)
+            yield from chord(mapping[char])
         assert view.state["files"][0]["text"] == ready_document + prefix, (view.state, prefix)
         assert view.state["errors"] == 0
         self.capture_widget_png(output / "navigation-wayland-layout-resumed.png")
