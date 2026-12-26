@@ -2683,6 +2683,20 @@ class SelectionLive(Gtk.Box):
                 else:
                     self.render_report(state.get("report") or {}, state)
         if paused or finished:
+            if finished and self.navigation_practice:
+                # The result replaces (and hides) the editor immediately.
+                # Retain the final accepted document/caret nevertheless.
+                # Do not call the editor rendering path: that would grab
+                # focus away from the newly presented result controls.
+                files = state.get("files") or []
+                active = state.get("active", 0)
+                if 0 <= active < len(files):
+                    file = files[active]
+                    source = file.get("text", "")
+                    actual = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+                    if source != actual:
+                        self.buffer.set_text(source)
+                    self.buffer.place_cursor(self.buffer.get_iter_at_offset(max(0, min(len(source), file.get("caret", 0)))))
             return
         self.render_problems(state)
         picker = state.get("picker")

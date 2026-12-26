@@ -61,6 +61,12 @@ class NavigationDemo(TrueTypeWindow):
         def target(): return state()["navigationTarget"]
         before = state()["solved"]
         errors = state()["errors"]
+        def motion(key, period):
+            previous = (doc()["anchor"], doc()["caret"])
+            movement_errors = state()["navigation"]["movementErrors"]
+            yield from self.press(key, period)
+            assert state()["navigation"]["movementErrors"] == movement_errors, (
+                "invalid demo motion", key, previous, (doc()["anchor"], doc()["caret"]), state()["feedback"])
         assert target()["stage"] == 0
         previous = doc()["text"]
         fragment = target()["typingText"]
@@ -88,7 +94,7 @@ class NavigationDemo(TrueTypeWindow):
                 key = "LCtrl+Left"
             else:
                 key = "Left" if at > a else "Right"
-            yield from self.press(key, .30)
+            yield from motion(key, .30)
             if key in ("Up", "Down"):
                 yield from self.wait(.20)
         if expected_kind == "cursor":
@@ -119,10 +125,11 @@ class NavigationDemo(TrueTypeWindow):
             for _ in range(edited.count("\n") + 2):
                 if edited.count("\n", 0, doc()["caret"]) == edited.count("\n"):
                     break
-                yield from self.press("Down", .34)
+                yield from motion("Down", .34)
                 yield from self.wait(.18)
-            yield from self.press("End", .34)
-            yield from self.wait(.48)
+            if doc()["caret"] != len(edited) or doc()["anchor"] != len(edited):
+                yield from motion("End", .34)
+                yield from self.wait(.48)
         assert doc()["caret"] == doc()["anchor"] == len(edited)
         yield from self.type_text(tail[:-1], language)
         assert doc()["text"] == edited + tail[:-1]

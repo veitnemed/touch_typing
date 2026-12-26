@@ -306,6 +306,10 @@ def exercise_single_language(app, language):
         witnessed.add(kind)
 
     assert state()["finished"] and state()["solved"] == 20
+    assert state()["report"]["projects"][-1]["code"] == expected_document
+    yield from app.until(lambda: view.panel_scroll.get_mapped() and not view.workspace.get_mapped(),
+                         "final result did not replace the editor")
+    assert view.panel.get_first_child().get_label() == "Результат тренировки"
     assert {language,"cursor","selection","text","partial","exam","vertical-target","Up","Down"} <= witnessed, witnessed
     assert expected_document.count("\n") >= 10 and len(expected_document) >= 400, expected_document
     report = state()["report"]["navigation"]
