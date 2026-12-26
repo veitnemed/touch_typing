@@ -236,11 +236,11 @@ namespace TouchTypingStudio
                         if (groupId == "navigation")
                         {
                             var navigation = Stack(true);
-                            navigation.Children.Add(ActionButton("Навигация и редактирование текста", delegate { navigationFromPlan = false; StartSelection("navigation-text"); }, true));
+                            navigation.Children.Add(ActionButton("Навигация и редактирование текста", delegate { navigationFromPlan = false; StartSelection("navigation-text", navigationLayout: TypingPracticeLayout()); }, true));
                             navigation.Children.Add(PinControl("navigation", "navigation-text", "Навигация и редактирование текста"));
                             content.Children.Add(navigation);
                             var switching = Stack(true);
-                            switching.Children.Add(ActionButton("Переключение: печать и навигация", delegate { navigationFromPlan = false; StartSelection("navigation-switch"); }, true));
+                            switching.Children.Add(ActionButton("Переключение: печать и навигация", delegate { navigationFromPlan = false; StartSelection("navigation-switch", navigationLayout: TypingPracticeLayout()); }, true));
                             switching.Children.Add(PinControl("navigation", "navigation-switch", "Переключение: печать и навигация"));
                             content.Children.Add(switching);
                         }

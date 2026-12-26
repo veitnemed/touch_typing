@@ -107,6 +107,10 @@ MOUSE_RESTRICTIONS = (
 MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 NAVIGATION_TYPING_MODES = {"ShortsArrows", "ShortsNavigation"}
+NAVIGATION_COURSES = {
+    "navigation-text": ("Навигация и редактирование текста", "a│bc", "navigationBest", "20 задач на курсор, выделение и редактирование. Итоговый экзамен."),
+    "navigation-switch": ("Переключение: печать и навигация", "Aa ↔", "navigationSwitchBest", "Печать, неожиданная смена цели, редактирование и продолжение текста. 20 задач."),
+}
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и (); в примерах кода — cfg.fs и fs: int   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
 SHORTCUT_PRESET_GLYPHS = {
@@ -1014,7 +1018,9 @@ class Studio(Gtk.Application):
         popup.popdown()
 
     def restore_workout_focus(self, *_):
-        if self.workout and not self.paused and self.window.is_active():
+        if getattr(self.selection, "navigation_practice", False) and self.window.is_active():
+            self.selection.focus_editor()
+        elif self.workout and not self.paused and self.window.is_active():
             (self.typing_hero if self.workout == "typing" else self.hero).grab_focus()
 
     def lab_desktop_profile(self):
@@ -2217,6 +2223,8 @@ class Studio(Gtk.Application):
             if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits", "ShortsArrows", "ShortsNavigation"):
                 layout = self.native_layout() or self.sources.guess(self.layout)
             options.update(layout=layout, exam=mode not in NAVIGATION_TYPING_MODES and self.typing_exam_toggle.get_active())
+        elif kind == "navigation":
+            options.setdefault("layout", self.practice_layout())
         result = self.call("training-plan", action="pin", kind=kind, mode=mode, title=title, **options)
         if result is not None:
             self.message(f"В плане · {title}   —   Меню → Мой план")
@@ -2301,7 +2309,7 @@ class Studio(Gtk.Application):
                          "без лимита" if volume == 5 else f"{volume+1} цикл.", pin["codeLibrary"],
                          "Экзамен" if pin["exam"] else "", f'{pin["seconds"]} с' if pin["seconds"] else ""]
             else:
-                parts = [f"{volume} заданий"]
+                parts = ([pin.get("layout") or self.practice_layout()] if kind == "navigation" else []) + [f"{volume} заданий"]
             detail = text(" · ".join(filter(None, parts)) if title else "Недоступно в каталоге", "plan-info")
             detail.set_ellipsize(Pango.EllipsizeMode.END)
             detail.set_tooltip_text(detail.get_label())
@@ -2352,7 +2360,7 @@ class Studio(Gtk.Application):
     def launch_pin(self, pin, *, names_only=False):
         mode = pin["mode"]
         if pin["kind"] == "navigation":
-            self.open_navigation_text(mode)
+            self.open_navigation_text(mode, layout=pin.get("layout"))
             self.plan_pin = pin
             return
         if pin["kind"] == "typing":
@@ -2515,7 +2523,8 @@ class Studio(Gtk.Application):
         if self.workout:
             self.stop(show_result=False)
         self.shortcut_preset = ""
-        self.set_lesson_header(page == "selection-live")
+        navigation_practice = page == "selection-live" and selection_id in NAVIGATION_COURSES
+        self.set_lesson_header(page == "selection-live" and not navigation_practice)
         self.recording = False
         self.result_kind = None
         if self.mode == "dashboard":
@@ -2556,7 +2565,7 @@ class Studio(Gtk.Application):
         elif self.engine.storage_error:
             self.message(self.engine.storage_error)
         active_nav = ("shortcuts" if command_editor is not None or page.startswith("shortcut-preset")
-                      else "home" if page in ("lab", "circle", "selection-catalog", "selection-live", "broadcast") else page)
+                      else "typing" if navigation_practice else "home" if page in ("lab", "circle", "selection-catalog", "selection-live", "broadcast") else page)
         for name, nav in self.navigation.items():
             if name == active_nav:
                 nav.add_css_class("active")
@@ -2594,7 +2603,7 @@ class Studio(Gtk.Application):
                     button("В каталог", lambda: self.navigate("selection-catalog"), "reference-primary"),
                     button("На главную", lambda: self.navigate("dashboard")))
                 self.body.append(fallback)
-                self.navigate("selection-catalog", manual=False)
+                self.navigate("typing" if navigation_practice else "selection-catalog", manual=False)
                 if error:
                     self.message(error)
                 return
@@ -2662,7 +2671,11 @@ class Studio(Gtk.Application):
         elif page == "shortcuts":
             self.start_button.grab_focus()
         elif page == "typing":
-            focused = self.typing_continue or self.typing_rows.get(self.typing_choice)
+            if source_lesson in NAVIGATION_COURSES:
+                self.show_typing_section("free")
+                focused = self.navigation_text_card if source_lesson == "navigation-text" else self.navigation_switch_card
+            else:
+                focused = self.typing_continue or self.typing_rows.get(self.typing_choice)
             if focused is not None and focused.get_mapped():
                 focused.grab_focus()
             else:
@@ -3783,6 +3796,10 @@ class Studio(Gtk.Application):
                                       gnome_source=self.sources.recent_layout)
 
     def keyboard_layout_changed(self, *_):
+        selection = self.selection
+        if getattr(selection, "navigation_practice", False):
+            selection.refresh_navigation_layout(self.native_layout())
+            return
         if self.focus_loss:
             self.check_picker_return()
         elif self.window.is_active() and (self.workout or self.lab and self.lab.active):
@@ -4288,6 +4305,12 @@ class Studio(Gtk.Application):
             return popup.key_pressed(None, keyval, keycode, modifiers)
         selection = self.selection
         if selection:
+            if getattr(selection, "navigation_practice", False):
+                character = chr(value) if (value := Gdk.keyval_to_unicode(keyval)) else ""
+                candidate = keyboard_layout_for_event(Gdk, self.window.get_display(), character,
+                    controller.get_group() if controller is not None else None, self.physical_keyboard.layout_probe,
+                    gnome_source=self.sources.recent_layout)
+                selection.refresh_navigation_layout(candidate)
             key = self.physical_keyboard.press(keyval, keycode, editor_navigation=True)
             if not key:
                 name = Gdk.keyval_name(keyval) or ""
@@ -5239,29 +5262,18 @@ class Studio(Gtk.Application):
                 if group["id"] == "code":
                     section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
                 if group["id"] == "navigation":
-                    card = self.navigation_text_card = button("Навигация и редактирование текста", self.open_navigation_text, "reference-primary")
-                    card.set_tooltip_text("20 интерактивных задач на курсор, выделение и редактирование. Итоговый экзамен.")
+                    section.remove(section.get_first_child())
                     settings = self.navigation_settings_button = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
-                    pin = self.navigation_pin_button = button("+", lambda: self.pin_exercise("navigation", "navigation-text", "Навигация и редактирование текста"), "plan-mini")
-                    pin.set_tooltip_text("Добавить в «Мой план»")
-                    bind_name(pin, "Добавить навигацию в Мой план")
-                    section.append(add(row(8), expand(card), settings, pin))
-                    mixed_card = self.navigation_switch_card = button("Переключение: печать и навигация", lambda: self.open_navigation_text("navigation-switch"), "reference-primary")
-                    mixed_card.set_tooltip_text("Наберите текст с заглавными, выполните неожиданную цель, продолжите тот же текст. 20 задач, RU/EN.")
-                    mixed_pin = self.navigation_switch_pin = button("+", lambda: self.pin_exercise("navigation", "navigation-switch", "Переключение: печать и навигация"), "plan-mini")
-                    bind_name(mixed_pin, "Добавить переключение в Мой план")
-                    section.append(add(row(8), expand(mixed_card), mixed_pin))
-                    mixed_best = self.library.get("navigationSwitchBest")
-                    if mixed_best:
-                        section.append(text(f'Рекорд переключения: {mixed_best["accuracy"]:.1f}% · {mixed_best["seconds"]:.1f} с', "muted"))
-                    best = self.library.get("navigationBest")
-                    if best:
-                        section.append(text(f'Рекорд курса: {best["accuracy"]:.1f}% · {best["seconds"]:.1f} с', "muted"))
+                    section.append(add(row(8), expand(text(group["title"], "typing-section-title")), settings))
+                    items += [(mode, data[0]) for mode, data in NAVIGATION_COURSES.items()]
                 content.append(add(section, self.typing_card_grid(items, len(items))))
 
-    def open_navigation_text(self, lesson_id="navigation-text"):
+    def open_navigation_text(self, lesson_id="navigation-text", *, layout=None):
         self.selection_module = "code"
         self.live_practice_seconds = 0
+        self.navigation_practice_layout = layout if layout in ("EN", "RU") else self.practice_layout()
+        self.typing_choice = "ShortsNavigation"
+        self.typing_section = "free"
         self.navigate("selection-live", selection_id=lesson_id)
 
     def navigation_settings_dialog(self):
@@ -5544,6 +5556,7 @@ class Studio(Gtk.Application):
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
                        for field in (language, language + "Shift") if len(cap.get(field, "")) == 1}
         for i, (mode, name) in enumerate(items):
+            navigation_course = NAVIGATION_COURSES.get(mode)
             control = Gtk.Button()
             control.add_css_class("training-card")
             control.add_css_class("typing-course-card")
@@ -5591,10 +5604,10 @@ class Studio(Gtk.Application):
             else:
                 icon = "layout" if mode == "Bilingual" else None
                 glyph = "terminal" if mode in ("GitBasics", "GitAdvanced") else "book"
-                mark = "Git+" if mode == "GitAdvanced" else specimens.get(mode, "")
+                mark = navigation_course[1] if navigation_course else "Git+" if mode == "GitAdvanced" else specimens.get(mode, "")
                 badge = self.card_glyph(glyph, mark, icon)
                 name_label = text(name, "typing-practice-title", wrap=True)
-                name_label.set_lines(2)
+                name_label.set_lines(3 if navigation_course else 2)
                 name_label.set_ellipsize(Pango.EllipsizeMode.END)
                 title = add(row(10, "typing-practice-heading"), badge, expand(name_label))
                 title.set_valign(Gtk.Align.CENTER)
@@ -5618,7 +5631,20 @@ class Studio(Gtk.Application):
             footer.set_valign(Gtk.Align.END)
             face.append(footer)
             control.set_child(face)
-            if mode == "CodeAssist":
+            if navigation_course:
+                record = self.library.get(navigation_course[2]) or {}
+                if record:
+                    accuracy.set_label(f'{record["accuracy"]:.1f}%')
+                    seconds.set_label(self.clock_text(record["seconds"]))
+                    stats.set_visible(True)
+                control.set_tooltip_text(navigation_course[3])
+                if mode == "navigation-text":
+                    self.navigation_text_card = control
+                else:
+                    self.navigation_switch_card = control
+                bind_name(control, f"Начать «{name}»")
+                control.connect("clicked", lambda _control, m=mode: self.open_navigation_text(m))
+            elif mode == "CodeAssist":
                 self.code_library_selector = self.make_code_library_selector()
                 tile.add_overlay(self.code_library_selector)
                 footer.set_margin_end(148)
@@ -5651,23 +5677,34 @@ class Studio(Gtk.Application):
                     footer.set_margin_end(78)
                 tile.add_overlay(chip)
                 self.true_type_buttons[mode] = chip
-            self.typing_card_stats[mode] = stats
-            self.typing_rows[mode], self.typing_record_labels[mode] = control, (accuracy, seconds)
-            bind_name(control, f"Начать «{name}»")
-            focus = Gtk.EventControllerFocus()
-            focus.connect("enter", lambda _focus, key=mode: self.typing_pick.set_selected(self.typing_indexes[key]))
-            control.add_controller(focus)
-            control.connect("clicked", self.start_typing_card, mode)
+            if not navigation_course:
+                self.typing_card_stats[mode] = stats
+                self.typing_rows[mode], self.typing_record_labels[mode] = control, (accuracy, seconds)
+                bind_name(control, f"Начать «{name}»")
+                focus = Gtk.EventControllerFocus()
+                focus.connect("enter", lambda _focus, key=mode: self.typing_pick.set_selected(self.typing_indexes[key]))
+                control.add_controller(focus)
+                control.connect("clicked", self.start_typing_card, mode)
             card = tile
             if not group or reading:
                 control.set_size_request(-1, 198)
                 face.set_margin_top(33)
-                pin = button("+", lambda m=mode, n=name: self.pin_exercise("typing", m, n), "card-pin")
+                kind = "navigation" if navigation_course else "typing"
+                pin = button("+", lambda m=mode, n=name, k=kind: self.pin_exercise(k, m, n), "card-pin")
                 pin.set_tooltip_text("Добавить в «Мой план»")
                 bind_name(pin, "В план · " + name)
-                self.pin_buttons[mode] = pin
-                picker = self.make_python_level_picker(mode, name)
-                picker.set_tooltip_text(PYTHON_LEVEL_GUIDE if mode in PYTHON_PRACTICE_MODES else "Сложность · " + name)
+                if navigation_course:
+                    if mode == "navigation-text":
+                        self.navigation_pin_button = pin
+                    else:
+                        self.navigation_switch_pin = pin
+                    picker = text("20 задач", "navigation-card-badge")
+                    picker.set_can_target(False)
+                    picker.set_tooltip_text("Сложность постепенно повышается в ходе курса")
+                else:
+                    self.pin_buttons[mode] = pin
+                    picker = self.make_python_level_picker(mode, name)
+                    picker.set_tooltip_text(PYTHON_LEVEL_GUIDE if mode in PYTHON_PRACTICE_MODES else "Сложность · " + name)
                 for item, align in ((pin, Gtk.Align.START), (picker, Gtk.Align.END)):
                     item.set_valign(Gtk.Align.START)
                     item.set_halign(align)

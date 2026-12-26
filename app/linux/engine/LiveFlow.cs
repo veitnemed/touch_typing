@@ -9,6 +9,7 @@ internal sealed partial class PracticeService
     private EditorDeck liveDeck;
     private Random practiceSeeds;
     private string practiceId;
+    private string practiceNavigationLayout = "EN";
     private static string NativeInputLayout(JsonElement message) =>
         message.TryGetProperty("nativeLayout", out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() : null;
@@ -42,6 +43,17 @@ internal sealed partial class PracticeService
         var workshop = !story && entry == null && id != NightExpressSession.Id ? EditorLesson.Find(id) : null;
         RememberLiveAdaptation();
         profile = store.Read();
+        if (NavigationTextProject.Owns(id))
+        {
+            // Explicit learning language is immutable once a navigation round starts.
+            // An older restart omitting it reuses that active round's choice.
+            string chosen = message.TryGetProperty("layout", out var requested) ?
+                (requested.ValueKind == JsonValueKind.String ? requested.GetString() : "") :
+                selection != null && practiceId == id ? practiceNavigationLayout :
+                NavigationTextProject.LayoutOrEnglish(profile.TypingPracticeLayout);
+            if (chosen is not ("EN" or "RU")) throw new ArgumentException("Выберите раскладку практики: RU или EN.");
+            practiceNavigationLayout = chosen;
+        }
         LiveAdaptation adaptation = null;
         if (duration != 0 && entry != null)
             adaptation = new(id, windows, profile, entry.Basics ? TerminalCourse.Variants : FieldCatalog.MaterialCount);
@@ -133,7 +145,7 @@ internal sealed partial class PracticeService
         else
         {
             var lesson = EditorLesson.Find(id);
-            var projects = liveDeck.Deal(lesson, windows, next, adaptation, profile);
+            var projects = liveDeck.Deal(lesson, windows, next, adaptation, profile, practiceNavigationLayout);
             previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
         }
     }

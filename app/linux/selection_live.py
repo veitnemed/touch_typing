@@ -13,7 +13,7 @@ import time
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
 from studio_widgets import ViewSignals, add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, text
-from practice_widgets import ReferenceCanvas
+from practice_widgets import ReferenceCanvas, pause_panel, result_stat
 from lab_render import CODE_SYNTAX, WORKBENCH_PATHS, WORKBENCH_RINGS
 from lab_view import DesktopView
 
@@ -414,7 +414,10 @@ class PracticePoller:
         if not owner.get_mapped(): self.timer = 0; return GLib.SOURCE_REMOVE
         active = not state.get("paused") and not state.get("finished") and not owner.demo_active
         interval = .35 if state.get("following") else 1.0
-        if active and (state.get("following") or practice.get("running")) and time.monotonic() - self.last >= interval:
+        navigation = getattr(owner, "navigation_practice", False)
+        if navigation and active:
+            owner.refresh_navigation_layout(read_native=True)
+        if active and (state.get("following") or practice.get("running") or navigation) and time.monotonic() - self.last >= interval:
             self.last = time.monotonic()
             owner.send("selection-state", clockOnly=not state.get("following"))
         return GLib.SOURCE_CONTINUE
@@ -1562,6 +1565,20 @@ class SelectionLive(Gtk.Box):
         self.host = host
         self.view_signals = ViewSignals()
         self.lesson_id = lesson_id or "selection-tabs"
+        self.navigation_practice = self.lesson_id in ("navigation-text", "navigation-switch")
+        self.navigation_layout = getattr(host, "navigation_practice_layout", None)
+        if self.navigation_layout not in ("EN", "RU"):
+            self.navigation_layout = host.practice_layout() if self.navigation_practice else None
+        self.nav_actual_layout = None
+        self.nav_focus_ticket = None
+        self.nav_focus_timer = 0
+        self.nav_visual_timer = 0
+        self.nav_switch_seen = False
+        self.nav_switch_keys = set()
+        self.nav_hint_signature = None
+        self.nav_hint_revealed = False
+        self.nav_ghost_labels = []
+        self.nav_pause_controls = []
         self.desktop_profile = host.lab_desktop_profile() if hasattr(host, "lab_desktop_profile") else None
         selected = (getattr(host, "selection_catalog", {}) or {}).get("selection") or {}
         lesson = next((item for item in selected.get("lessons", ()) if item.get("id") == self.lesson_id), {})
@@ -1780,6 +1797,8 @@ class SelectionLive(Gtk.Box):
         self.info_overlay = EditorStatus(self.task, (self.feedback, self.hint), self.status,
                                          self.practice_status, self.pause_button, notice=self.editor_notice)
         self.workspace.append(self.info_overlay)
+        if self.navigation_practice:
+            self.setup_navigation_view(titlebar, activity, explorer, editor_overlay)
         # F7 lives in the status bar. There is no second layer over the workbench.
         self.append(expand(self.workspace, True))
         self.panel = box(Gtk.Orientation.VERTICAL, 10, "selection-panel")
@@ -1797,6 +1816,247 @@ class SelectionLive(Gtk.Box):
         self.demo_panel = self.demo.panel
         self.practice_poller = PracticePoller(self)
         self.render(self.start())
+
+    def setup_navigation_view(self, titlebar, activity, explorer, editor_overlay):
+        # The input/document/scoring surface is the existing selection editor;
+        # only its presentation is replaced by the regular practice hierarchy.
+        self.add_css_class("navigation-practice")
+        self.add_css_class("lesson-page")
+        self.workspace.add_css_class("navigation-practice-workspace")
+        for chrome in (titlebar, activity, explorer, self.tabs, self.path):
+            chrome.set_visible(False)
+        self.workspace.set_valign(Gtk.Align.CENTER)
+        self.workbench_body.set_vexpand(False)
+        self.editor_stack.set_vexpand(False)
+        editor_overlay.set_vexpand(False)
+        editor_overlay.add_css_class("navigation-viewport")
+        editor_overlay.set_overflow(Gtk.Overflow.HIDDEN)
+        self.scroller.set_vexpand(False)
+        self.scroller.set_min_content_height(156)
+        self.scroller.set_max_content_height(156)
+        self.scroller.set_propagate_natural_height(True)
+
+        self.nav_heading = text("› Практика навигации_", "terminal-heading", "navigation-heading")
+        self.nav_heading.set_halign(Gtk.Align.CENTER)
+        self.nav_crumb = text("", "crumb", "navigation-crumb")
+        self.nav_crumb.set_ellipsize(Pango.EllipsizeMode.END)
+        self.nav_timer = text("00:00", "lesson-timer")
+        self.nav_timer.set_halign(Gtk.Align.END)
+        self.nav_layout_hint = text("", "typing-layout-hint", "navigation-layout-hint", wrap=True)
+        self.nav_layout_hint.set_xalign(.5)
+        self.nav_toolbar = row(10, "navigation-toolbar", "workout-controls")
+        add(self.nav_toolbar, expand(self.nav_crumb), self.nav_timer)
+        self.nav_exit = self.view_signals.button("В каталог", lambda: self.host.navigate(self.return_page()), "stop")
+        self.nav_exit.set_tooltip_text("Выйти из незавершённой тренировки")
+        old_parent = self.pause_button.get_parent()
+        old_parent.remove(self.pause_button)
+        self.pause_button.remove_css_class("workbench-pause")
+        self.pause_button.add_css_class("mini")
+        self.pause_button.set_label("Пауза")
+        add(self.nav_toolbar, self.pause_button, self.nav_exit)
+        self.workspace.prepend(self.nav_toolbar)
+        self.workspace.prepend(self.nav_heading)
+        self.workspace.insert_child_after(self.nav_layout_hint, self.nav_toolbar)
+
+        self.mixed_goal.remove_css_class("navigation-editor")
+        self.mixed_goal.add_css_class("navigation-goalbar")
+        self.mixed_phase.remove_css_class("navigation-goal")
+        self.mixed_phase.add_css_class("navigation-phase")
+        self.mixed_instruction.remove_css_class("selection-task")
+        self.mixed_instruction.add_css_class("navigation-goal-label")
+        self.nav_progress = Gtk.ProgressBar()
+        self.nav_progress.add_css_class("lesson-progress")
+        self.nav_progress.add_css_class("navigation-progress")
+        self.workspace.append(self.nav_progress)
+
+        def move(widget, container):
+            parent = widget.get_parent()
+            if parent is not None:
+                parent.remove(widget)
+            container.append(widget)
+        footer = row(12, "navigation-footer")
+        self.status.remove_css_class("workbench-position")
+        self.status.add_css_class("navigation-position")
+        self.practice_status.remove_css_class("workbench-clock")
+        self.practice_status.add_css_class("navigation-counts")
+        move(self.status, footer)
+        footer.append(expand(box()))
+        move(self.practice_status, footer)
+        self.workspace.append(footer)
+        notes = box(gap=4)
+        for widget in (self.editor_notice, self.feedback, self.hint):
+            widget.add_css_class("navigation-note")
+            move(widget, notes)
+        self.nav_hint_prompt = text("F1 · подсказка", "navigation-note", "navigation-hint-prompt")
+        notes.append(self.nav_hint_prompt)
+        self.workspace.append(notes)
+
+        # The document stays verbatim in GtkTextBuffer. Render the remaining
+        # typing text and target caret on a non-interactive transparent layer,
+        # anchored to the real buffer coordinates (not an optimistic document).
+        self.nav_visual_overlay = Gtk.Fixed()
+        self.nav_visual_overlay.set_halign(Gtk.Align.FILL)
+        self.nav_visual_overlay.set_valign(Gtk.Align.FILL)
+        self.nav_visual_overlay.set_can_target(False)
+        self.nav_visual_overlay.set_focusable(False)
+        editor_overlay.add_overlay(self.nav_visual_overlay)
+        editor_overlay.set_measure_overlay(self.nav_visual_overlay, False)
+        self.nav_target_marker = text("┃", "navigation-target-caret")
+        self.nav_target_marker.set_can_target(False)
+        self.nav_visual_overlay.put(self.nav_target_marker, 0, 0)
+        self.nav_target_marker.set_visible(False)
+        self.nav_caret_marker = text("│", "navigation-real-caret")
+        self.nav_caret_marker.set_can_target(False)
+        self.nav_visual_overlay.put(self.nav_caret_marker, 0, 0)
+        self.nav_caret_marker.set_visible(False)
+        for adjustment in (self.scroller.get_hadjustment(), self.scroller.get_vadjustment()):
+            self.view_signals.connect(adjustment, "value-changed", self.schedule_navigation_visuals)
+
+    def refresh_navigation_layout(self, layout=None, *, read_native=False):
+        if not self.navigation_practice:
+            return
+        if read_native:
+            layout = self.host.native_layout()
+        previous = self.nav_actual_layout
+        if layout in ("EN", "RU"):
+            self.nav_actual_layout = layout
+            if self.host.layout != layout:
+                self.host.layout = layout
+                self.host.show_layout()
+        target = (self.state or {}).get("navigationTarget") or {}
+        wanted = target.get("inputLayout") or target.get("sessionLayout") or self.navigation_layout
+        current = self.nav_actual_layout
+        mismatch = current is None or current != wanted
+        if mismatch:
+            self.nav_layout_hint.add_css_class("switch-needed")
+            self.nav_layout_hint.set_label(f"{current or '—'} → {wanted}  ·  Смените раскладку")
+        else:
+            self.nav_layout_hint.remove_css_class("switch-needed")
+            self.nav_layout_hint.set_label(f"{wanted}  ·  {'Русская раскладка' if wanted == 'RU' else 'Английская раскладка'}")
+        ticket = self.nav_focus_ticket
+        if ticket and current in ("EN", "RU") and current != ticket[0] and self.host.window.is_active():
+            self.finish_navigation_focus_return(ticket, delayed=False)
+        elif previous and current and previous != current and self.nav_switch_seen and not (self.state or {}).get("paused"):
+            # A compositor may consume releases while keeping the main window
+            # active. Release only observed switching modifiers, never inject
+            # typing or change the learning language.
+            modifiers = self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}
+            stale = modifiers | self.nav_switch_keys
+            for key in tuple(modifiers):
+                self.key_up(key)
+            self.ui_keys.difference_update(self.nav_switch_keys)
+            for keycode, key in tuple(self.host.physical_keyboard.down.items()):
+                if key in stale:
+                    self.host.physical_keyboard.down.pop(keycode, None)
+                    getattr(self, "fallback_keycodes", {}).pop(keycode, None)
+            self.nav_switch_keys.clear()
+        if previous != current:
+            self.nav_switch_seen = False
+
+    def layout_switch_trigger(self, key):
+        if key in ("LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"):
+            return False
+        modifiers = {k[1:] for k in self.pressed if k in
+            {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}}
+        bindings = set(self.host.sources.bindings()) | {"Super+Space", "Super+Shift+Space"}
+        return any(parts[-1] == key and set(parts[:-1]) == modifiers
+                   for chord in bindings if chord for parts in (chord.split("+"),))
+
+    def finish_navigation_focus_return(self, ticket, *, delayed=True):
+        if delayed:
+            self.nav_focus_timer = 0
+        if ticket is not self.nav_focus_ticket:
+            return GLib.SOURCE_REMOVE
+        if not self.host.window.is_active():
+            return GLib.SOURCE_REMOVE
+        actual = self.host.native_layout() or self.nav_actual_layout
+        # Only a verified language change during a focus-induced pause can
+        # resume that same session. Ordinary/manual pauses stay paused.
+        if (actual in ("EN", "RU") and ticket[0] in ("EN", "RU") and actual != ticket[0]
+                and (self.state or {}).get("session") == ticket[1]
+                and (self.state or {}).get("paused")):
+            self.nav_focus_ticket = None
+            if self.nav_focus_timer:
+                GLib.source_remove(self.nav_focus_timer)
+                self.nav_focus_timer = 0
+            self.refresh_navigation_layout(actual)
+            self.resume()
+        elif delayed:
+            self.nav_focus_ticket = None
+            # The OS picker never changes the visible practice surface.
+            # A real focus loss is classified here and gets the normal pause.
+            self.render(self.state)
+        return GLib.SOURCE_REMOVE
+
+    def schedule_navigation_visuals(self, *_):
+        if self.navigation_practice and not self.nav_visual_timer:
+            self.nav_visual_timer = GLib.timeout_add(25, self.draw_navigation_visuals)
+
+    def draw_navigation_visuals(self):
+        self.nav_visual_timer = 0
+        for label in self.nav_ghost_labels:
+            label.set_visible(False)
+        self.nav_target_marker.set_visible(False)
+        self.nav_caret_marker.set_visible(False)
+        state = self.state or {}
+        if not self.get_mapped() or state.get("paused") or state.get("finished"):
+            return GLib.SOURCE_REMOVE
+        target = state.get("navigationTarget") or {}
+        document = (state.get("files") or [{}])[state.get("active", 0)].get("text", "")
+        def point(offset):
+            iterator = self.buffer.get_iter_at_offset(max(0, min(len(document), offset)))
+            rect = self.editor.get_iter_location(iterator)
+            xx, yy = self.editor.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x, rect.y)
+            ok, position = self.editor.compute_point(self.nav_visual_overlay, Graphene.Point().init(xx, yy))
+            return (position.x, position.y, rect.height) if ok else None
+        def in_view(x, y):
+            return 0 <= x < self.nav_visual_overlay.get_width() and 0 <= y < self.nav_visual_overlay.get_height()
+        # A steady real caret remains visible even between GTK cursor blinks.
+        file=(state.get("files") or [{}])[state.get("active", 0)]
+        actual_caret = point(file.get("caret", 0))
+        if actual_caret and in_view(*actual_caret[:2]):
+            self.nav_visual_overlay.move(self.nav_caret_marker, max(0, actual_caret[0]-4), actual_caret[1])
+            self.nav_caret_marker.set_visible(True)
+        kind = target.get("kind")
+        if kind == "cursor":
+            position = point(target.get("start", -1))
+            if position and in_view(*position[:2]):
+                self.nav_visual_overlay.move(self.nav_target_marker, max(0, position[0]-5), position[1])
+                self.nav_target_marker.set_visible(True)
+        elif kind == "typing":
+            remaining = target.get("typingRemaining")
+            if remaining is None:
+                # Compatibility during integration: do not infer a future
+                # navigation goal from the document or any hidden model state.
+                match = re.search("«(.*?)»", state.get("task", ""), re.DOTALL)
+                remaining = match.group(1) if match else ""
+                if target.get("stage") == 0 and remaining.startswith(document):
+                    remaining = remaining[len(document):]
+            position, left = point(len(document)), point(0)
+            if position and left and isinstance(remaining, str) and remaining:
+                fragments = remaining.split("\n")
+                first_x, first_y, line_height = position
+                for index, value in enumerate(fragments):
+                    if index >= len(self.nav_ghost_labels):
+                        label = text("", "navigation-ghost")
+                        label.set_use_markup(True)
+                        label.set_can_target(False)
+                        self.nav_visual_overlay.put(label, 0, 0)
+                        self.nav_ghost_labels.append(label)
+                    label = self.nav_ghost_labels[index]
+                    if index < len(fragments)-1:
+                        value += "↵"
+                    if index == 0 and value:
+                        lead = "␣" if value[0] == " " else value[0]
+                        markup = '<span foreground="#d7f0f3">' + GLib.markup_escape_text(lead) + '</span>' + GLib.markup_escape_text(value[1:])
+                    else:
+                        markup = GLib.markup_escape_text(value)
+                    label.set_markup(markup)
+                    x = first_x if index == 0 else left[0]
+                    y = first_y + index * line_height
+                    self.nav_visual_overlay.move(label, max(0, x), max(0, y))
+                    label.set_visible(in_view(x, y) and bool(value))
+        return GLib.SOURCE_REMOVE
 
     @property
     def demo_active(self):
@@ -1826,6 +2086,11 @@ class SelectionLive(Gtk.Box):
     def start(self):
         payload = {"practiceSeconds": 0 if self.lesson_id in ("navigation-text", "navigation-switch") else getattr(self.host, "live_practice_seconds", 600)}
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
+        if self.navigation_practice:
+            payload["layout"] = self.navigation_layout
+            self.nav_hint_signature = None
+            self.nav_hint_revealed = False
+            self.nav_focus_ticket = None
         if self.desktop_profile is not None:
             payload.update(id=self.lesson_id, desktopProfile=self.desktop_profile)
         return workspace_request(self, "selection-start", **payload)
@@ -1842,6 +2107,18 @@ class SelectionLive(Gtk.Box):
     def apply_responsive_layout(self):
         self.layout_timer = None
         width, height = self.get_width(), self.get_height()
+        if self.navigation_practice:
+            inset = max(18, (width - 1160) // 2)
+            self.workspace.set_margin_start(inset)
+            self.workspace.set_margin_end(inset)
+            self.workspace.set_margin_top(12)
+            self.workspace.set_margin_bottom(12)
+            compact = height < 660
+            (self.add_css_class if compact else self.remove_css_class)("navigation-compact")
+            self.scroller.set_max_content_height(-1)
+            self.scroller.set_min_content_height(126 if compact else 156)
+            self.scroller.set_max_content_height(126 if compact else 156)
+            self.schedule_navigation_visuals()
         self.panel.set_spacing(6 if height < 650 else 10)
         # Preserve a usable editor while leaving enough room for several rows.
         self.problems_panel.set_size_request(-1, max(132, min(210, int(height * .30))))
@@ -1871,6 +2148,10 @@ class SelectionLive(Gtk.Box):
         return GLib.SOURCE_REMOVE
 
     def update_artifact_layout(self):
+        if self.navigation_practice:
+            self.side_panel.set_visible(False)
+            self.terminal.set_visible(False)
+            return
         state = self.state or {}
         artifact = state.get("artifact")
         active = not state.get("paused") and not state.get("finished")
@@ -1909,12 +2190,21 @@ class SelectionLive(Gtk.Box):
                                      self.surface.connect("notify::height", self.schedule_responsive_layout)]
         self.schedule_responsive_layout()
         self.practice_poller.start()
+        if self.navigation_practice:
+            self.refresh_navigation_layout(read_native=True)
+            self.schedule_navigation_visuals()
         GLib.idle_add(self.focus_editor)
 
     def on_unmap(self, *_):
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False)
+        for key in ("nav_focus_timer", "nav_visual_timer"):
+            timer = getattr(self, key, 0)
+            if timer:
+                GLib.source_remove(timer)
+                setattr(self, key, 0)
+        self.nav_focus_ticket = None
         if self.layout_timer:
             GLib.source_remove(self.layout_timer)
             self.layout_timer = None
@@ -1956,6 +2246,12 @@ class SelectionLive(Gtk.Box):
     def send(self, operation, **payload):
         state = workspace_request(self, operation, **payload)
         if state:
+            if (self.navigation_practice and operation == "selection-pause" and self.nav_focus_ticket
+                    and not self.host.window.is_active()):
+                # Pause the engine clock/repeats, not the visible workspace,
+                # while the system layout picker temporarily owns focus.
+                self.state = state
+                return state
             # Release events and modifiers often change only the internal
             # keyboard state or clock. Neither needs a GTK reconstruction.
             if operation in ("selection-key", "selection-state") and same_except_clock(self.state, state):
@@ -1987,12 +2283,24 @@ class SelectionLive(Gtk.Box):
         return True
 
     def focus(self, active):
+        if self.navigation_practice and active:
+            ticket = self.nav_focus_ticket
+            if ticket:
+                self.finish_navigation_focus_return(ticket, delayed=False)
+                if self.nav_focus_ticket is ticket:
+                    if self.nav_focus_timer: GLib.source_remove(self.nav_focus_timer)
+                    self.nav_focus_timer = GLib.timeout_add(1000, self.finish_navigation_focus_return, ticket)
+            self.refresh_navigation_layout(read_native=True)
         if not active:
+            if self.navigation_practice and self.state and not self.state.get("paused") and not self.state.get("finished"):
+                self.nav_focus_ticket = (self.nav_actual_layout or self.host.native_layout(), self.state.get("session"))
             self.demo.stop(notify=False)
             # Releases may go to another application. Forget them at the focus
             # boundary so the next deliberate press cannot remain stuck.
             self.pressed.clear()
             self.ui_keys.clear()
+            if self.navigation_practice:
+                self.nav_switch_keys.clear()
             self.leave_on_release = False
             if self.state and not self.state.get("paused") and not self.state.get("finished"):
                 self.send("selection-pause")
@@ -2003,6 +2311,12 @@ class SelectionLive(Gtk.Box):
             self.send("selection-pause")
 
     def resume(self):
+        self.nav_focus_ticket = None
+        if self.nav_focus_timer:
+            GLib.source_remove(self.nav_focus_timer)
+            self.nav_focus_timer = 0
+        self.nav_switch_seen = False
+        self.nav_switch_keys.clear()
         self.send("selection-resume")
         self.input_widget().grab_focus()
 
@@ -2020,6 +2334,23 @@ class SelectionLive(Gtk.Box):
     def key_down(self, key, keyval=None):
         if not self.state:
             return True
+        if self.navigation_practice:
+            if key == "Esc" and self.nav_focus_ticket:
+                # Escape from an OS layout picker is not a catalog command.
+                self.ui_keys.add(key)
+                return True
+            if not self.state.get("paused") and not self.state.get("finished"):
+                if key == "F1":
+                    if key not in self.ui_keys and self.state.get("hint") and not (self.state.get("navigation") or {}).get("exam"):
+                        self.nav_hint_revealed = not self.nav_hint_revealed
+                        self.render(self.state)
+                    self.ui_keys.add(key)
+                    return True
+                if self.layout_switch_trigger(key):
+                    self.nav_switch_seen = True
+                    self.nav_switch_keys.add(key)
+                    self.ui_keys.add(key)
+                    return True
         if key == "F7":
             if self.lesson_id in ("navigation-text", "navigation-switch"):
                 return True
@@ -2042,7 +2373,11 @@ class SelectionLive(Gtk.Box):
                 cycle_practice_focus(self.practice_result_controls, self.get_root(),
                                      bool(self.pressed & {"LShift", "RShift"}))
                 return True
-            if key in ("Enter", "NumEnter"):
+            if self.navigation_practice and self.nav_pause_controls and key in ("Tab", "Left", "Right", "Up", "Down") and not repeat:
+                cycle_practice_focus({str(i): control for i,control in enumerate(self.nav_pause_controls)}, self.get_root(),
+                                     key in ("Left", "Up") or bool(self.pressed & {"LShift", "RShift"}))
+                return True
+            if key in ("Enter", "NumEnter") or self.navigation_practice and key == "Space":
                 # Holding the last key in a project must not activate a newly
                 # focused button. Respect tab navigation on both overlays.
                 if repeat:
@@ -2071,6 +2406,13 @@ class SelectionLive(Gtk.Box):
             return False
         focused = self.get_root().get_focus() if self.get_root() else None
         modifiers = self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}
+        if self.navigation_practice and key == "Tab" and not modifiers - {"LShift", "RShift"}:
+            if key not in self.ui_keys:
+                self.ui_keys.add(key)
+                controls = (self.input_widget(), self.pause_button, self.nav_exit)
+                i = controls.index(focused) if focused in controls else 0
+                controls[(i + (-1 if modifiers else 1)) % len(controls)].grab_focus()
+            return True
         if (key == "Tab" and not modifiers - {"LShift", "RShift"}
                 and self.state.get("picker") is None and not self.state.get("switcher")
                 and not ((self.state.get("notebook") or {}).get("editing"))
@@ -2079,13 +2421,14 @@ class SelectionLive(Gtk.Box):
                 self.ui_keys.add(key)
                 (self.pause_button if focused == self.input_widget() else self.input_widget()).grab_focus()
             return True
-        if (focused == self.pause_button and key in ("Enter", "NumEnter", "Space") and not modifiers
+        navigation_controls = (self.pause_button, self.nav_exit) if self.navigation_practice else (self.pause_button,)
+        if (focused in navigation_controls and key in ("Enter", "NumEnter", "Space") and not modifiers
                 and self.state.get("picker") is None and not self.state.get("switcher")):
             self.ui_keys.add(key)
             return False
         # Any exercise action returns keyboard control to the editor. Modifier
         # presses alone must leave the pause button focused until the action.
-        if (focused == self.pause_button and key and key not in
+        if (focused in navigation_controls and key and key not in
                 {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}):
             self.input_widget().grab_focus()
         notebook = self.state.get("notebook") or {}
@@ -2163,6 +2506,11 @@ class SelectionLive(Gtk.Box):
         else:
             caption = editor_caption(state)
             visible = bool(caption) and not state.get("finished")
+        if self.navigation_practice and nav is not None:
+            caption = f'Движений: {nav["actions"]}  ·  Ошибок: {state["errors"]}'
+            if nav.get("exam"): caption += "  ·  Экзамен без подсказок"
+            self.nav_timer.set_label(self.host.clock_text(state.get("seconds", 0)))
+            self.nav_progress.set_fraction(min(1.0, state.get("solved", 0) / max(1, state.get("total", 20))))
         self.practice_status.set_label(caption)
         self.practice_status.set_visible(visible)
 
@@ -2189,14 +2537,32 @@ class SelectionLive(Gtk.Box):
             focus = str((state.get("cue") or {}).get("focus") or "")
             task = instruction_with_focus(task, focus)
             self.task.set_label(task)
-            mixed = self.lesson_id == "navigation-switch"
+            mixed = self.navigation_practice
             if mixed:
                 target = state.get("navigationTarget") or {}
-                stage = target.get("stage", 0)
-                phase = ("ПЕЧАТЬ" if stage == 0 else "ПРОДОЛЖЕНИЕ" if stage == 2 else
-                         {"cursor":"НАВИГАЦИЯ", "selection":"ВЫДЕЛЕНИЕ", "text":"ПРАВКА"}.get(target.get("kind"), "НАВИГАЦИЯ"))
-                self.mixed_phase.set_label(f'{phase} · {state.get("solved", 0)+1}/{state.get("total", 20)}')
-                self.mixed_instruction.set_label(task)
+                stage, kind = target.get("stage", 0), target.get("kind")
+                phase = ("ПЕЧАТЬ" if stage == 0 else "ПРОДОЛЖЕНИЕ") if kind == "typing" else {
+                    "cursor": "НАВИГАЦИЯ", "selection": "ВЫДЕЛЕНИЕ", "text": "ПРАВКА"}.get(kind, "НАВИГАЦИЯ")
+                mark = {"typing": "Aa", "cursor": "┃", "selection": "▰", "text": "↔"}.get(kind, "")
+                self.mixed_phase.set_label(f'{phase}  {mark} · {min(state.get("solved", 0)+1, state.get("total",20))}/{state.get("total",20)}')
+                replacement = target.get("replacementText")
+                if kind == "text":
+                    if replacement is None:
+                        # Old-engine fallback while integrating the new protocol.
+                        self.mixed_instruction.set_label(str(state.get("task") or ""))
+                    else:
+                        self.mixed_instruction.set_label(f'→ {replacement or "∅"}   ·   Enter — проверить')
+                else:
+                    self.mixed_instruction.set_label("┃  Целевая позиция" if kind == "cursor" else "▰  Целевой фрагмент" if kind == "selection" else "")
+                self.mixed_instruction.set_visible(kind != "typing")
+                self.nav_crumb.set_label(f'{state.get("scriptTitle","")}  ·  {state.get("scriptNumber",1)}/{state.get("scriptCount",5)}' +
+                                         ("  ·  Экзамен" if target.get("exam") else ""))
+                signature = state.get("session"), state.get("solved"), stage
+                if signature != self.nav_hint_signature:
+                    self.nav_hint_signature = signature
+                    self.nav_hint_revealed = False
+                self.refresh_navigation_layout()
+                self.schedule_navigation_visuals()
             self.mixed_goal.set_visible(mixed and not paused and not finished)
             if state.get("wrong"):
                 self.task.add_css_class("selection-wrong")
@@ -2210,9 +2576,12 @@ class SelectionLive(Gtk.Box):
             self.feedback.set_visible(show_correction)
             hint = display_shortcut(state.get("hint", ""))
             self.hint.set_label(hint)
-            self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
+            self.hint.set_visible(bool(hint) and not complete and not finished and not paused and
+                                  (not mixed or self.nav_hint_revealed))
+            if mixed:
+                self.nav_hint_prompt.set_visible(bool(hint) and not complete and not finished and not paused and not self.nav_hint_revealed)
             self.workspace.set_visible(not paused and not finished)
-            self.info_overlay.set_visible(not finished)
+            self.info_overlay.set_visible(not finished and not mixed)
             if finished:
                 self.add_css_class("editor-completed")
             else:
@@ -2231,7 +2600,23 @@ class SelectionLive(Gtk.Box):
             clear(self.panel)
             self.report_gallery = self.report_list = self.report_preview = None
             self.report_project_buttons = []
-            if paused:
+            self.nav_pause_controls = []
+            if paused and self.navigation_practice:
+                self.panel.remove_css_class("workshop-results")
+                self.panel.remove_css_class("reference-modal-panel")
+                self.panel.set_halign(Gtk.Align.CENTER)
+                self.panel.set_valign(Gtk.Align.CENTER)
+                self.panel.set_size_request(-1, -1)
+                resume = self.view_signals.button("Продолжить", self.resume, "reference-primary")
+                restart = self.view_signals.button("Начать сначала", self.restart)
+                catalog = self.view_signals.button("В каталог", lambda: self.host.navigate(self.return_page()))
+                self.nav_pause_controls = [resume, restart, catalog]
+                exam = (state.get("navigation") or {}).get("exam")
+                self.panel.append(pause_panel(resume, "в каталог", restart, catalog,
+                    hint_text=("Экзамен без подсказок\n" if exam else "") +
+                              "Стрелки — выбор  ·  Enter или пробел — нажать\nEsc — в каталог"))
+                resume.grab_focus()
+            elif paused:
                 self.panel.remove_css_class("workshop-results")
                 self.panel.set_halign(Gtk.Align.FILL)
                 self.panel.set_valign(Gtk.Align.START)
@@ -2252,6 +2637,13 @@ class SelectionLive(Gtk.Box):
                 # Pick the default immediately, before the next physical key.
                 # A late idle handler can steal focus from the user's Tab.
                 resume.grab_focus()
+            elif finished and self.navigation_practice:
+                self.panel.remove_css_class("workshop-results")
+                self.panel.add_css_class("reference-modal-panel")
+                self.panel.set_halign(Gtk.Align.CENTER)
+                self.panel.set_valign(Gtk.Align.CENTER)
+                self.panel.set_size_request(-1, -1)
+                self.render_navigation_report(state.get("report") or {}, state)
             elif finished:
                 self.panel.add_css_class("workshop-results")
                 self.panel.set_halign(Gtk.Align.CENTER)
@@ -2425,9 +2817,14 @@ class SelectionLive(Gtk.Box):
         target = "Готово" if complete else "Редактор"
         name = file.get("name", "")
         language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "JSON" if name.endswith(".json") else "Текст" if name.endswith(".txt") else "Python"
-        self.status.set_label(f"{target}  ·  {language}    UTF-8    Ln {line}, Col {col}")
+        if self.navigation_practice:
+            self.status.set_label(f"Строка {line}  ·  Позиция {col}")
+            self.schedule_navigation_visuals()
+        else:
+            self.status.set_label(f"{target}  ·  {language}    UTF-8    Ln {line}, Col {col}")
         GLib.idle_add(self.scroll_to_caret)
-        if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus():
+        if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus() and not (
+                self.navigation_practice and self.nav_exit.has_focus()):
             self.editor.grab_focus()
 
     def mark_problem_context(self, problems, source, active):
@@ -2693,6 +3090,64 @@ class SelectionLive(Gtk.Box):
         target = controls.get("save") or (controls.get("extend") if controls.get("extend") and controls["extend"].has_css_class("live-practice-primary") else controls["repeat"])
         target.grab_focus()
 
+
+    def render_navigation_report(self, report, state):
+        nav = report.get("navigation") or {}
+        title = text("Результат тренировки", "reference-modal-title", "navigation-result-title")
+        title.set_halign(Gtk.Align.CENTER)
+        self.panel.append(title)
+        caption = text(f'{state.get("lessonTitle","Навигация")} · {self.navigation_layout}', "reference-modal-subtitle", wrap=True)
+        caption.set_halign(Gtk.Align.CENTER)
+        self.panel.append(caption)
+        accuracy = float(report.get("accuracy", 0) or 0)
+        accuracy_label = "< 100%" if report.get("errors", 0) and accuracy >= 99.95 else format_accuracy(accuracy)
+        stats = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                            min_children_per_line=2, max_children_per_line=4, column_spacing=8, row_spacing=8)
+        average = nav.get("switchAverageMs")
+        for name, value, tone, icon in (
+            ("Время", self.host.clock_text(report.get("seconds", 0)), "time", ""),
+            ("Задания", f'{state.get("solved",0)}/{state.get("total",20)}', "count", ""),
+            ("Реакция" if average is not None else "Движения", f'{average/1000:.2f} с' if average is not None else nav.get("actions", 0), "speed", ""),
+            ("Точность", accuracy_label, "accuracy", "%")):
+            stats.insert(result_stat(name, value, tone, icon), -1)
+        self.panel.append(stats)
+        details = [f'Ошибок: {report.get("errors",0)} · Движений: {nav.get("actions",0)}',
+                   f'Перемещение: {nav.get("movementErrors",0)} ошибок · Выделение: {nav.get("selectionErrors",0)}',
+                   f'Правки: {nav.get("edits",0)} · Ошибок: {nav.get("editingErrors",0)}']
+        if nav.get("switches"):
+            details.append(f'Переключений: {nav.get("switches",0)} · Набрано: {nav.get("typedCharacters",0)} · Ошибок набора: {nav.get("typingErrors",0)}')
+        if nav.get("editAccuracy") is not None:
+            details.append(f'Точность правки: {nav["editAccuracy"]:.0f}%')
+        self.panel.append(text("\n".join(details), "navigation-result-facts", wrap=True))
+        if report.get("newRecord") and report.get("saved"):
+            self.panel.append(text("Новый рекорд", "workshop-report-record"))
+        elif report.get("best"):
+            best = report["best"]
+            self.panel.append(text(f'Рекорд: {format_accuracy(best.get("accuracy",0))} · {best.get("seconds",0):.1f} с', "workshop-report-record", wrap=True))
+        repeat = self.view_signals.button("Повторить", self.restart, "reference-primary")
+        catalog = self.view_signals.button("В каталог", lambda: self.host.navigate(self.return_page()), "reference-quiet")
+        actions = add(row(8), repeat, catalog)
+        actions.set_halign(Gtk.Align.CENTER)
+        self.panel.append(actions)
+        self.nav_pause_controls = [repeat, catalog]
+        summary = box(gap=5)
+        for i, project in enumerate(report.get("projects") or (), 1):
+            summary.append(text(f'{i}. {project.get("title","")} · ошибок {project.get("errors",0)} · {project.get("seconds",0):.1f} с', "navigation-result-facts", wrap=True))
+        if summary.get_first_child():
+            detail = Gtk.Expander(label="Результаты по этапам")
+            detail.set_child(summary)
+            self.panel.append(detail)
+        error = state.get("saveError") or report.get("saveError")
+        if error:
+            self.panel.append(text(error, "selection-hint", wrap=True))
+            retry = self.view_signals.button("Повторить сохранение", lambda: self.send("selection-result"))
+            self.panel.append(retry)
+            self.panel.append(self.view_signals.button("Выйти без сохранения", lambda: self.host.confirm_live_discard(
+                lambda: self.host.navigate(self.return_page()))))
+            retry.grab_focus()
+        else:
+            repeat.grab_focus()
+        GLib.idle_add(lambda: (self.panel_scroll.get_vadjustment().set_value(0), GLib.SOURCE_REMOVE)[1])
 
     def render_report(self, report, state):
         projects = report.get("projects") or []

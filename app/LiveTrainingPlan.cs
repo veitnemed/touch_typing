@@ -139,7 +139,7 @@ namespace TouchTypingStudio
                 string title = (source == null ? pin.S("title") : source.S("title"));
                 string description = kind == "preset" ? "Набор · " + volume : "Команда · " +
                     (level == 0 ? "Авто" : PythonDifficultyNames[level-1]) + " · " + volume;
-                if (kind == "navigation") description = "Навигация · 20 заданий";
+                if (kind == "navigation") description = "Навигация · " + pin.S("layout") + " · 20 заданий";
                 if (kind == "typing")
                     description = "Печать · " + (mode == "CodeMixed" ? "RU / EN" : pin.S("layout")) + " · " + PythonDifficultyNames[level] +
                         (volume == 5 ? " · без лимита" : " · " + (volume+1) + " цикл.") +
@@ -204,7 +204,7 @@ namespace TouchTypingStudio
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), pin.B("exam"), pin.B("trueType"));
                     }
-                    else if (kind == "navigation") { navigationFromPlan = true; StartSelection(mode); }
+                    else if (kind == "navigation") { navigationFromPlan = true; StartSelection(mode, navigationLayout: pin.S("layout", "EN")); }
                     else if (kind == "preset") StartShortcutPreset(mode, volume);
                     else StartShortcutSeries(new[] { source }, Math.Max(0, level-1), level == 0, false, volume);
                 }, true);

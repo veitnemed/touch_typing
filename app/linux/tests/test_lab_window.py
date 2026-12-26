@@ -763,6 +763,73 @@ class LabWindowTest(Studio):
                               self.practice_pause_layer.get_visible(), "genuine focus loss pauses on return")
         print("PASS GNOME Win+Space while typing and paused, held picker, quick switch, Esc and genuine focus loss", flush=True)
 
+        self.navigate("typing")
+        yield from wait_until(lambda: self.mode == "typing" and self.workout is None, "typing catalog available")
+        self.show_typing_section("free")
+        language = layout()
+        self.select_typing_language(language)
+        self.open_navigation_text("navigation-switch", layout=language)
+        yield from wait_until(lambda: self.selection is not None and self.selection.state and self.selection.editor.has_focus(), "navigation ready")
+        view = self.selection
+        assert view.state["navigationTarget"]["sessionLayout"] == language
+        assert view.state["navigationTarget"]["typingRemaining"]
+        output = Path(os.environ["TOUCH_TYPING_QA_OUTPUT"])
+        def snapshot():
+            s = view.state
+            file = s["files"][0]
+            return s["session"], file["text"], file["caret"], s["solved"], s["errors"]
+
+        def nav_switch(held, manually_paused=False, backwards=False):
+            previous = layout()
+            before = snapshot()
+            event("LSuper", True)
+            if backwards: event("LShift", True)
+            yield
+            event("Space", True)
+            event("Space", False)
+            if held:
+                yield from wait_until(lambda: not self.window.is_active(), "GNOME picker owns navigation focus")
+                deadline = time.monotonic() + 1.2
+                while time.monotonic() < deadline:
+                    assert self.selection is view
+                    assert view.panel_scroll.get_visible() == manually_paused, "layout picker opened a navigation menu"
+                    yield
+            if backwards: event("LShift", False)
+            event("LSuper", False)
+            expected = "RU" if previous == "EN" else "EN"
+            yield from wait_until(lambda: self.window.is_active() and layout() == expected and self.selection is view
+                                  and bool(view.state["paused"]) == manually_paused, "navigation layout switched and retained phase")
+            assert snapshot() == before, "layout chord altered navigation exercise"
+            assert view.state["navigationTarget"]["sessionLayout"] == language
+
+        yield from nav_switch(held=True)
+        assert view.nav_layout_hint.has_css_class("switch-needed")
+        self.capture_widget_png(output / "navigation-wayland-layout-mismatch.png")
+        yield from nav_switch(held=False, backwards=True)
+        yield from wait_until(lambda: not view.nav_layout_hint.has_css_class("switch-needed") and view.editor.has_focus(), "original layout and editor recovered")
+        ru = dict(zip("йцукенгшщзхъфывапролджэячсмитьбюё", "QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,.`"))
+        initial = view.state["navigationTarget"]["typingRemaining"]
+        # Type a real word and following space: catches swallowed Shift/Space releases.
+        prefix = initial[:initial.index(" ") + 1]
+        for char in prefix:
+            if char == " ":
+                key = "Space"
+            else:
+                key = ru.get(char.lower(), char.upper()) if language == "RU" else char.upper()
+                if char.isupper(): key = "LShift+" + key
+            yield from chord(key)
+        assert view.state["files"][0]["text"] == prefix, (view.state, prefix)
+        assert view.state["errors"] == 0
+        self.capture_widget_png(output / "navigation-wayland-layout-resumed.png")
+        yield from chord("Esc")
+        assert view.state["paused"]
+        yield from nav_switch(held=True, manually_paused=True)
+        yield from nav_switch(held=False, manually_paused=True, backwards=True)
+        yield from chord("Enter")
+        assert not view.state["paused"] and view.editor.has_focus()
+        print("PASS native GNOME navigation layout picker: held, quick reverse, real word and space, intentional pause retained", flush=True)
+
+
     def exercise_system_shortcut(self, chord, capture_png, output):
         """Use GNOME's real shortcut inhibition in the standalone trainer."""
         from time import monotonic

@@ -459,3 +459,92 @@ button.shift-folder-item:focus-visible { outline: 2px solid #ceb5ed; outline-off
 .workbench-status .live-demo-action { color: #e6edf3; font-size: 13px; }
 .workbench-status .live-demo-keys { color: #c3e5ff; font-size: 13px; }
 .workbench-status .live-night-result { padding: 12px 18px; }
+
+/* A navigation course is typing practice, not the Live IDE simulation. The
+   familiar lesson frame, compact controls and sober blue accent share the
+   regular Python/Git practice visual hierarchy. Scope every rule to nav. */
+.arcade-window .selection-live.navigation-practice {
+  background: #100e15; color: #e8e3ee; padding: 12px 0;
+}
+.arcade-window .navigation-practice .navigation-practice-workspace {
+  background: transparent; border: 0; border-radius: 0;
+}
+.arcade-window .navigation-practice .navigation-heading {
+  color: #abd7e2; font-size: 32px; margin: 0 0 14px;
+}
+.arcade-window .navigation-practice .navigation-toolbar {
+  margin: 0 0 4px; min-height: 34px;
+}
+.arcade-window .navigation-practice .navigation-toolbar .lesson-timer {
+  margin: 0; color: #f0eefa; border-color: #586574; background: #1c1c29;
+}
+.arcade-window .navigation-practice .navigation-crumb {
+  color: #c9c4d2; font-size: 15px;
+}
+.arcade-window .navigation-practice .navigation-layout-hint {
+  color: #b6e4ee; background: #22323c; border-radius: 6px; margin: 3px 0 9px;
+}
+.arcade-window .navigation-practice .navigation-layout-hint.switch-needed {
+  color: #ffe1a5; background: #483624;
+}
+.arcade-window .navigation-practice .navigation-goalbar {
+  padding: 5px 0 5px; background: transparent; border: 0;
+}
+.arcade-window .navigation-practice .navigation-phase {
+  font: 700 14px Roboto, sans-serif; color: #b9dbe5; letter-spacing: .04em;
+}
+.arcade-window .navigation-practice .navigation-goal-label {
+  font: 500 15px "DejaVu Sans Mono", monospace; color: #e0c58f;
+}
+.arcade-window .navigation-practice .navigation-viewport {
+  background: #0a0b10; border: 1px solid #526d79; border-radius: 8px; margin: 4px 0 8px;
+}
+.arcade-window .navigation-practice .navigation-viewport scrolledwindow,
+.arcade-window .navigation-practice .navigation-viewport viewport,
+.arcade-window .navigation-practice .selection-code,
+.arcade-window .navigation-practice .selection-code text,
+.arcade-window .navigation-practice .selection-lines {
+  background: #0a0b10;
+}
+.arcade-window .navigation-practice .selection-code,
+.arcade-window .navigation-practice .selection-code text,
+.arcade-window .navigation-practice .selection-lines,
+.arcade-window .navigation-practice .navigation-ghost,
+.arcade-window .navigation-practice .navigation-target-caret,
+.arcade-window .navigation-practice .navigation-real-caret {
+  font: 400 24px "DejaVu Sans Mono", monospace;
+}
+.arcade-window .navigation-practice .selection-code,
+.arcade-window .navigation-practice .selection-code text {
+  color: #eee8f2; caret-color: #f8a7cd;
+}
+.arcade-window .navigation-practice .selection-lines {
+  color: #746d82; padding: 8px 8px 12px 12px;
+}
+.arcade-window .navigation-practice .navigation-ghost { background: transparent; color: #8a9ba8; }
+.arcade-window .navigation-practice .navigation-target-caret { background: transparent; color: #efbf75; }
+.arcade-window .navigation-practice .navigation-real-caret { background: transparent; color: #f8a7cd; }
+.arcade-window .navigation-practice progressbar.navigation-progress { margin: 4px 0; }
+.arcade-window .navigation-practice progressbar.navigation-progress trough { min-height: 5px; background: #283140; border: 0; }
+.arcade-window .navigation-practice progressbar.navigation-progress progress { min-height: 5px; background: #8cced9; border: 0; }
+.arcade-window .navigation-practice .navigation-footer { margin: 3px 0; }
+.arcade-window .navigation-practice .navigation-position,
+.arcade-window .navigation-practice .navigation-counts {
+  font: 500 13px Roboto, sans-serif; color: #bfcbcf;
+}
+.arcade-window .navigation-practice .navigation-note { font: 500 14px Roboto, sans-serif; color: #c7d7e2; }
+.arcade-window .navigation-practice .navigation-note.wrong { color: #ffb6bc; }
+.arcade-window .navigation-practice .navigation-hint-prompt { color: #a9bdc7; }
+.arcade-window .navigation-practice .selection-panel:not(.reference-modal-panel) {
+  background: transparent; border: 0; padding: 8px;
+}
+.arcade-window .navigation-practice .navigation-result-title { font-size: 26px; font-weight: 700; }
+.arcade-window .navigation-practice .navigation-result-facts { color: #c9c4d2; font-size: 14px; }
+.arcade-window .navigation-practice .navigation-compact .navigation-heading,
+.arcade-window .navigation-practice.navigation-compact .navigation-heading { font-size: 25px; margin-bottom: 5px; }
+.arcade-window .navigation-practice.navigation-compact .navigation-layout-hint { margin-bottom: 4px; }
+.arcade-window .navigation-card-badge {
+  color: #dec7af; font: 500 13px Roboto, sans-serif;
+  background: #30241e; border: 1px solid #69503e; border-radius: 6px;
+  padding: 4px 8px; min-height: 22px;
+}

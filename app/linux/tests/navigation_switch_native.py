@@ -15,8 +15,18 @@ RU = dict(zip("йцукенгшщзхъфывапролджэячсмитьбю�
 
 
 def exercise_navigation_switch(app):
+    for language in ("EN", "RU"):
+        yield from exercise_single_language(app, language)
+
+
+def exercise_single_language(app, language):
     yield from app.chord("Alt+2")
     yield from app.activate_button(app.typing_catalog_tabs["free"])
+    app.select_typing_language(language)
+    for _ in range(7):
+        yield
+    opposite = "RU" if language == "EN" else "EN"
+    yield from app.os_layout(opposite)
     yield from app.activate_button(app.navigation_switch_card)
     view = app.selection
     assert view.state["lessonId"] == "navigation-switch"
@@ -35,9 +45,7 @@ def exercise_navigation_switch(app):
         return state()["navigationTarget"]
 
     def fragment():
-        match = re.search("«(.*?)»", state()["task"], re.DOTALL)
-        assert match is not None, state()["task"]
-        return match.group(1)
+        return target()["replacementText"] if target()["stage"] == 1 else target()["typingText"]
 
     def verify_document(expected=None):
         file = doc()
@@ -62,8 +70,16 @@ def exercise_navigation_switch(app):
         phase = {0: "ПЕЧАТЬ", 2: "ПРОДОЛЖЕНИЕ"}.get(target()["stage"],
                     {"cursor": "НАВИГАЦИЯ", "selection": "ВЫДЕЛЕНИЕ", "text": "ПРАВКА"}.get(target()["kind"]))
         assert view.mixed_phase.get_label().startswith(phase), view.mixed_phase.get_label()
-        assert state()["task"] in view.mixed_instruction.get_label(), view.mixed_instruction.get_label()
-        for widget in (view.mixed_goal, view.mixed_phase, view.mixed_instruction, view.editor):
+        assert target()["sessionLayout"] == language
+        assert view.nav_layout_hint.get_mapped()
+        assert view.nav_caret_marker.get_mapped()
+        if target()["stage"] in (0, 2):
+            assert target()["inputLayout"] == language
+            if target()["typingRemaining"]:
+                assert any(label.get_mapped() for label in view.nav_ghost_labels)
+        elif target()["kind"] == "cursor":
+            assert view.nav_target_marker.get_mapped()
+        for widget in (view.mixed_goal, view.mixed_phase, view.editor):
             visible(widget)
         assert not view.task.get_visible(), "do not duplicate the large mixed goal in bottom bar"
 
@@ -72,6 +88,7 @@ def exercise_navigation_switch(app):
         for char in value:
             if char.isalpha():
                 wanted = "RU" if char.lower() in RU else "EN"
+                assert wanted == language, (wanted, language, value)
                 if wanted != layout:
                     yield from app.os_layout(wanted)
                     layout = wanted
@@ -93,13 +110,16 @@ def exercise_navigation_switch(app):
             yield from app.chord("Right" if doc()["caret"] < position else "Left")
         raise AssertionError(("caret target unreachable", doc(), position))
 
+    def evidence(name):
+        return name if language == "EN" else name + "-RU"
+
     def capture(name):
         # Wait for the next layout and paint, then check actual widget geometry.
         for _ in range(7):
             yield
         stage_display()
         verify_document()
-        yield from app.landmark(name)
+        yield from app.landmark(evidence(name))
 
     yield from ExamWindow.resize_window(app, 1440, 900)
     app.ui_scale.set_percent(100)
@@ -112,8 +132,8 @@ def exercise_navigation_switch(app):
         yield
     assert abs(app.ui_scale.factor - 1.25) < .02, app.ui_scale.factor
     yield from capture("navigation-switch-typing-1440-125")
-    image100 = (out / "navigation-switch-typing-1440-100.png").read_bytes()
-    image125 = (out / "navigation-switch-typing-1440-125.png").read_bytes()
+    image100 = (out / (evidence("navigation-switch-typing-1440-100") + ".png")).read_bytes()
+    image125 = (out / (evidence("navigation-switch-typing-1440-125") + ".png")).read_bytes()
     assert sha256(image100).digest() != sha256(image125).digest(), "real 125% render is identical"
     app.ui_scale.set_percent(100)
     yield from ExamWindow.resize_window(app, 720, 600)
@@ -153,14 +173,25 @@ def exercise_navigation_switch(app):
         initial = fragment()
         assert doc()["text"] == ""
         assert initial and any(c.isupper() for c in initial)
-        language = "RU" if any(c.lower() in RU for c in initial) else "EN"
-        witnessed.add(language)
+        text_language = "RU" if any(c.lower() in RU for c in initial) else "EN"
+        assert text_language == language
+        witnessed.add(text_language)
         if before == 0:
             errors = state()["errors"]
-            yield from app.os_layout("EN")
+            yield from app.os_layout(opposite)
             assert native_focus() == xid and app.window.get_focus() is view.editor, "focus lost during XKB switch"
             yield from app.chord("X")  # lower-case wrong first symbol
             assert state()["errors"] == errors and doc()["text"] == ""
+            assert state().get("editorNotice") and not state().get("wrong")
+            yield from app.until(lambda: view.nav_layout_hint.has_css_class("switch-needed"), "wrong OS layout not visible")
+            # Native XKB change, no focus click: same engine state must survive.
+            yield from app.chord("LSuper+Space")
+            assert state()["errors"] == errors and doc()["text"] == ""
+            yield from app.os_layout(language)
+            yield from app.until(lambda: not view.nav_layout_hint.has_css_class("switch-needed"), "layout chip did not recover")
+            assert app.selection is view and native_focus() == xid
+            assert app.window.get_focus() is view.editor
+
         yield from type_text(initial)
         assert target()["stage"] == 1 and state()["solved"] == before
         verify_document(initial)
@@ -176,7 +207,7 @@ def exercise_navigation_switch(app):
             assert not state()["hint"]
             yield from app.chord("Esc")
             assert state()["paused"]
-            yield from app.landmark("navigation-switch-exam-pause-720")
+            yield from app.landmark(evidence("navigation-switch-exam-pause-720"))
             yield from app.chord("Enter")
             assert not state()["paused"] and not state()["hint"]
             witnessed.add("exam")
@@ -239,11 +270,11 @@ def exercise_navigation_switch(app):
         witnessed.add(kind)
 
     assert state()["finished"] and state()["solved"] == 20
-    assert {"EN","RU","cursor","selection","text","partial","exam"} <= witnessed, witnessed
+    assert {language,"cursor","selection","text","partial","exam"} <= witnessed, witnessed
     report = state()["report"]["navigation"]
     assert report["switches"] == 40 and report["typedCharacters"] > 0
     assert report["edits"] > 0 and report["typingErrors"] == 0
-    yield from app.landmark("navigation-switch-result-720")
+    yield from app.landmark(evidence("navigation-switch-result-720"))
     yield from app.chord("Esc")
     assert app.mode == "typing" and app.selection is None
     yield from ExamWindow.resize_window(app, *app.window_size)

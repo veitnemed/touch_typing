@@ -181,14 +181,14 @@ internal sealed class EditorDeck(Random random)
         return file;
     }
 
-    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation, StudioProfile profile = null)
+    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation, StudioProfile profile = null, string navigationLayout = "EN")
     {
         var exercise = lesson.Drill.Exercise;
         if (exercise == EditorExercise.Navigation)
         {
             int navSeed = random.Next();
             var bindings = NavigationBindings.Read(profile ?? new StudioProfile());
-            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings, lesson.Id == NavigationTextProject.SwitchLessonId)).ToArray(); };
+            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings, lesson.Id == NavigationTextProject.SwitchLessonId, navigationLayout)).ToArray(); };
         }
         if (exercise == EditorExercise.Assembly)
         {

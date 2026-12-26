@@ -128,7 +128,7 @@ namespace TouchTypingStudio
         }
 
         private void StartSelection() { StartSelection("selection-tabs"); }
-        private void StartSelection(string id, bool allowHeldModifiers = false, bool recall = false)
+        private void StartSelection(string id, bool allowHeldModifiers = false, bool recall = false, string navigationLayout = null)
         {
             selectionPauseDemoArmed = false;
             if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
@@ -142,6 +142,12 @@ namespace TouchTypingStudio
             }
             var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds,
                 "nativeLayout", KnownNativeLessonLayout(KeyboardLayout(0)) ?? "" };
+            if (id == "navigation-text" || id == "navigation-switch")
+            {
+                string selected = navigationLayout ?? (selectionRunning && selectionLessonId == id ?
+                    selectionState.D("navigationTarget").S("sessionLayout") : TypingPracticeLayout());
+                fields.Add("layout"); fields.Add(selected == "RU" ? "RU" : "EN");
+            }
             if (id == "night-express" && verifyMode) { fields.Add("verifyClock"); fields.Add(true); fields.Add("seed"); fields.Add(417); }
             if (recall) { fields.Add("recall"); fields.Add(true); }
             var next = Request("selection-start", fields.ToArray());

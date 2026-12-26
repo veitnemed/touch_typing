@@ -17,6 +17,8 @@ internal sealed partial class PracticeService
         foreach (var pin in p.TrainingPlan)
         {
             pin.TrueType = false;
+            // Older language-less navigation pins had an English opening. Give them a stable default.
+            if (pin.Kind == "navigation") pin.Layout = NavigationTextProject.LayoutOrEnglish(pin.Layout);
             pin.Key = CardKey(pin);
         }
         p.TrainingPlan = p.TrainingPlan.DistinctBy(pin => pin.Key).ToList();
@@ -64,7 +66,15 @@ internal sealed partial class PracticeService
                     }
                 }
                 else if (kind == "command") { pin.Level = level; pin.Volume = count; }
-                else if (kind == "navigation") pin.Volume = EditorProject.Total;
+                else if (kind == "navigation")
+                {
+                    string chosen = message.TryGetProperty("layout", out var requested) ?
+                        (requested.ValueKind == JsonValueKind.String ? requested.GetString() : "") :
+                        NavigationTextProject.LayoutOrEnglish(p.TypingPracticeLayout);
+                    if (chosen is not ("EN" or "RU")) throw new ArgumentException("Выберите раскладку практики: RU или EN.");
+                    pin.Layout = chosen;
+                    pin.Volume = EditorProject.Total;
+                }
                 else pin.Volume = ValidPresetLength(p.ShortcutPresetSessionLength)
                     ? p.ShortcutPresetSessionLength : DefaultPresetLength;
                 NormalizeCards(p);

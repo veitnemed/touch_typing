@@ -218,8 +218,11 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.os_layout("EN")
+        self.select_typing_language("EN")
+        for _ in range(7): yield
         from test_exams_native import ExamWindow
         card = self.navigation_text_card
+        assert card.has_css_class("typing-course-card")
         viewport = card.get_ancestor(Gtk.Viewport)
         def card_visible():
             container = viewport or self.window
@@ -352,9 +355,7 @@ class TrueTypeWindow(NativeMixed):
                 assert view.state["solved"] == before + 1
                 continue
             assert view.state["solved"] == before
-            replacement = ("total" if "total" in state["task"] else
-                           "quick" if "quick" in state["task"] else
-                           "return" if "ключевом" in state["task"] else "")
+            replacement = goal["replacementText"] or ""
             if replacement:
                 for char in replacement:
                     yield from self.chord(char.upper())

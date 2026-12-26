@@ -255,11 +255,15 @@ class SelectionTests(EditorCase):
                 s = self.tap("Right" if at < target else "Left")
             self.fail("cannot reach target")
         for seed in range(20):
-            s = self.engine.call("selection-start", id="navigation-switch", seed=seed, verifyClock=True)
+            layout = "EN" if seed % 2 == 0 else "RU"
+            s = self.engine.call("selection-start", id="navigation-switch", layout=layout, seed=seed, verifyClock=True)
             self.assertEqual(s["total"], 20)
             for i in range(20):
                 expected = s["task"].split("«", 1)[1].rsplit("»", 1)[0]
                 self.assertEqual(s["navigationTarget"]["kind"], "typing")
+                self.assertEqual(s["navigationTarget"]["sessionLayout"], layout)
+                self.assertEqual(s["navigationTarget"]["typingText"], expected)
+                self.assertEqual({"RU" if "А" <= c <= "я" or c in "Ёё" else "EN" for c in expected if c.isalpha()}, {layout})
                 self.assertEqual(s["files"][0]["text"], "")
                 variants.add(expected); scripts.add("RU" if any("А" <= c <= "я" for c in expected) else "EN")
                 if seed == i == 0:
@@ -337,6 +341,93 @@ class SelectionTests(EditorCase):
         self.engine.close()
         self.engine = self.open()
         self.assertEqual(self.engine.call("library")["navigationSwitchBest"]["navigation"]["switches"], 40)
+
+    def test_navigation_session_layout_is_nondestructive_and_pinned(self):
+        e = self.engine
+        def scripts(text):
+            return {"RU" if "\u0400" <= c <= "\u04ff" else "EN" for c in text if c.isalpha()}
+        def typed(c):
+            key = "Space" if c == " " else c.upper() if c.isascii() else "A"
+            if c.isupper():
+                self.key("LShift")
+            e.call("selection-key", key=key, pressed=True, character=c)
+            s = e.call("selection-key", key=key, pressed=False, character="")
+            return self.key("LShift", False) if c.isupper() else s
+        for layout, wrong in (("EN", "Щ"), ("RU", "O")):
+            s = e.call("selection-start", id="navigation-switch", layout=layout, seed=3, verifyClock=True)
+            original = s["session"]
+            target = s["navigationTarget"]
+            self.assertEqual((target["sessionLayout"], target["inputLayout"], scripts(target["typingText"])),
+                             (layout, layout, {layout}))
+            self.assertEqual(target["typingDocument"], target["typingRemaining"])
+            for c in (wrong, target["typingText"][0].lower()):
+                s = typed(c)
+                self.assertFalse(s["wrong"])
+                self.assertIn(layout, s["editorNotice"])
+                self.assertEqual((s["session"], s["files"][0]["text"], s["errors"], s["navigation"]["typingErrors"]),
+                                 (original, "", 0, 0))
+            self.advance(5000)
+            s = e.call("selection-state")
+            self.assertEqual((s["seconds"], s["waitingForInput"]), (0, True))
+            initial = target["typingText"][0]
+            s = typed(initial)
+            self.assertEqual((s["session"], s["files"][0]["text"], s["waitingForInput"], s["editorNotice"]),
+                             (original, initial, False, ""))
+            e.call("settings", typingPracticeLayout="RU" if layout == "EN" else "EN")
+            self.assertEqual(e.call("selection-state")["navigationTarget"]["sessionLayout"], layout)
+            with self.assertRaises(EngineError):
+                e.call("selection-start", id="navigation-switch", layout="invalid")
+            self.assertEqual(e.call("selection-state")["session"], original)
+            s = e.call("selection-start", id="navigation-switch", seed=3)
+            self.assertEqual(s["navigationTarget"]["sessionLayout"], layout)
+            e.call("selection-leave")
+        e.call("settings", typingPracticeLayout="RU")
+        s = e.call("selection-start", id="navigation-switch", seed=3)
+        self.assertEqual(s["navigationTarget"]["sessionLayout"], "RU")
+        e.call("selection-leave")
+        for layout in ("EN", "RU"):
+            e.call("training-plan", action="pin", kind="navigation", mode="navigation-switch", title="Переключение", layout=layout)
+        pins = e.call("training-plan")["pins"]
+        self.assertEqual({pin["layout"] for pin in pins}, {"EN", "RU"})
+        self.assertEqual(len({pin["key"] for pin in pins}), 2)
+        e.close()
+        self.engine = self.open()
+        pins = self.engine.call("training-plan")["pins"]
+        self.assertEqual({pin["layout"] for pin in pins}, {"EN", "RU"})
+        for pin in pins:
+            s = self.engine.call("selection-start", id=pin["mode"], layout=pin["layout"], seed=3)
+            self.assertEqual(s["navigationTarget"]["sessionLayout"], pin["layout"])
+            self.engine.call("selection-leave")
+
+    def test_navigation_ru_document_and_replacement_are_structured(self):
+        e = self.engine
+        s = e.call("selection-start", id="navigation-text", layout="RU", seed=13)
+        while not s["finished"]:
+            solved, target, file = s["solved"], s["navigationTarget"], s["files"][0]
+            self.assertEqual(target["sessionLayout"], "RU")
+            self.assertTrue(all("\u0400" <= c <= "\u04ff" for c in file["text"] if c.isalpha()))
+            a, b = target["start"], target["end"]
+            for _ in range(len(file["text"]) + 1):
+                if s["solved"] != solved or s["files"][0]["caret"] == a: break
+                s = self.tap("Right" if s["files"][0]["caret"] < a else "Left")
+            if target["kind"] == "cursor":
+                self.assertEqual(s["solved"], solved + 1)
+                continue
+            for _ in range(b-a):
+                s = self.tap("LShift", "Right")
+            if target["kind"] == "text":
+                replacement = target["replacementText"]
+                self.assertEqual(target["inputLayout"], "RU")
+                self.assertTrue(all("\u0400" <= c <= "\u04ff" for c in replacement if c.isalpha()))
+                if not replacement:
+                    s = self.tap("Backspace")
+                else:
+                    for c in replacement:
+                        e.call("selection-key", key="A", pressed=True, character=c)
+                        s = e.call("selection-key", key="A", pressed=False, character="")
+                s = self.tap("Enter")
+            self.assertEqual(s["solved"], solved + 1)
+        self.assertEqual((s["errors"], s["solved"]), (0, 20))
 
     def test_mixed_navigation_switch_clock_and_repeat_boundaries(self):
         def typed(c, release=True):
