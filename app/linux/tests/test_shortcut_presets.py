@@ -90,7 +90,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         e = self.engine
         saved = e.call("shortcut-save", title="Перейти к первому окну", group="Работа",
                        keys="RCtrl+1")
-        own = next(row["skill"]["id"] for row in saved["skills"] if row["skill"]["editable"])
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["editable"])
         preset = e.call("shortcut-preset-save", title="Рабочие команды",
                         items=[dict(id=own, weight=1, customTitle="1-ое окно",
                                     customCategory="VS Code")])["selectedId"]

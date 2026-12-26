@@ -995,7 +995,7 @@ class LabWindowTest(Studio):
         # The reported custom preset is not a compositor-reserved key. Test it
         # through actual Wayland input, not a direct GestureTracker invocation.
         saved = self.call("shortcut-save", title="Перейти к первому окну", group="Работа", keys="RCtrl+1")
-        own = next(row["skill"]["id"] for row in saved["skills"] if row["skill"]["editable"]
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["editable"]
                    and row["skill"]["keys"] == "RCtrl+1")
         preset = self.call("shortcut-preset-save", title="Рабочие команды",
                            items=[dict(id=own, weight=1, customTitle="1-ое окно",
