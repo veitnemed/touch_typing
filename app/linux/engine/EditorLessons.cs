@@ -188,7 +188,20 @@ internal sealed class EditorDeck(Random random)
         {
             int navSeed = random.Next();
             var bindings = NavigationBindings.Read(profile ?? new StudioProfile());
-            return () => { var rng = new Random(navSeed); return Enumerable.Range(0, 5).Select(i => (EditorProject)new NavigationTextProject(i, rng, bindings, lesson.Id == NavigationTextProject.SwitchLessonId, navigationLayout)).ToArray(); };
+            return () =>
+            {
+                var rng = new Random(navSeed);
+                var result = new EditorProject[EditorProject.Count];
+                string prefix = "";
+                bool mixed = lesson.Id == NavigationTextProject.SwitchLessonId;
+                for (int i = 0; i < result.Length; i++)
+                {
+                    var project = new NavigationTextProject(i, rng, bindings, mixed, navigationLayout, prefix);
+                    result[i] = project;
+                    if (mixed) prefix = project.FinalDocument;
+                }
+                return result;
+            };
         }
         if (exercise == EditorExercise.Assembly)
         {

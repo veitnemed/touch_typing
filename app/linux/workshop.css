@@ -522,8 +522,9 @@ button.shift-folder-item:focus-visible { outline: 2px solid #ceb5ed; outline-off
   color: #746d82; padding: 8px 8px 12px 12px;
 }
 .arcade-window .navigation-practice .navigation-ghost { background: transparent; color: #8a9ba8; }
-.arcade-window .navigation-practice .navigation-target-caret { background: transparent; color: #efbf75; }
-.arcade-window .navigation-practice .navigation-real-caret { background: transparent; color: #f8a7cd; }
+.arcade-window .navigation-practice .navigation-target-caret { background: #efbf75; border-radius: 2px; }
+.arcade-window .navigation-practice .navigation-real-caret { background: #f8a7cd; border-radius: 1px; }
+.arcade-window .navigation-practice .navigation-destination-caret { background: #8cced9; border-radius: 1px; }
 .arcade-window .navigation-practice progressbar.navigation-progress { margin: 4px 0; }
 .arcade-window .navigation-practice progressbar.navigation-progress trough { min-height: 5px; background: #283140; border: 0; }
 .arcade-window .navigation-practice progressbar.navigation-progress progress { min-height: 5px; background: #8cced9; border: 0; }

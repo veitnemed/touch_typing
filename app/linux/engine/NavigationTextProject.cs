@@ -13,7 +13,7 @@ internal sealed class NavigationTextProject : EditorProject
     internal static bool Owns(string id) => id is LessonId or SwitchLessonId;
     private enum GoalKind { Cursor, Selection, Text }
     private sealed record Goal(string Text, int Initial, int Start, int End, GoalKind Kind,
-        string Task, string Hint, string Result = null, bool Python = false, string Tail = null);
+        string Task, string Hint, string Result = null, bool Python = false, string Tail = null, string Prefix = null);
     private readonly Goal[] goals;
     private readonly NavigationBinding[] bindings;
     private readonly bool exam, mixed;
@@ -28,7 +28,9 @@ internal sealed class NavigationTextProject : EditorProject
     private bool Typing => mixed && mixedStage != 1;
     private string TypingTarget => mixedStage == 0 ? GoalNow.Text :
         (GoalNow.Kind == GoalKind.Text ? GoalNow.Result : GoalNow.Text) + GoalNow.Tail;
-    private string InsertText => mixedStage == 0 ? GoalNow.Text : GoalNow.Tail;
+    private string InsertText => mixedStage == 0 ? GoalNow.Text[GoalNow.Prefix.Length..] : GoalNow.Tail;
+    private static string EndDocument(Goal g) => (g.Kind == GoalKind.Text ? g.Result : g.Text) + g.Tail;
+    internal string FinalDocument => EndDocument(goals[^1]);
     private string InputLayout => SessionLayout;
     private string ReplacementText => GoalNow.Kind != GoalKind.Text ? "" :
         GoalNow.Result.Substring(GoalNow.Start, GoalNow.Result.Length - (GoalNow.Text.Length - (GoalNow.End - GoalNow.Start)));
@@ -40,6 +42,7 @@ internal sealed class NavigationTextProject : EditorProject
     internal object TargetView => new { kind = Typing ? "typing" : GoalNow.Kind.ToString().ToLowerInvariant(),
         start = Typing ? -1 : GoalNow.Start, end = Typing ? -1 : GoalNow.End, exam, mixed, stage = mixedStage,
         sessionLayout = SessionLayout, replacementText = !Complete && !Typing ? ReplacementText : "",
+        targetText = !Complete && !Typing && GoalNow.Kind != GoalKind.Cursor ? GoalNow.Text[GoalNow.Start..GoalNow.End] : "",
         inputLayout = !Complete && (Typing || GoalNow.Kind == GoalKind.Text) ? InputLayout : "",
         typingText = !Complete && Typing ? InsertText : "",
         typingDocument = !Complete && Typing ? TypingTarget : "",
@@ -52,7 +55,7 @@ internal sealed class NavigationTextProject : EditorProject
     internal override string Guidance() => !Guided ? "" : NavigationBindings.FormatHint(GoalNow.Hint, bindings);
     internal override string FileName => Current.Name;
 
-    internal NavigationTextProject(int phase, Random random, NavigationBinding[] settings, bool switching = false, string layout = "EN")
+    internal NavigationTextProject(int phase, Random random, NavigationBinding[] settings, bool switching = false, string layout = "EN", string prefix = "")
         : base(switching ? new[] { "Вход в ритм", "Смена действий", "Смешанная практика", "Смена задачи", "Экзамен" }[phase] : new[] { "Символы и строки", "Слова и границы строк", "Выделение", "Комбинирование и правки", "Экзамен" }[phase],
               "Достигните цели любым корректным маршрутом. Для правок нажмите Enter, чтобы проверить результат.")
     {
@@ -61,7 +64,7 @@ internal sealed class NavigationTextProject : EditorProject
         bindings = settings;
         SessionLayout = LayoutOrEnglish(layout);
         bool russian = SessionLayout == "RU";
-        if (mixed) { goals = MixedGoals(phase, random, russian); Load(); return; }
+        if (mixed) { goals = MixedGoals(phase, random, russian, prefix); Load(); return; }
         string[] words = russian ? ["альфа", "буфер", "данные", "омега", "запас", "гамма", "сигнал", "схема"] :
             ["alpha", "buffer", "data", "omega", "cache", "gamma", "signal", "state"];
         random.Shuffle(words);
@@ -127,67 +130,107 @@ internal sealed class NavigationTextProject : EditorProject
         Load();
     }
 
-    // Each challenge is one document: first type, then react to a previously
-    // hidden goal, finally extend the very same document without resetting focus.
-    private static Goal[] MixedGoals(int phase, Random random, bool russian)
+    // A single report preparation checklist persists across all twenty
+    // mixed goals. A decision entered in each phase is revised in a later row.
+    private static Goal[] MixedGoals(int phase, Random random, bool russian, string prefix)
     {
         string[][] en = [
-            ["Run Quick Check", "Quick", "Safe", " now"],
-            ["Open Local File", "Local", "New", " today"],
-            ["Send Draft Note", "Draft", "Final", " soon"],
-            ["Read Short Text", "Short", "Long", " again"],
-            ["Save Blue Report", "Blue", "Green", " here"],
-            ["Check Old Result", "Old", "New", " first"],
-            ["Keep Small Copy", "Small", "Clean", " ready"],
-            ["Test Fast Build", "Fast", "Fresh", " next"]
+            ["Prepare the project report", "Write the project report", " for the team.", " for the next meeting."],
+            ["Choose a small volume", "Use a small volume", " for the draft.", " in the first draft.", "small", "large"],
+            ["Collect the source notes", "Gather the source notes", " in one place.", " before the review."],
+            ["Keep the original files", "Save the original files", " without changes.", " for comparison."],
+            ["Plan the first review", "Schedule the initial review", " with the team.", " before publication."],
+            ["Arrange the meeting for Monday", "Schedule the discussion for Monday", " after lunch.", " in the morning.", "Monday", "Tuesday"],
+            ["Send the draft to colleagues", "Share the draft with colleagues", " for comments.", " before the meeting."],
+            ["Record all questions", "Write down the questions", " in the notes.", " for discussion."],
+            ["Organize the report materials", "Sort the report materials", " by topic.", " into folders."],
+            ["Use the private archive", "Choose the private archive", " for the copies.", " for the report.", "private", "shared"],
+            ["Check access to the files", "Verify access to the files", " before sending.", " with the team."],
+            ["Save the updated notes", "Keep the revised notes", " beside the draft.", " with the sources."],
+            ["Prepare the final section", "Write the final section", " of the report.", " after the review."],
+            ["Add a brief overview", "Write a brief overview", " of the results.", " for the readers.", "brief", "detailed"],
+            ["Include the main findings", "Describe the main findings", " in plain language.", " in the conclusion."],
+            ["Compare the final version", "Check the final version", " against the notes.", " with the sources."],
+            ["Prepare the report for delivery", "Get the report ready for delivery", " to the team.", " after approval."],
+            ["Choose a temporary folder", "Use a temporary folder", " for the final copy.", " for the report.", "temporary", "permanent"],
+            ["Copy the approved report", "Save the approved report", " with the attachments.", " in the chosen folder."],
+            ["Send the finished report", "Deliver the finished report", " to the team.", " with a short note."]
         ];
         string[][] ru = [
-            ["Проверь Новый Файл", "Новый", "Старый", " сейчас"],
-            ["Открой Чистый Лист", "Чистый", "Белый", " сегодня"],
-            ["Найди Краткий Ответ", "Краткий", "Полный", " снова"],
-            ["Запиши Важный Итог", "Важный", "Новый", " сразу"],
-            ["Сохрани Синий Текст", "Синий", "Новый", " здесь"],
-            ["Прочти Первый Абзац", "Первый", "Второй", " ещё"],
-            ["Выбери Малый Объём", "Малый", "Большой", " потом"],
-            ["Проверь Старый Код", "Старый", "Новый", " позже"]
+            ["Подготовь отчёт о проекте", "Составь отчёт о проекте", " для команды.", " к следующей встрече."],
+            ["Выбери малый объём", "Укажи малый объём", " для черновика.", " в первом черновике.", "малый", "большой"],
+            ["Собери исходные заметки", "Подбери исходные заметки", " в одном месте.", " до проверки."],
+            ["Сохрани исходные файлы", "Оставь исходные файлы", " без изменений.", " для сравнения."],
+            ["Запланируй первую проверку", "Организуй первую проверку", " с командой.", " до публикации."],
+            ["Назначь встречу на понедельник", "Запланируй обсуждение на понедельник", " после обеда.", " на утро.", "понедельник", "вторник"],
+            ["Отправь черновик коллегам", "Покажи черновик коллегам", " для замечаний.", " перед встречей."],
+            ["Запиши все вопросы", "Собери все вопросы", " в заметках.", " для обсуждения."],
+            ["Упорядочи материалы отчёта", "Разложи материалы отчёта", " по темам.", " по папкам."],
+            ["Выбери личный архив", "Используй личный архив", " для копий.", " для отчёта.", "личный", "общий"],
+            ["Проверь доступ к файлам", "Уточни доступ к файлам", " перед отправкой.", " у команды."],
+            ["Сохрани обновлённые заметки", "Оставь обновлённые заметки", " рядом с черновиком.", " вместе с источниками."],
+            ["Подготовь итоговый раздел", "Напиши итоговый раздел", " отчёта.", " после проверки."],
+            ["Добавь краткий обзор", "Напиши краткий обзор", " результатов.", " для читателей.", "краткий", "подробный"],
+            ["Укажи главные выводы", "Опиши главные выводы", " простым языком.", " в заключении."],
+            ["Сравни итоговый вариант", "Проверь итоговый вариант", " с заметками.", " с источниками."],
+            ["Подготовь отчёт к отправке", "Собери отчёт для отправки", " команде.", " после согласования."],
+            ["Выбери временную папку", "Укажи временную папку", " для итоговой копии.", " для отчёта.", "временную", "постоянную"],
+            ["Скопируй утверждённый отчёт", "Сохрани утверждённый отчёт", " вместе с приложениями.", " в выбранной папке."],
+            ["Отправь готовый отчёт", "Передай готовый отчёт", " команде.", " с короткой запиской."]
         ];
-        var order = new[] { GoalKind.Cursor, GoalKind.Selection, GoalKind.Text, GoalKind.Selection };
-        if (phase > 0) random.Shuffle(order);
+        var rows = russian ? ru : en;
         var deck = new List<Goal>();
-        for (int i = 0; i < order.Length; i++)
+        int cursorSlot = phase == 0 ? 0 : new[] { 0, 1, 3 }[random.Next(3)];
+        for (int i = 0; i < EditorProject.Parts; i++)
         {
-            var choices = russian ? ru : en;
-            var row = choices[random.Next(choices.Length)];
-            string text = row[0];
-            GoalKind kind = order[i];
-            string selectedWord = row[1];
-            if (phase >= 2 && kind != GoalKind.Text)
+            int n = phase * EditorProject.Parts + i;
+            var row = rows[n];
+            int variant = random.Next(2);
+            string opening = n == 0
+                ? (russian ? (variant == 0 ? "План отчёта" : "Подготовка отчёта") : (variant == 0 ? "Project report" : "Report preparation"))
+                : prefix;
+            string text = opening + "\n" + row[variant];
+            string tail = row[2 + variant];
+            // The previous row is always the target. Navigation must leave
+            // the current typing row and return, not merely move horizontally.
+            int boundary = text.LastIndexOf('\n');
+            int lineStart = boundary == 0 ? 0 : text.LastIndexOf('\n', boundary - 1) + 1;
+            GoalKind kind = i == 2 ? GoalKind.Text : i == cursorSlot ? GoalKind.Cursor : GoalKind.Selection;
+            string old = kind == GoalKind.Text ? rows[n - 1][4] : null;
+            string replacement = kind == GoalKind.Text ? rows[n - 1][5] : null;
+            if (old == null)
             {
-                string extra = russian ? "Новый Шаг" : "Next Step";
-                if (random.Next(2) == 1) text += "\n" + extra;
-                var available = text.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries);
-                selectedWord = available[random.Next(available.Length - 1)];
+                var candidates = text[lineStart..boundary].Split([' ', '.', ',', ':'], StringSplitOptions.RemoveEmptyEntries)
+                    .Where(word => word.Length >= 3).ToArray();
+                old = candidates[random.Next(candidates.Length)];
             }
-            int a = text.IndexOf(selectedWord, StringComparison.Ordinal), b = a + selectedWord.Length;
-            string full = text + row[3];
-            // Change the interruption point within the same meaningful phrase,
-            // sometimes immediately after the target, sometimes much later.
-            int split = phase == 0 ? text.Length : random.Next(b, full.Length);
-            text = full[..split];
-            string tail = full[split..];
+            int a = text.IndexOf(old, lineStart, boundary - lineStart, StringComparison.Ordinal);
+            if (a < 0) throw new InvalidOperationException("Не найдена цель в предыдущей строке.");
+            int b = a + old.Length;
             string task = kind switch {
                 GoalKind.Cursor => "Поставьте курсор перед выделенной целью.",
                 GoalKind.Selection => "Выделите только отмеченное слово.",
-                _ => "Замените отмеченное слово на «" + row[2] + "». Enter — проверить."
+                _ => "Замените отмеченное слово на «" + replacement + "». Enter — проверить."
             };
-            string result = kind == GoalKind.Text ? text[..a] + row[2] + text[b..] : null;
-            // Help is available early, not an ordered command sequence. Later
-            // phases practise reaction without naming the combination.
-            string hint = phase < 2 ? kind == GoalKind.Cursor ? "word-left,word-left" : "word-left,word-left,select-right" : "";
-            deck.Add(new Goal(text, 0, a, kind == GoalKind.Cursor ? a : b, kind, task, hint,
-                result, false, tail));
+            string result = kind == GoalKind.Text ? text[..a] + replacement + text[b..] : null;
+            string hint = phase < 2 ? kind == GoalKind.Cursor ? "up,home,word-right" : "up,home,select-right" : "";
+            var goal = new Goal(text, prefix.Length, a, kind == GoalKind.Cursor ? a : b, kind, task, hint,
+                result, false, tail, prefix);
+            deck.Add(goal);
+            prefix = EndDocument(goal);
         }
         return deck.ToArray();
+    }
+
+    // The next phase receives the completed document, not a reconstruction
+    // of an unverified draft. Keep previous phase snapshots independent.
+    internal void ContinueFrom(NavigationTextProject previous)
+    {
+        if (!mixed || !previous.mixed || previous.Code != Current.Text)
+            throw new InvalidOperationException("Разрыв документа между этапами.");
+        Files = [previous.Current.Snapshot()];
+        Current.Place(Current.Text.Length);
+        Current.Mark(-1, -1);
     }
 
     private void ShowMixedTarget()
@@ -201,7 +244,15 @@ internal sealed class NavigationTextProject : EditorProject
     private void Load()
     {
         var g = GoalNow;
-        if (mixed) { mixedStage = 0; Files = [new AssemblyDocument("navigation.txt", "")]; Current.Mark(-1, -1); return; }
+        if (mixed)
+        {
+            mixedStage = 0;
+            if (Files.Length == 0) Files = [new AssemblyDocument("navigation.txt", g.Prefix)];
+            if (Current.Text != g.Prefix) throw new InvalidOperationException("Разрыв документа навигации.");
+            Current.Place(Current.Text.Length);
+            Current.Mark(-1, -1);
+            return;
+        }
         Files = [new AssemblyDocument(g.Python ? "navigation.py" : "navigation.txt", g.Text)];
         Current.Place(g.Initial);
         // For a cursor at EOL, highlight the last visible character; the
@@ -229,7 +280,7 @@ internal sealed class NavigationTextProject : EditorProject
         {
             if (mixedStage == 0)
             {
-                TypedCharacters += GoalNow.Text.Length;
+                TypedCharacters += InsertText.Length;
                 ShowMixedTarget();
                 return new(key.Label, "Переключение");
             }
@@ -259,13 +310,14 @@ internal sealed class NavigationTextProject : EditorProject
         if (Typing && mixedStage == 0 && !startedMixedTyping)
         {
             // Like other typing modes, start only on the first correct symbol.
-            if (key.Printable != TypingTarget[0])
+            char expected = InsertText[0];
+            bool firstCorrect = expected == '\n' ? key.Enter && !key.Ctrl && !key.Alt : key.Printable == expected;
+            if (!firstCorrect)
             {
                 // A wrong first symbol must not make an empty editor look broken.
                 // Feedback routes through editorNotice without a scored decision.
-                char expected = TypingTarget[0];
                 Feedback = exam ? $"Проверьте раскладку {InputLayout} и регистр. Таймер ещё не запущен." :
-                    $"Начните с «{expected}» · {InputLayout}" +
+                    $"Начните с «{(expected == '\n' ? "Enter" : expected.ToString())}» · {InputLayout}" +
                     (char.IsUpper(expected) ? " · Shift для заглавной" : "") + ". Таймер ещё не запущен.";
                 return default;
             }
@@ -312,13 +364,33 @@ internal sealed class NavigationTextProject : EditorProject
         if (edit && !key.Ctrl && !key.Alt)
         {
             int insertion = Math.Min(Current.Anchor, Current.Caret);
+            int protectedLength = !Typing ? 0 : mixedStage == 0 ? GoalNow.Prefix.Length :
+                (GoalNow.Kind == GoalKind.Text ? GoalNow.Result : GoalNow.Text).Length;
             if (Typing && key.Printable is char typed)
             {
                 string proposed = Current.Text[..insertion] + typed + Current.Text[Math.Max(Current.Anchor, Current.Caret)..];
-                if (!TypingTarget.StartsWith(proposed, StringComparison.Ordinal))
+                if (insertion < protectedLength || !TypingTarget.StartsWith(proposed, StringComparison.Ordinal))
                 {
                     TypingErrors++;
                     return Miss(raw.Label, "Набор текста",  $"Сверьте следующий символ, регистр, позицию и раскладку {InputLayout}.", advice: "Сверьте текст и регистр.");
+                }
+            }
+            // The approved prefix belongs to the same ongoing document.
+            // In typing stages, Backspace may repair the just-entered suffix
+            // but must not silently erase previously approved material.
+            if (Typing && key.Key is ("Backspace" or "Delete"))
+            {
+                int left = insertion, right = Math.Max(Current.Anchor, Current.Caret);
+                if (left == right)
+                {
+                    if (key.Key == "Backspace" && left > 0) left--;
+                    else if (key.Key == "Delete" && right < Current.Text.Length) right++;
+                }
+                string proposed = Current.Text[..left] + Current.Text[right..];
+                if (left < protectedLength || !TypingTarget.StartsWith(proposed, StringComparison.Ordinal))
+                {
+                    TypingErrors++;
+                    return Miss(raw.Label, "Набор текста", "Не удаляйте уже подтверждённый текст.", advice: "Не удаляйте уже подтверждённый текст.");
                 }
             }
             bool changed = key.Key is "Backspace" or "Delete" ? Current.Erase(key.Key == "Backspace") :

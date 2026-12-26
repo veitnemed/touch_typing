@@ -1578,6 +1578,7 @@ class SelectionLive(Gtk.Box):
         self.nav_hint_signature = None
         self.nav_hint_revealed = False
         self.nav_ghost_labels = []
+        self.nav_edit_before = ""
         self.nav_pause_controls = []
         self.desktop_profile = host.lab_desktop_profile() if hasattr(host, "lab_desktop_profile") else None
         selected = (getattr(host, "selection_catalog", {}) or {}).get("selection") or {}
@@ -1832,9 +1833,14 @@ class SelectionLive(Gtk.Box):
         editor_overlay.add_css_class("navigation-viewport")
         editor_overlay.set_overflow(Gtk.Overflow.HIDDEN)
         self.scroller.set_vexpand(False)
-        self.scroller.set_min_content_height(156)
-        self.scroller.set_max_content_height(156)
+        self.scroller.set_min_content_height(224)
+        self.scroller.set_max_content_height(224)
         self.scroller.set_propagate_natural_height(True)
+        # Reserve real scroll space for the next (not-yet-entered) line.
+        self.editor.set_bottom_margin(106 if self.lesson_id == "navigation-switch" else 12)
+        # The overlay below is our sole, steady caret; GTK's blinking caret
+        # would otherwise visually double it on every rendered frame.
+        self.editor.set_cursor_visible(False)
 
         self.nav_heading = text("› Практика навигации_", "terminal-heading", "navigation-heading")
         self.nav_heading.set_halign(Gtk.Align.CENTER)
@@ -1901,14 +1907,17 @@ class SelectionLive(Gtk.Box):
         self.nav_visual_overlay.set_focusable(False)
         editor_overlay.add_overlay(self.nav_visual_overlay)
         editor_overlay.set_measure_overlay(self.nav_visual_overlay, False)
-        self.nav_target_marker = text("┃", "navigation-target-caret")
-        self.nav_target_marker.set_can_target(False)
-        self.nav_visual_overlay.put(self.nav_target_marker, 0, 0)
-        self.nav_target_marker.set_visible(False)
-        self.nav_caret_marker = text("│", "navigation-real-caret")
-        self.nav_caret_marker.set_can_target(False)
-        self.nav_visual_overlay.put(self.nav_caret_marker, 0, 0)
-        self.nav_caret_marker.set_visible(False)
+        def marker(style):
+            widget = Gtk.Box()
+            widget.add_css_class(style)
+            widget.set_can_target(False)
+            widget.set_focusable(False)
+            self.nav_visual_overlay.put(widget, 0, 0)
+            widget.set_visible(False)
+            return widget
+        self.nav_target_marker = marker("navigation-target-caret")
+        self.nav_caret_marker = marker("navigation-real-caret")
+        self.nav_destination_marker = marker("navigation-destination-caret")
         for adjustment in (self.scroller.get_hadjustment(), self.scroller.get_vadjustment()):
             self.view_signals.connect(adjustment, "value-changed", self.schedule_navigation_visuals)
 
@@ -1998,6 +2007,7 @@ class SelectionLive(Gtk.Box):
             label.set_visible(False)
         self.nav_target_marker.set_visible(False)
         self.nav_caret_marker.set_visible(False)
+        self.nav_destination_marker.set_visible(False)
         state = self.state or {}
         if not self.get_mapped() or state.get("paused") or state.get("finished"):
             return GLib.SOURCE_REMOVE
@@ -2011,18 +2021,18 @@ class SelectionLive(Gtk.Box):
             return (position.x, position.y, rect.height) if ok else None
         def in_view(x, y):
             return 0 <= x < self.nav_visual_overlay.get_width() and 0 <= y < self.nav_visual_overlay.get_height()
-        # A steady real caret remains visible even between GTK cursor blinks.
+        def show_marker(widget, position, width=2):
+            if position and in_view(*position[:2]):
+                x, y, line_height = position
+                widget.set_size_request(width, max(4, line_height - 4))
+                self.nav_visual_overlay.move(widget, max(0, x), y + 2)
+                widget.set_visible(True)
         file=(state.get("files") or [{}])[state.get("active", 0)]
         actual_caret = point(file.get("caret", 0))
-        if actual_caret and in_view(*actual_caret[:2]):
-            self.nav_visual_overlay.move(self.nav_caret_marker, max(0, actual_caret[0]-4), actual_caret[1])
-            self.nav_caret_marker.set_visible(True)
         kind = target.get("kind")
         if kind == "cursor":
-            position = point(target.get("start", -1))
-            if position and in_view(*position[:2]):
-                self.nav_visual_overlay.move(self.nav_target_marker, max(0, position[0]-5), position[1])
-                self.nav_target_marker.set_visible(True)
+            # Use the exact insertion offset, including a target at line end.
+            show_marker(self.nav_target_marker, point(target.get("start", -1)), 4)
         elif kind == "typing":
             remaining = target.get("typingRemaining")
             if remaining is None:
@@ -2034,6 +2044,8 @@ class SelectionLive(Gtk.Box):
                     remaining = remaining[len(document):]
             position, left = point(len(document)), point(0)
             if position and left and isinstance(remaining, str) and remaining:
+                if file.get("caret", 0) != len(document) or file.get("anchor", 0) != len(document):
+                    show_marker(self.nav_destination_marker, position, 3)
                 fragments = remaining.split("\n")
                 first_x, first_y, line_height = position
                 for index, value in enumerate(fragments):
@@ -2041,6 +2053,7 @@ class SelectionLive(Gtk.Box):
                         label = text("", "navigation-ghost")
                         label.set_use_markup(True)
                         label.set_can_target(False)
+                        label.set_xalign(0)
                         self.nav_visual_overlay.put(label, 0, 0)
                         self.nav_ghost_labels.append(label)
                     label = self.nav_ghost_labels[index]
@@ -2056,6 +2069,9 @@ class SelectionLive(Gtk.Box):
                     y = first_y + index * line_height
                     self.nav_visual_overlay.move(label, max(0, x), max(0, y))
                     label.set_visible(in_view(x, y) and bool(value))
+        # Added after markers so the actual caret stays visible on its own
+        # insertion offset. It does not claim to be the OS text cursor.
+        show_marker(self.nav_caret_marker, actual_caret)
         return GLib.SOURCE_REMOVE
 
     @property
@@ -2116,8 +2132,11 @@ class SelectionLive(Gtk.Box):
             compact = height < 660
             (self.add_css_class if compact else self.remove_css_class)("navigation-compact")
             self.scroller.set_max_content_height(-1)
-            self.scroller.set_min_content_height(126 if compact else 156)
-            self.scroller.set_max_content_height(126 if compact else 156)
+            # Show nearby lines, not merely the current word. Respect compact
+            # windows and reserve room for the practice header and feedback.
+            desired = max(174, min(420, height - (300 if compact else 330)))
+            self.scroller.set_min_content_height(desired)
+            self.scroller.set_max_content_height(desired)
             self.schedule_navigation_visuals()
         self.panel.set_spacing(6 if height < 650 else 10)
         # Preserve a usable editor while leaving enough room for several rows.
@@ -2546,21 +2565,31 @@ class SelectionLive(Gtk.Box):
                 mark = {"typing": "Aa", "cursor": "┃", "selection": "▰", "text": "↔"}.get(kind, "")
                 self.mixed_phase.set_label(f'{phase}  {mark} · {min(state.get("solved", 0)+1, state.get("total",20))}/{state.get("total",20)}')
                 replacement = target.get("replacementText")
+                signature = state.get("session"), state.get("solved"), stage
+                file = (state.get("files") or [{}])[state.get("active", 0)]
+                document = file.get("text", "")
+                start, end = target.get("start", -1), target.get("end", -1)
+                if signature != self.nav_hint_signature:
+                    self.nav_edit_before = document[start:end] if 0 <= start <= end <= len(document) else ""
                 if kind == "text":
                     if replacement is None:
                         # Old-engine fallback while integrating the new protocol.
                         self.mixed_instruction.set_label(str(state.get("task") or ""))
                     else:
-                        self.mixed_instruction.set_label(f'→ {replacement or "∅"}   ·   Enter — проверить')
+                        original = target.get("targetText") or self.nav_edit_before
+                        self.mixed_instruction.set_label(f'{original or "∅"} → {replacement or "∅"}   ·   Enter — проверить')
                 else:
-                    self.mixed_instruction.set_label("┃  Целевая позиция" if kind == "cursor" else "▰  Целевой фрагмент" if kind == "selection" else "")
+                    where = f" · Строка {document.count(chr(10), 0, start) + 1}" if start >= 0 else ""
+                    self.mixed_instruction.set_label(("┃  Целевая позиция" + where) if kind == "cursor" else
+                                                     ("▰  Целевой фрагмент" + where) if kind == "selection" else "")
                 self.mixed_instruction.set_visible(kind != "typing")
                 self.nav_crumb.set_label(f'{state.get("scriptTitle","")}  ·  {state.get("scriptNumber",1)}/{state.get("scriptCount",5)}' +
                                          ("  ·  Экзамен" if target.get("exam") else ""))
-                signature = state.get("session"), state.get("solved"), stage
                 if signature != self.nav_hint_signature:
                     self.nav_hint_signature = signature
                     self.nav_hint_revealed = False
+                    if self.lesson_id == "navigation-switch":
+                        GLib.idle_add(self.update_editor_width)
                 self.refresh_navigation_layout()
                 self.schedule_navigation_visuals()
             self.mixed_goal.set_visible(mixed and not paused and not finished)
@@ -2786,7 +2815,26 @@ class SelectionLive(Gtk.Box):
             return
         previous = self.editor_signature
         self.editor_signature = editor_signature
-        if previous is None or previous[:2] != editor_signature[:2]:
+        if self.lesson_id == "navigation-switch":
+            # A continuous plain-text document should retain GTK's viewport.
+            # Splice only the changed range rather than resetting all marks
+            # and rebuilding the buffer on every typed character.
+            for tag in ("exercise-selection", "exercise-focus", "navigation-target", "problem-marker", "problem-context"):
+                self.buffer.remove_tag_by_name(tag, self.buffer.get_start_iter(), self.buffer.get_end_iter())
+            old = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+            if old != source:
+                first = 0
+                while first < min(len(old), end) and old[first] == source[first]:
+                    first += 1
+                last = 0
+                while last < min(len(old)-first, end-first) and old[len(old)-1-last] == source[end-1-last]:
+                    last += 1
+                if first < len(old)-last:
+                    self.buffer.delete(self.buffer.get_iter_at_offset(first), self.buffer.get_iter_at_offset(len(old)-last))
+                if first < end-last:
+                    self.buffer.insert(self.buffer.get_iter_at_offset(first), source[first:end-last])
+                GLib.idle_add(self.update_editor_width)
+        elif previous is None or previous[:2] != editor_signature[:2]:
             display_source = source.replace("░░░░░", "[···]") if self.lesson_id == "selection-tabs" else source
             self.buffer.set_text(display_source)
             self.highlight(source)
@@ -2877,7 +2925,7 @@ class SelectionLive(Gtk.Box):
         opened = valid and bool(problems.get("open"))
         self.problems_panel.set_visible(opened)
         panel_focus = opened and problems.get("focus") == "problems"
-        self.editor.set_cursor_visible(not panel_focus)
+        self.editor.set_cursor_visible(not self.navigation_practice and not panel_focus)
         if not opened:
             self.problems_signature = None
             return
@@ -2949,7 +2997,12 @@ class SelectionLive(Gtk.Box):
             return GLib.SOURCE_REMOVE
         layout = self.editor.create_pango_layout("")
         width = 0
-        for line in files[active].get("text", "").split("\n"):
+        source = files[active].get("text", "")
+        if self.lesson_id == "navigation-switch":
+            expected = (state.get("navigationTarget") or {}).get("typingDocument") or ""
+            if expected.startswith(source):
+                source = expected
+        for line in source.split("\n"):
             layout.set_text(line, -1)
             width = max(width, layout.get_pixel_size()[0])
         requested = width + self.editor.get_left_margin() + self.editor.get_right_margin() + 8
@@ -2976,8 +3029,65 @@ class SelectionLive(Gtk.Box):
                 adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper() - page)))
         return GLib.SOURCE_REMOVE
 
+    def scroll_navigation_context(self):
+        # Keep the actual caret, relevant target and append destination in
+        # the same view whenever they fit. Moving the caret should never
+        # yank the viewport past a still-reachable adjacent target.
+        state = self.state or {}
+        target = state.get("navigationTarget") or {}
+        kind = target.get("kind")
+        source = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+        def rect_at(offset):
+            it = self.buffer.get_iter_at_offset(max(0, min(len(source), offset)))
+            rect = self.editor.get_iter_location(it)
+            x, y = self.editor.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x, rect.y)
+            ok, point = self.editor.compute_point(self.code_row, Graphene.Point().init(x, y))
+            return (point.x, point.y, max(2, rect.width), max(1, rect.height)) if ok else None
+        caret = self.buffer.get_iter_at_mark(self.buffer.get_insert()).get_offset()
+        primary = rect_at(caret)
+        if primary is None:
+            return GLib.SOURCE_REMOVE
+        spans = [primary]
+        if kind == "typing":
+            end = rect_at(len(source))
+            if end:
+                rows = (target.get("typingRemaining") or "").count("\n")
+                # Bottom scroll reserve covers the next ghost line(s).
+                spans.append((end[0], end[1], end[2], end[3] * (1 + rows)))
+        elif kind in ("cursor", "selection", "text"):
+            for offset in (target.get("start", -1), target.get("end", -1)):
+                if 0 <= offset <= len(source):
+                    result = rect_at(offset)
+                    if result:
+                        spans.append(result)
+        for adjustment, coordinate, extent in (
+            (self.scroller.get_hadjustment(), 0, 2), (self.scroller.get_vadjustment(), 1, 3)):
+            page = adjustment.get_page_size()
+            if page <= 0:
+                continue
+            margin = min(12, page / 8)
+            start = min(rect[coordinate] for rect in spans)
+            end = max(rect[coordinate] + rect[extent] for rect in spans)
+            if end-start+2*margin > page:
+                # The learner can deliberately navigate away from the goal;
+                # retain a visible actual caret rather than fight that input.
+                start = primary[coordinate]
+                end = start + primary[extent]
+            elif coordinate == 1:
+                margin = min(page/8, primary[3], (page-(end-start))/2)
+            value = adjustment.get_value()
+            if start < value + margin:
+                value = start - margin
+            elif end > value + page - margin:
+                value = end + margin - page
+            adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper()-page)))
+        self.schedule_navigation_visuals()
+        return GLib.SOURCE_REMOVE
+
     def scroll_to_caret(self):
         if self.get_root() and self.state and not self.state.get("paused") and not self.state.get("finished"):
+            if self.navigation_practice:
+                return self.scroll_navigation_context()
             caret = self.buffer.get_iter_at_mark(self.buffer.get_insert())
             rect = self.editor.get_iter_location(caret)
             x, y = self.editor.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x, rect.y)

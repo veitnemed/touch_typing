@@ -172,6 +172,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 ReleaseAll();
                 startedProject = false;
                 index++;
+                if (projectsDeck[index - 1] is NavigationTextProject { Mixed: true } prior && Project is NavigationTextProject next)
+                    next.ContinueFrom(prior);
             }
         }
     }
