@@ -191,7 +191,9 @@ def check_gtk(bundle, output, suites, gtk_part):
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
                            cwd=ROOT, timeout={"test_practice_duration_x11": 720, "test_course_route_x11": 240,
-                                              "test_field_selection_x11": 240}.get(suite, 150), check=True)
+                                              "test_field_selection_x11": 240,
+                                              # Both complete EN/RU navigation sessions and migrated-profile replay.
+                                              "test_true_type_x11": 360}.get(suite, 150), check=True)
             print(f'GTK {gtk_part} passed {suite} in {time.monotonic() - started:.1f} s', flush=True)
 
 

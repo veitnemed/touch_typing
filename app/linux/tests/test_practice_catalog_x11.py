@@ -155,9 +155,32 @@ class PracticeCatalogWindow(NativeMixed):
         profile = Path(os.environ["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
         assert "<TypingPracticeLayout>EN</TypingPracticeLayout>" in profile.read_text()
         section = self.practice_readings.get_parent()
-        assert [child.get_first_child().get_label() for child in section.get_parent()] == [
-            "Связный текст", "Код", "Терминал", "Комбинирование", "Печать и навигация"]
-        assert self.navigation_text_card.get_mapped() and self.navigation_text_card.get_sensitive()
+        def section_heading(widget):
+            if widget.has_css_class("typing-section-title"):
+                return [widget.get_label()]
+            titles = []
+            child = widget.get_first_child()
+            while child is not None:
+                titles.extend(section_heading(child))
+                child = child.get_next_sibling()
+            return titles
+
+        sections = list(section.get_parent())
+        assert [section_heading(child.get_first_child()) for child in sections] == [
+            ["Связный текст"], ["Код"], ["Терминал"], ["Комбинирование"], ["Печать и навигация"]]
+        navigation = sections[-1]
+        assert self.navigation_settings_button.get_mapped()
+        assert self.navigation_settings_button.get_parent() is navigation.get_first_child()
+        grid = navigation.get_last_child()
+        cards = [self.typing_rows["ShortsArrows"], self.typing_rows["ShortsNavigation"],
+                 self.navigation_text_card, self.navigation_switch_card]
+        assert len(list(grid)) == len(cards)
+        for card in cards:
+            assert card.get_mapped() and card.get_sensitive()
+            assert card.get_parent().get_parent() is grid
+            assert card.has_css_class("training-card")
+        assert all(card.has_css_class("typing-course-card") for card in cards[2:])
+        assert self.practice_layout() == "EN"
         assert self.typing_pick.get_parent() is None
         assert "WordsEN" in self.typing_indexes and "WordsEN" not in self.typing_rows
         assert not any(mode.startswith(("project:", "set:")) for mode in self.typing_rows)
@@ -165,6 +188,9 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.chord("Left")
         self.expect_reading_layout("RU")
         assert all(self.typing_rows[mode] is row for mode, row in zip(self.SHARED, shared, strict=True))
+        assert self.practice_layout() == "RU"
+        assert self.navigation_text_card.get_parent().get_parent() is grid
+        assert self.navigation_switch_card.get_parent().get_parent() is grid
         assert "<TypingPracticeLayout>RU</TypingPracticeLayout>" in profile.read_text()
         yield from self.select(self.typing_catalog_tabs["exams"])
         yield from self.select(self.typing_catalog_tabs["EN"])
