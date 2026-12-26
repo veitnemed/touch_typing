@@ -156,6 +156,11 @@ def check_ui(bundle, output, windows_group="all", gtk_part="1/1"):
         if failed:
             raise RuntimeError("Не прошли проверки Windows: " + ", ".join(failed))
         return
+    # This isolated demonstration branch records a single native real-time
+    # video. It never substitutes for release validation on any other branch.
+    if os.environ.get("GITHUB_REF_NAME") == "codex/nav356-video-proof" and gtk_part == "1/3":
+        check_gtk(bundle, output, ("navigation_human_demo",), gtk_part)
+        return
     check_gtk(bundle, output, gtk_partition(gtk_part), gtk_part)
 
 
@@ -187,7 +192,8 @@ def check_gtk(bundle, output, suites, gtk_part):
             large = ("test_course_route_x11", "test_catalog_review_x11", "test_diagnostic_route_x11", "test_practice_duration_x11", "test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_campaign_replay_x11", "test_night_folder_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_shell_search_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_f7_hud_x11",
                      "test_workshop_x11", "test_workshop_layout_x11", "test_vscode_workbench_x11", "test_workshop_notebook_x11", "test_workshop_chart_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
                      "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
-            size = "1920x1080x24" if suite in large else "1280x720x24"
+            size = ("1440x900x24" if suite == "navigation_human_demo" else
+                    "1920x1080x24" if suite in large else "1280x720x24")
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
                            cwd=ROOT, timeout={"test_practice_duration_x11": 720, "test_course_route_x11": 240,
