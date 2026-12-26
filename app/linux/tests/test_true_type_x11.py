@@ -99,6 +99,7 @@ class TrueTypeWindow(NativeMixed):
         assert self.tiles.get_last_child().get_label() == self.state["skill"]["title"] != ""
         assert self.tiles.get_first_child().has_css_class("recall-category")
         assert self.tiles.get_first_child().get_tooltip_text() == self.state["skill"]["category"]
+        assert self.command_instruction.get_label() == f'Названия команд · {self.state["skill"]["category"]}'
         assert self.tiles.get_last_child().has_css_class("recall-title")
         assert not self.state["recallHint"]
         assert not self.state["inputKeys"] and not self.state["guide"]
@@ -210,11 +211,54 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.os_layout("EN")
+        from test_exams_native import ExamWindow
+        card = self.navigation_text_card
+        viewport = card.get_ancestor(Gtk.Viewport)
+        def card_visible():
+            container = viewport or self.window
+            ok, rect = card.compute_bounds(container)
+            return ok and rect.get_y() >= 0 and rect.get_y() + rect.get_height() <= container.get_height()
+        assert card.grab_focus()
+        yield from self.until(card_visible, "navigation card not scrolled into the visible viewport")
+        yield from self.landmark("navigation-course-catalog")
+        yield from self.activate_button(self.navigation_settings_button)
+        def settings_window():
+            windows = Gtk.Window.get_toplevels()
+            return next((windows.get_item(i) for i in range(windows.get_n_items())
+                         if windows.get_item(i).get_title() == "Навигационный слой" and windows.get_item(i).get_mapped()), None)
+        yield from self.until(lambda: settings_window() is not None, "navigation settings not mapped")
+        dialog = settings_window()
+        for _ in range(7):
+            yield
+        self.capture_widget_png(out / "navigation-course-settings.png", dialog)
+        dialog.close()
+        yield from self.activate_button(self.navigation_pin_button)
+        self.navigate("plan")
+        yield from self.landmark("navigation-course-plan")
+        pin = next(i for i, item in enumerate(self.call("training-plan")["pins"]) if item["kind"] == "navigation")
+        yield from self.activate_button(self.plan_actions[pin]["start"])
+        assert self.selection and self.plan_pin
+        yield from self.chord("Esc")
+        assert self.selection.state["paused"]
+        yield from self.chord("Esc")
+        assert self.mode == "plan" and self.selection is None
+        self.call("training-plan", action="remove", key=self.call("training-plan")["pins"][pin]["key"])
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.navigation_text_card)
         view = self.selection
         assert view and view.state["lessonId"] == "navigation-text"
         assert view.editor.get_mapped()
+        focus = view.buffer.get_tag_table().lookup("navigation-target")
+        assert focus is not None and focus.get_property("background-set")
+        assert view.buffer.get_iter_at_offset(view.state["navigationTarget"]["start"]).has_tag(focus)
         yield from self.landmark("navigation-course-cursor")
+        yield from ExamWindow.resize_window(self, 720, 600)
+        yield from self.landmark("navigation-course-cursor-720")
+        self.ui_scale.set_percent(125)
+        yield from self.landmark("navigation-course-cursor-720-125")
+        self.ui_scale.set_percent(100)
+        yield from ExamWindow.resize_window(self, *self.window_size)
         # Reach the first selection task by any native arrow path. State is
         # only observed; text and cursor are not injected.
         for _ in range(160):
@@ -224,6 +268,7 @@ class TrueTypeWindow(NativeMixed):
             file = view.state["files"][0]
             key = "Right" if file["caret"] < target["start"] else "Left"
             yield from self.chord(key)
+            assert "Движений:" in view.practice_status.get_label()
             assert view.state["solved"] == before or view.state["solved"] == before + 1
         assert view.state["solved"] == 8
         target = view.state["navigationTarget"]
@@ -252,6 +297,7 @@ class TrueTypeWindow(NativeMixed):
 
         # Complete every remaining goal with real keyboard input, including
         # edits in the actual GTK editor and the unguided final block.
+        exam_pause_checked = False
         while not view.state["finished"]:
             state = view.state
             goal = state["navigationTarget"]
@@ -260,6 +306,25 @@ class TrueTypeWindow(NativeMixed):
             file = state["files"][0]
             if goal["exam"]:
                 assert not state["hint"], state
+                assert "Экзамен без подсказок" in view.practice_status.get_label()
+                if not exam_pause_checked:
+                    yield from self.chord("Esc")
+                    assert view.state["paused"]
+                    def captions(widget):
+                        if isinstance(widget, Gtk.Label):
+                            yield widget.get_label()
+                        child = widget.get_first_child()
+                        while child:
+                            yield from captions(child)
+                            child = child.get_next_sibling()
+                    pause_texts = " ".join(captions(view.panel))
+                    assert "Экзамен без подсказок" in pause_texts
+                    assert not any(token in pause_texts for token in ("F1", "F7", "Архив"))
+                    yield from self.landmark("navigation-course-exam-pause")
+                    yield from self.chord("Enter")
+                    assert not view.state["paused"]
+                    assert "Экзамен без подсказок" in view.practice_status.get_label()
+                    exam_pause_checked = True
             if goal["kind"] == "cursor":
                 for _ in range(len(file["text"]) + 1):
                     if view.state["solved"] != before:
@@ -296,10 +361,12 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.landmark("navigation-course-edit")
             yield from self.chord("Enter")
             assert view.state["solved"] == before + 1
-        assert view.state["solved"] == 20
+        assert view.state["solved"] == 20 and exam_pause_checked
         assert view.state["report"]["navigation"]["edits"] == 5
         assert view.state["report"]["navigation"]["editAccuracy"] == 100
         yield from self.landmark("navigation-course-result")
+        yield from self.chord("Esc")
+        assert self.mode == "typing" and self.selection is None
         print("PASS native navigation course: 20 goals, caret, painted GTK selection, edit and exam", flush=True)
 
     def rename_command(self):

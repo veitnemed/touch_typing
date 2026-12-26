@@ -56,6 +56,110 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(row["skill"]["title"], "Отменить последнее изменение")
         self.assertEqual(row["score"]["correct"], 1)
 
+    def test_names_only_modifiers_layout_and_simulated_command_reveal_once(self):
+        e = self.engine
+        def tap(*keys, text=""):
+            for key in keys:
+                e.call("shortcut-key", key=key, pressed=True, text=text)
+            for key in reversed(keys):
+                state = e.call("shortcut-key", key=key, pressed=False)
+            return state
+        for ident, wrong, hint in (("ctrl-left", "RAlt", "LCtrl"),
+                                   ("layout-forward", "B", "A → Super+Space → A"),
+                                   ("reboot", "Enter", "reboot → Enter")):
+            e.call("shortcut-start", ids=[ident], namesOnly=True, limit=3)
+            for index in range(3):
+                state = tap(wrong)
+                self.assertEqual(state["solved"], 0)
+                self.assertEqual(state["score"]["count"], index + 1)
+                self.assertEqual(state["recallHint"], hint if index == 2 else "")
+        # The command is a local simulation, not a system launch.
+        for c in "reboot":
+            tap(c.upper(), text=c)
+        self.assertEqual(tap("Enter")["solved"], 1)
+
+    def test_names_only_history_does_not_replace_guided_replay(self):
+        e = self.engine
+        modes = [(False, False), (True, False), (False, True), (True, True)]
+        for names, exam in modes:
+            e.call("shortcut-start", ids=["edit-copy"], namesOnly=names, examMode=exam, limit=3)
+            for _ in range(3):
+                for key, pressed in (("RCtrl", True), ("C", True), ("C", False), ("RCtrl", False)):
+                    e.call("shortcut-key", key=key, pressed=pressed)
+            e.call("shortcut-result")
+        e.close()
+        e = self.open_engine()
+        rows = {r["id"]: r for r in e.call("practice-history")}
+        for names, exam in modes:
+            key = "shortcuts/edit-copy" + ("/exam" if exam else "") + ("/names" if names else "")
+            row = rows[key]
+            self.assertEqual(row["launch"]["namesOnly"], names)
+            self.assertEqual(row["launch"]["examMode"], exam)
+            state = e.call("shortcut-start", **row["launch"])
+            self.assertEqual((state["namesOnly"], state["examMode"]), (names, exam))
+
+    def test_invalid_names_only_replay_hides_until_preset_titles_are_fixed(self):
+        e = self.engine
+        preset = e.call("shortcut-preset-save", title="Правка текста", items=[
+            dict(id="edit-copy", weight=1), dict(id="edit-paste", weight=1)])["selectedId"]
+        for names in (False, True):
+            state = e.call("shortcut-start", preset=preset, namesOnly=names, limit=3)
+            while not state["finished"]:
+                trigger = "C" if state["skill"]["id"] == "edit-copy" else "V"
+                for key, pressed in (("RCtrl", True), (trigger, True), (trigger, False), ("RCtrl", False)):
+                    state = e.call("shortcut-key", key=key, pressed=pressed)
+            e.call("shortcut-result")
+        prefix = "shortcuts/preset/" + preset
+        def replay_ids():
+            return {r["id"] for r in e.call("practice-history")}
+        self.assertIn(prefix + "/names", replay_ids())
+        def edit(titles):
+            e.call("shortcut-preset-save", id=preset, title="Правка текста", items=[
+                dict(id=ident, weight=1, customTitle=title, customCategory="Общие")
+                for ident, title in zip(("edit-copy", "edit-paste"), titles)])
+        edit(("Операция", "Операция"))
+        self.assertFalse(self.presets()[preset]["canRecall"])
+        self.assertNotIn(prefix + "/names", replay_ids())
+        self.assertIn(prefix, replay_ids())
+        e.close(); e = self.open_engine()
+        self.assertNotIn(prefix + "/names", replay_ids())
+        edit(("Копировать", "Вставить"))
+        self.assertIn(prefix + "/names", replay_ids())
+        self.assertIn(prefix, replay_ids())
+
+    def test_terminal_category_preserved_in_builtin_preset(self):
+        e = self.engine
+        item = next(row for row in self.presets()["terminal"]["items"] if row["id"] == "terminal-open")
+        self.assertEqual(item["category"], "Терминал")
+        for names in (False, True):
+            for seed in range(100):
+                state = e.call("shortcut-start", preset="terminal", namesOnly=names, seed=seed)
+                if state["skill"]["id"] == "terminal-open":
+                    self.assertEqual(state["skill"]["category"], "Терминал")
+                    break
+            else:
+                self.fail("terminal-open was not selected from the builtin terminal preset")
+
+    def test_names_only_rejects_ambiguous_titles_but_keeps_normal_practice(self):
+        e = self.engine
+        preset = e.call("shortcut-preset-save", title="Одинаковые вопросы", frequencyLevels=3,
+            items=[dict(id="recorded/a", weight=1, customTitle="Открыть окно", customCategory="Chrome"),
+                   dict(id="recorded/b", weight=1, customTitle="Открыть окно", customCategory="Chrome")],
+            recorded=[dict(id="recorded/a", keys="Ctrl+T"), dict(id="recorded/b", keys="Ctrl+N")])["selectedId"]
+        self.assertFalse(self.presets()[preset]["canRecall"])
+        with self.assertRaises(EngineError):
+            e.call("shortcut-start", preset=preset, namesOnly=True)
+        self.assertTrue(e.call("shortcut-start", preset=preset)["guide"])
+        # Distinct categories may share the same generic icon. The client
+        # visibly writes the category in its question header.
+        ids = [row["id"] for row in self.presets()[preset]["items"]]
+        e.call("shortcut-preset-save", id=preset, title="Разные группы", items=[
+            dict(id=ident, weight=1, customTitle="Открыть окно", customCategory=category)
+            for ident, category in zip(ids, ("Личные", "Редактор"))])
+        self.assertTrue(self.presets()[preset]["canRecall"])
+        state = e.call("shortcut-start", preset=preset, namesOnly=True, seed=13)
+        self.assertIn(state["skill"]["category"], ("Личные", "Редактор"))
+
     def test_profile_with_retired_lcd_preference_keeps_other_settings(self):
         self.engine.close()
         self.profile.write_text("<StudioProfile><ShowKeys>false</ShowKeys>"

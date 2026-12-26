@@ -2957,7 +2957,7 @@ class Studio(Gtk.Application):
         chosen = next((item for item in catalog["presets"] if item["id"] == preset), None)
         if chosen and not chosen["canRecall"]:
             self.navigate("shortcut-preset-editor", preset_edit=preset)
-            self.message("Укажите названия действий для всех команд набора и сохраните его.")
+            self.message("Укажите различимые названия действий для всех команд набора и сохраните его.")
             return False
         return bool(chosen)
 
@@ -3376,7 +3376,8 @@ class Studio(Gtk.Application):
         if names_only:
             self.prompt.set_label("Горячие клавиши")
             hint = state["recallHint"]
-            self.command_instruction.set_label(state["skill"]["title"] if hint else "Названия команд")
+            category = state["skill"].get("category", state["skill"]["group"])
+            self.command_instruction.set_label(state["skill"]["title"] if hint else f"Названия команд · {category}")
             clear(self.tiles)
             if hint:
                 for i, part in enumerate(hint.split(" → ")):
@@ -3392,7 +3393,6 @@ class Studio(Gtk.Application):
                 caption.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
                 caption.set_justify(Gtk.Justification.CENTER)
                 caption.set_max_width_chars(40)
-                category = state["skill"].get("category", state["skill"]["group"])
                 badge = Gtk.CenterBox()
                 badge.add_css_class("keytile")
                 badge.add_css_class("recall-category")
@@ -3443,8 +3443,13 @@ class Studio(Gtk.Application):
         self.substitute_button.set_visible(state["needsSystem"] and bool(state["substituteKeys"]))
         self.substitute_button.set_label(("Исходные клавиши" if mode == "substitute" else "Учебная замена") + " · " + state["previewKey"])
         if names_only:
-            self.scene_box.set_visible(False)
-            self.detail.set_visible(False)
+            # Text commands use a simulated editable line; unlike hotkeys,
+            # they require visible echo. The answer remains hidden until three errors.
+            if state["skill"]["action"] == "reboot":
+                self.render_scene(state["scene"])
+            else:
+                self.scene_box.set_visible(False)
+            self.detail.set_visible(state["activity"] in ("layout", "layout-back", "layout-after"))
             self.substitute_button.set_visible(False)
         else:
             self.render_scene(state.get("verifiedScene") or state["scene"])
@@ -4520,7 +4525,7 @@ class Studio(Gtk.Application):
                 self.stop()
                 return True
             key_hint, hands_hint, pause_hint = self.shortcut_control_keys()
-            if not exam and not self.paused and key in (key_hint, hands_hint) and not (self.pressed & MODIFIERS):
+            if not exam and not self.state.get("namesOnly") and not self.paused and key in (key_hint, hands_hint) and not (self.pressed & MODIFIERS):
                 self.hint_key("keys" if key == key_hint else "hands")
                 return True
             if (not exam and key == pause_hint and not (self.pressed & MODIFIERS)) or (self.paused and bare and key == "Space"):
@@ -5236,10 +5241,14 @@ class Studio(Gtk.Application):
                 if group["id"] == "navigation":
                     card = self.navigation_text_card = button("Навигация и редактирование текста", self.open_navigation_text, "reference-primary")
                     card.set_tooltip_text("20 интерактивных задач на курсор, выделение и редактирование. Итоговый экзамен.")
-                    settings = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
-                    pin = button("+", lambda: self.pin_exercise("navigation", "navigation-text", "Навигация и редактирование текста"), "plan-mini")
+                    settings = self.navigation_settings_button = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
+                    pin = self.navigation_pin_button = button("+", lambda: self.pin_exercise("navigation", "navigation-text", "Навигация и редактирование текста"), "plan-mini")
                     pin.set_tooltip_text("Добавить в «Мой план»")
+                    bind_name(pin, "Добавить навигацию в Мой план")
                     section.append(add(row(8), expand(card), settings, pin))
+                    best = self.library.get("navigationBest")
+                    if best:
+                        section.append(text(f'Рекорд курса: {best["accuracy"]:.1f}% · {best["seconds"]:.1f} с', "muted"))
                 content.append(add(section, self.typing_card_grid(items, len(items))))
 
     def open_navigation_text(self):
@@ -5259,7 +5268,8 @@ class Studio(Gtk.Application):
         body.append(text("Названия и сочетания навигации", "journey-section-title"))
         body.append(text("Caps Lock обычно преобразуется ремаппером в логическое событие. Обозначение подсказки и фактическое событие задаются отдельно. Системные параметры не меняются.", "muted", wrap=True))
         grid = Gtk.Grid(column_spacing=8, row_spacing=6)
-        for i, caption in enumerate(("Название", "Подсказка", "Событие", "")):
+        caption_names = ("Название", "Подсказка", "Событие", "")
+        for i, caption in enumerate(caption_names):
             grid.attach(text(caption, "muted"), i, 0, 1, 1)
         status = text("", "muted", wrap=True)
         for i, item in enumerate(result["bindings"], 1):
@@ -5269,13 +5279,16 @@ class Studio(Gtk.Application):
                 entry.set_max_length(80 if j == 0 else 40)
                 entry.set_hexpand(j == 0)
                 entry.set_width_chars(12 if j else 24)
+                bind_name(entry, caption_names[j] + " · " + item["name"])
                 grid.attach(entry, j, i, 1, 1)
                 fields.append(entry)
             def save(binding=item["id"], entries=fields):
                 name, label, event = [field.get_text() for field in entries]
                 updated = self.call("navigation-settings", action="save", id=binding, name=name, label=label, event=event)
                 status.set_label("Сохранено" if updated else "Проверьте сочетание: " + self.banner.get_label())
-            grid.attach(button("Сохранить", save, "reference-quiet"), 3, i, 1, 1)
+            control = button("Сохранить", save, "reference-quiet")
+            bind_name(control, "Сохранить · " + item["name"])
+            grid.attach(control, 3, i, 1, 1)
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
         scroll.set_child(grid); scroll.set_vexpand(True)
         body.append(scroll); body.append(status)
@@ -5283,7 +5296,7 @@ class Studio(Gtk.Application):
             if self.call("navigation-settings", action="reset"):
                 dialog.close()
                 self.navigation_settings_dialog()
-        body.append(add(row(8), button("Сбросить", reset, "reference-quiet"), button("Закрыть", dialog.close, "reference-primary")))
+        body.append(add(row(8), button("Сбросить все сочетания", reset, "reference-quiet"), button("Закрыть", dialog.close, "reference-primary")))
         dialog.set_child(body)
         dialog.present()
 

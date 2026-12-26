@@ -1642,6 +1642,8 @@ class SelectionLive(Gtk.Box):
         amber = Gdk.RGBA()
         amber.parse("#d2a66f")
         self.buffer.create_tag("exercise-focus", underline=Pango.Underline.SINGLE, underline_rgba=amber)
+        self.buffer.create_tag("navigation-target", background="#684b25", foreground="#fff4dd",
+                               underline=Pango.Underline.DOUBLE, underline_rgba=amber)
         self.buffer.create_tag("exercise-selection", background="#264f78", foreground="#ffffff")
         self.buffer.create_tag("problem-context", background="#1c2936").set_priority(0)
         problem_red = Gdk.RGBA(); problem_red.parse("#f85149")
@@ -1939,6 +1941,11 @@ class SelectionLive(Gtk.Box):
         if anchor is not None: payload["anchor"] = anchor
         self.send("selection-pointer", **payload)
 
+    def return_page(self):
+        if self.lesson_id == "navigation-text":
+            return "plan" if getattr(self.host, "plan_pin", None) else "typing"
+        return "selection-catalog"
+
     def send(self, operation, **payload):
         state = workspace_request(self, operation, **payload)
         if state:
@@ -1951,7 +1958,7 @@ class SelectionLive(Gtk.Box):
                 self.render(state)
         elif self.host.engine.disconnected:
             # Never replay a key or a save after a transport failure.
-            self.host.navigate("selection-catalog", manual=False)
+            self.host.navigate(self.return_page(), manual=False)
         return state
 
     def release_view(self):
@@ -2115,7 +2122,7 @@ class SelectionLive(Gtk.Box):
             # next deliberate Escape look like an auto-repeat in the catalog.
             if key == "Esc" and self.leave_on_release:
                 self.leave_on_release = False
-                self.host.navigate("selection-catalog")
+                self.host.navigate(self.return_page())
                 return
             if self.state and not self.state.get("paused") and not self.state.get("finished"):
                 self.send("selection-key", key=key, pressed=False, repeat=False)
@@ -2140,9 +2147,17 @@ class SelectionLive(Gtk.Box):
             pass
 
     def update_practice_status(self, state):
-        caption = editor_caption(state)
+        nav = state.get("navigation")
+        if nav is not None:
+            caption = (f'Задание {state["solved"] + 1}/{state["total"]} · '
+                       f'Движений: {nav["actions"]} · Ошибок: {state["errors"]}' +
+                       (' · Экзамен без подсказок' if nav["exam"] else ''))
+            visible = not state.get("paused") and not state.get("finished")
+        else:
+            caption = editor_caption(state)
+            visible = bool(caption) and not state.get("finished")
         self.practice_status.set_label(caption)
-        self.practice_status.set_visible(bool(caption) and not state.get("finished"))
+        self.practice_status.set_visible(visible)
 
     def render(self, state):
         if not state:
@@ -2167,13 +2182,6 @@ class SelectionLive(Gtk.Box):
             focus = str((state.get("cue") or {}).get("focus") or "")
             task = instruction_with_focus(task, focus)
             self.task.set_label(task)
-            if state.get("navigation"):
-                nav = state["navigation"]
-                self.practice_status.set_label(f'Задание {state["solved"] + 1}/{state["total"]} · '
-                                               f'Движений: {nav["actions"]} · '
-                                               f'Ошибок: {state["errors"]}' +
-                                               (' · Экзамен без подсказок' if nav["exam"] else ''))
-                self.practice_status.set_visible(not paused and not finished)
             if state.get("wrong"):
                 self.task.add_css_class("selection-wrong")
             else:
@@ -2216,9 +2224,15 @@ class SelectionLive(Gtk.Box):
                 actions = add(row(8), resume)
                 if state.get("practice"):
                     actions.append(self.view_signals.button("Завершить", lambda: self.send("selection-finish"), "workshop-repeat"))
-                add(actions, self.view_signals.button("Начать сначала", self.restart), self.view_signals.button("Архив · 1987", self.host.open_aircheck, "reference-quiet"),
-                    self.view_signals.button("В каталог", lambda: self.host.navigate("selection-catalog")))
-                add(self.panel, text("Пауза", "selection-panel-title"), text("F1 — подсказка  ·  F7 — показать приём после продолжения", "selection-muted"), actions)
+                add(actions, self.view_signals.button("Начать сначала", self.restart))
+                if self.lesson_id == "navigation-text":
+                    help_text = ("Экзамен без подсказок" if (state.get("navigation") or {}).get("exam") else
+                                 "Навигация и редактирование текста · F1 — подсказка, если доступна")
+                else:
+                    actions.append(self.view_signals.button("Архив · 1987", self.host.open_aircheck, "reference-quiet"))
+                    help_text = "F1 — подсказка  ·  F7 — показать приём после продолжения"
+                actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate(self.return_page())))
+                add(self.panel, text("Пауза", "selection-panel-title"), text(help_text, "selection-muted", wrap=True), actions)
                 # Pick the default immediately, before the next physical key.
                 # A late idle handler can steal focus from the user's Tab.
                 resume.grab_focus()
@@ -2286,7 +2300,7 @@ class SelectionLive(Gtk.Box):
                 bind_name(file_label, filename)
                 if i == active: file_label.add_css_class("active")
                 self.explorer_files.append(file_label)
-            self.window_title.set_label("VS Code  ·  " + names[active])
+            self.window_title.set_label(("Редактор" if self.lesson_id == "navigation-text" else "VS Code") + "  ·  " + names[active])
             equal_tabs = len(names) >= 4
             self.tabs.set_homogeneous(equal_tabs)
             for index, name in enumerate(names):
@@ -2372,10 +2386,12 @@ class SelectionLive(Gtk.Box):
         else:
             self.buffer.remove_tag_by_name("exercise-selection", self.buffer.get_start_iter(), self.buffer.get_end_iter())
             self.buffer.remove_tag_by_name("exercise-focus", self.buffer.get_start_iter(), self.buffer.get_end_iter())
+            self.buffer.remove_tag_by_name("navigation-target", self.buffer.get_start_iter(), self.buffer.get_end_iter())
             self.buffer.remove_tag_by_name("problem-marker", self.buffer.get_start_iter(), self.buffer.get_end_iter())
             self.buffer.remove_tag_by_name("problem-context", self.buffer.get_start_iter(), self.buffer.get_end_iter())
         if isinstance(focus_start, int) and isinstance(focus_end, int) and 0 <= focus_start < focus_end <= end:
-            self.buffer.apply_tag_by_name("exercise-focus", self.buffer.get_iter_at_offset(focus_start),
+            tag = "navigation-target" if self.lesson_id == "navigation-text" else "exercise-focus"
+            self.buffer.apply_tag_by_name(tag, self.buffer.get_iter_at_offset(focus_start),
                                           self.buffer.get_iter_at_offset(focus_end))
         # Paint the engine selection ourselves: GtkTextBuffer's selection would
         # publish it to the desktop primary clipboard on some platforms.
@@ -2392,7 +2408,7 @@ class SelectionLive(Gtk.Box):
                                         for i in range(1, source.count("\n") + 2)))
         target = "Готово" if complete else "Редактор"
         name = file.get("name", "")
-        language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "JSON" if name.endswith(".json") else "Python"
+        language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "JSON" if name.endswith(".json") else "Текст" if name.endswith(".txt") else "Python"
         self.status.set_label(f"{target}  ·  {language}    UTF-8    Ln {line}, Col {col}")
         GLib.idle_add(self.scroll_to_caret)
         if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus():
@@ -2704,7 +2720,7 @@ class SelectionLive(Gtk.Box):
             bind_name(next_button, next_name)
             actions.append(next_button)
         actions.append(self.view_signals.button("Повторить", self.restart, *(("workshop-repeat",) if next_lesson else ("reference-primary",))))
-        actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate("plan" if self.lesson_id == "navigation-text" and getattr(self.host, "plan_pin", None) else "typing" if self.lesson_id == "navigation-text" else "selection-catalog"), "workshop-repeat"))
+        actions.append(self.view_signals.button("В каталог", lambda: self.host.navigate(self.return_page()), "workshop-repeat"))
         self.panel.append(actions)
         if projects:
             self.panel.append(text("ПРОЕКТЫ", "workshop-section"))

@@ -113,6 +113,7 @@ class SelectionTests(EditorCase):
             if target["exam"]:
                 self.assertEqual(s["hint"], "")
                 self.assertEqual(self.tap("F1")["hint"], "")
+                self.assertEqual(self.tap("F7")["hint"], "")
             a, b = target["start"], target["end"]
             file = s["files"][0]
             if target["kind"] == "cursor":
@@ -148,8 +149,86 @@ class SelectionTests(EditorCase):
         self.assertEqual(report["navigation"]["edits"], 5)
         self.assertEqual(report["navigation"]["submitted"], 10)
         self.assertEqual(report["navigation"]["editAccuracy"], 50)
+        self.assertEqual(report["errors"], 6)
+        self.assertAlmostEqual(report["accuracy"], 20 / 26 * 100)
+        self.assertEqual(report["errors"], sum(report["navigation"][key] for key in
+            ("editingErrors", "movementErrors", "selectionErrors")))
         self.assertTrue(report["saved"])
         self.assertGreater(report["navigation"]["actions"], 20)
+        expected = report["navigation"]
+        self.engine.close()
+        self.engine = self.open()
+        saved = self.engine.call("library")["navigationBest"]["navigation"]
+        self.assertEqual(saved, expected)
+
+    def test_navigation_guidance_reaches_exact_targets(self):
+        s = self.engine.call("selection-start", id="navigation-text", seed=13)
+        for _ in range(20):
+            done = s["solved"]
+            if done in (5, 12, 13):
+                expected = {5: ("Ctrl+Right", "Ctrl+Right", "Right"),
+                            12: ("Down", "Ctrl+Right", "Right"),
+                            13: ("Ctrl+Right", "Right", "Ctrl+Shift+Right")}[done]
+                self.assertIn("Caps + L", s["hint"])
+                for chord in expected:
+                    s = self.tap(*chord.replace("Ctrl", "LCtrl").replace("Shift", "LShift").split("+"))
+                if done == 13:
+                    target = s["navigationTarget"]
+                    f = s["files"][0]
+                    self.assertEqual(sorted((f["caret"], f["anchor"])), [target["start"], target["end"]])
+                    break
+                self.assertEqual(s["solved"], done + 1)
+                continue
+            target = s["navigationTarget"]
+            a, b = target["start"], target["end"]
+            while s["files"][0]["caret"] != a and s["solved"] == done:
+                s = self.tap("Right" if s["files"][0]["caret"] < a else "Left")
+            if target["kind"] == "selection":
+                for _ in range(b-a):
+                    s = self.tap("LShift", "Right")
+            self.assertEqual(s["solved"], done + 1)
+
+    def test_navigation_shift_derivatives_and_reserved_events(self):
+        e = self.engine
+        def save(ident, event):
+            return e.call("navigation-settings", action="save", id=ident,
+                          name=ident, label=event, event=event)
+        for event in ("Ctrl+NumEnter", "Ctrl+NumLock", "Ctrl+ScrollLock", "Ctrl+Shift+F11", "Ctrl+Shift+L", "Ctrl+F11"):
+            with self.assertRaises(EngineError, msg=event):
+                save("right", event)
+        save("word-right", "Ctrl+Shift+L")
+        with self.assertRaises(EngineError):
+            save("right", "Ctrl+L")
+        e.call("navigation-settings", action="reset")
+        save("left", "Ctrl+H")
+        save("right", "Ctrl+L")
+        for ident, event in (("word-left", "Ctrl+Shift+H"), ("word-right", "Ctrl+Shift+L")):
+            with self.assertRaises(EngineError):
+                save(ident, event)
+        s = e.call("selection-start", id="navigation-text", seed=13)
+        self.key("LCtrl")
+        s = self.key("L")
+        self.assertEqual(s["files"][0]["caret"], 1)
+        s = self.key("L", repeat=True)
+        self.assertEqual(s["files"][0]["caret"], 2)
+        s = self.key("L", repeat=True)
+        self.assertEqual(s["solved"], 1)
+        previous = s["files"][0]["caret"]
+        s = self.key("L", repeat=True)
+        self.assertEqual(s["files"][0]["caret"], previous)
+        self.key("L", False)
+        self.key("LCtrl", False)
+        while s["solved"] < 8:
+            target = s["navigationTarget"]["start"]
+            s = self.tap("Right" if s["files"][0]["caret"] < target else "Left")
+        s = self.tap("LCtrl", "LShift", "L")
+        self.assertEqual((s["files"][0]["anchor"], s["files"][0]["caret"]), (0, 1))
+        s = self.tap("LCtrl", "LShift", "L")
+        self.assertEqual(s["solved"], 9)
+        s = self.tap("LCtrl", "LShift", "H")
+        self.assertEqual((s["files"][0]["anchor"], s["files"][0]["caret"]), (5, 4))
+        s = self.tap("LShift", "Left")
+        self.assertEqual(s["solved"], 10)
 
     def test_navigation_plan_pin_is_finite_and_valid(self):
         plan = self.engine.call("training-plan", action="pin", kind="navigation", mode="navigation-text",

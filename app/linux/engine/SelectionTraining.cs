@@ -85,10 +85,11 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var stroke = Stroke(key, character);
         // A held arrow can extend a selection. Never replay a command, submit
         // a result twice, or let a held key leak across a focus boundary.
-        bool repeatEdit = (Project is CellProject { Editing: true } || Project is NavigationTextProject) && !stroke.Ctrl &&
-            (stroke.Printable.HasValue || key is "Backspace" or "Delete");
-        if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
-            !stroke.Motion && !repeatEdit && !(key == "Backspace" && Project is FileSearchProject))) return;
+        var repeatStroke = Project is NavigationTextProject navigation ? navigation.ResolveStroke(stroke) : stroke;
+        bool repeatEdit = (Project is CellProject { Editing: true } || Project is NavigationTextProject) && !repeatStroke.Ctrl &&
+            (repeatStroke.Printable.HasValue || key is "Backspace" or "Delete");
+        if (!fresh && (!Project.AllowRepeat || repeatStroke.Alt ||
+            !repeatStroke.Motion && !repeatEdit && !(key == "Backspace" && Project is FileSearchProject))) return;
         keypadNotice = Project is SelectionEditor && stroke.Control && key is "NumPad9" or "NumPad3";
         if (keypadNotice) return;
         if (key == "F1")
@@ -198,16 +199,27 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     internal static double Accuracy(int correct, int errors) => correct <= 0 ? 0 : 100d * correct / ((double)correct + errors);
     internal static bool Valid(SelectionRecord entry, int total = EditorProject.Total) => entry != null && entry.Correct == total &&
         entry.Errors >= 0 && double.IsFinite(entry.Seconds) && entry.Seconds >= 0;
-    internal static object Record(SelectionRecord entry, int total = EditorProject.Total) => !Valid(entry, total) ? null : new
+    internal static object Record(SelectionRecord entry, int total = EditorProject.Total)
     {
-        accuracy = Accuracy(entry.Correct, entry.Errors), entry.Errors, entry.Seconds,
-        averageSeconds = entry.Seconds / total
-    };
+        if (!Valid(entry, total)) return null;
+        // Preserve the published record shape for older workshops/profiles.
+        if (entry.Navigation == null) return new
+        {
+            accuracy = Accuracy(entry.Correct, entry.Errors), entry.Errors, entry.Seconds,
+            averageSeconds = entry.Seconds / total
+        };
+        return new
+        {
+            accuracy = Accuracy(entry.Correct, entry.Errors), entry.Errors, entry.Seconds,
+            averageSeconds = entry.Seconds / total, navigation = NavigationView(entry.Navigation)
+        };
+    }
 
     internal override void Save(ProfileStore store, ref StudioProfile profile)
     {
         if (!Finished || Saved) return;
-        var attempt = new SelectionRecord { Correct = Solved, Errors = errors, Seconds = elapsed / 1000d };
+        var attempt = new SelectionRecord { Correct = Solved, Errors = errors, Seconds = elapsed / 1000d,
+            Navigation = NavigationRecord() };
         bool improved = false;
         var updated = WriteResult(store, current => improved = lesson.Submit(current, attempt));
         SaveError = store.Error;
@@ -218,16 +230,22 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         Saved = true;
     }
 
-    private object NavigationMetrics()
+    private NavigationRecord NavigationRecord()
     {
         if (Project is not NavigationTextProject) return null;
         var all = projectsDeck.OfType<NavigationTextProject>();
-        int submitted = all.Sum(p => p.EditSubmissions), correct = all.Sum(p => p.CorrectEdits);
-        return new { actions = all.Sum(p => p.NavigationActions), movementErrors = all.Sum(p => p.MovementErrors),
-            selectionErrors = all.Sum(p => p.SelectionErrors), editingErrors = all.Sum(p => p.EditingErrors),
-            edits = correct, submitted, editAccuracy = submitted == 0 ? (double?)null : 100d * correct / submitted,
-            exam = Project is NavigationTextProject { Exam: true } };
+        return new NavigationRecord { Actions = all.Sum(p => p.NavigationActions), MovementErrors = all.Sum(p => p.MovementErrors),
+            SelectionErrors = all.Sum(p => p.SelectionErrors), EditingErrors = all.Sum(p => p.EditingErrors),
+            Edits = all.Sum(p => p.CorrectEdits), Submitted = all.Sum(p => p.EditSubmissions) };
     }
+
+    private static object NavigationView(NavigationRecord record, bool exam = true) => record == null ? null : new
+    {
+        record.Actions, record.MovementErrors, record.SelectionErrors, record.EditingErrors, record.Edits, record.Submitted,
+        editAccuracy = record.Submitted == 0 ? (double?)null : 100d * record.Edits / record.Submitted, exam
+    };
+
+    private object NavigationMetrics() => NavigationView(NavigationRecord(), Project is NavigationTextProject { Exam: true });
 
     private object Report()
     {

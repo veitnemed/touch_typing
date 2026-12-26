@@ -11,7 +11,7 @@ internal sealed class NavigationTextProject : EditorProject
     internal const string LessonId = "navigation-text";
     private enum GoalKind { Cursor, Selection, Text }
     private sealed record Goal(string Text, int Initial, int Start, int End, GoalKind Kind,
-        string Task, string Hint, string Result = null);
+        string Task, string Hint, string Result = null, bool Python = false);
     private readonly Goal[] goals;
     private readonly NavigationBinding[] bindings;
     private readonly bool exam;
@@ -42,12 +42,17 @@ internal sealed class NavigationTextProject : EditorProject
             new(text, start, at, at, GoalKind.Cursor, task, hint);
         Goal Select(string text, int start, int a, int b, string task, string hint) =>
             new(text, start, a, b, GoalKind.Selection, task, hint);
-        Goal Edit(string text, string from, string to, int start, string task, string hint)
+        Goal Edit(string text, string from, string to, int start, string task, string hint, bool python = true)
         {
             int a = text.IndexOf(from, StringComparison.Ordinal);
             return new(text, start, a, a + from.Length, GoalKind.Text, task, hint,
-                text[..a] + to + text[(a + from.Length)..]);
+                text[..a] + to + text[(a + from.Length)..], python);
         }
+        var practiceArguments = new[] { ("print(value, debug)", ", debug"), ("print(data, trace)", ", trace"), ("print(result, extra)", ", extra") };
+        var examArguments = new[] { ("result = max(data, extra)", ", extra"), ("total = sum(values, spare)", ", spare"),
+            ("answer = min(items, debug)", ", debug") };
+        var argument = practiceArguments[random.Next(practiceArguments.Length)];
+        var examArgument = examArguments[random.Next(examArguments.Length)];
         // Every stage reuses previously learned motions; the last stage has
         // new text, no key hints, and requires exact final-state verification.
         goals = phase switch
@@ -59,7 +64,7 @@ internal sealed class NavigationTextProject : EditorProject
                 Cursor(multi, line.Length + 3, 2, "Вернитесь на первую строку к отметке.", "up")],
             1 => [
                 Cursor(line, line.Length, second, "Перейдите к началу второго слова.", "word-left"),
-                Cursor(line, 0, third, "Перейдите к началу последнего слова.", "word-right"),
+                Cursor(line, 0, third, "Перейдите к началу последнего слова.", "word-right,word-right,right"),
                 Cursor(multi, 3, 0, "Перейдите в начало первой строки.", "home"),
                 Cursor(multi, line.Length + 3, line.Length + 1 + line2.Length, "Перейдите в конец второй строки.", "end")],
             2 => [
@@ -68,19 +73,20 @@ internal sealed class NavigationTextProject : EditorProject
                 Select(line, second, second, third - 1, "Выделите целиком второе слово.", "select-right"),
                 Select(line, line.Length, third, line.Length, "Выделите целиком последнее слово.", "select-left")],
             3 => [
-                Cursor(multi, 0, line.Length + 1 + line2.IndexOf(' ') + 1, "Перейдите к отмеченному слову во второй строке.", "down,word-right"),
+                Cursor(multi, 0, line.Length + 1 + line2.IndexOf(' ') + 1, "Перейдите к отмеченному слову во второй строке.", "down,word-right,right"),
                 Edit("return " + words[0] + " + " + words[1], words[0], "total", 0,
-                    "Замените отмеченное имя переменной на total. Enter — проверить.", "word-right,select-right"),
-                Edit("print(value, debug)", ", debug", "", 0,
+                    "Замените отмеченное имя переменной на total. Enter — проверить.", "word-right,right,select-right"),
+                Edit(argument.Item1, argument.Item2, "", 0,
                     "Удалите лишний аргумент вместе с запятой. Enter — проверить.", ""),
-                Edit("The qucik fox", "qucik", "quick", 0,
-                    "Исправьте опечатку: quick. Enter — проверить.", "")],
+                Edit(new[] {"The qucik fox", "A qucik note", "One qucik test"}[random.Next(3)], "qucik", "quick", 0,
+                    "Исправьте опечатку: quick. Enter — проверить.", "", false)],
             _ => [
                 Cursor(multi, multi.Length, second, "Перейдите к отмеченной позиции.", ""),
                 Select(line, 0, third, line.Length, "Выделите только последнее слово.", ""),
-                Edit("result = max(data, extra)", ", extra", "", 0,
+                Edit(examArgument.Item1, examArgument.Item2, "", 0,
                     "Удалите лишний аргумент вместе с запятой. Enter — проверить.", ""),
-                Edit("def calc(n):\n    reutrn n + 1", "reutrn", "return", 0,
+                Edit(new[] {"def calc(n):\n    reutrn n + 1", "def twice(x):\n    reutrn x * 2",
+                    "def identity(value):\n    reutrn value"}[random.Next(3)], "reutrn", "return", 0,
                     "Исправьте опечатку в ключевом слове. Enter — проверить.", "")]
         };
         Load();
@@ -89,7 +95,7 @@ internal sealed class NavigationTextProject : EditorProject
     private void Load()
     {
         var g = GoalNow;
-        Files = [new AssemblyDocument("navigation.py", g.Text)];
+        Files = [new AssemblyDocument(g.Python ? "navigation.py" : "navigation.txt", g.Text)];
         Current.Place(g.Initial);
         // For a cursor at EOL, highlight the last visible character; the
         // task explicitly requires EOL, not the character before it.
@@ -118,10 +124,12 @@ internal sealed class NavigationTextProject : EditorProject
         return result;
     }
 
+    internal EditorKey ResolveStroke(EditorKey raw) => NavigationBindings.Resolve(raw, bindings);
+
     internal override EditorAction Press(EditorKey raw)
     {
         if (Complete) return default;
-        var key = NavigationBindings.Resolve(raw, bindings);
+        var key = ResolveStroke(raw);
         bool edit = GoalNow.Kind == GoalKind.Text;
         if (key.Motion && !key.Alt)
         {
@@ -133,7 +141,7 @@ internal sealed class NavigationTextProject : EditorProject
             if (before == (Current.Anchor, Current.Caret))
             {
                 if (key.Shift) SelectionErrors++; else MovementErrors++;
-                return Miss(raw.Label, key.Shift ? "Выделение" : "Навигация", "Граница текста или строки.");
+                return Miss(raw.Label, key.Shift ? "Выделение" : "Навигация", "Граница текста или строки.", advice: "Граница текста или строки.");
             }
             ClearFeedback();
             return !edit && Exact ? Finish(raw) : new(raw.Label, key.Shift ? "Выделение" : "Навигация");
@@ -142,9 +150,9 @@ internal sealed class NavigationTextProject : EditorProject
         {
             if (edit) EditSubmissions++;
             if (Exact) return Finish(raw);
-            if (edit) { EditingErrors++; return Miss("Enter", "Проверка правки", "Проверьте итоговый текст."); }
+            if (edit) { EditingErrors++; return Miss("Enter", "Проверка правки", "Проверьте итоговый текст.", advice: "Проверьте итоговый текст."); }
             if (GoalNow.Kind == GoalKind.Selection) SelectionErrors++; else MovementErrors++;
-            return Miss("Enter", "Проверка позиции", "Целевая позиция или границы выделения ещё не совпадают.");
+            return Miss("Enter", "Проверка позиции", "Целевая позиция или границы выделения ещё не совпадают.", advice: "Целевая позиция или границы выделения ещё не совпадают.");
         }
         if (edit && !key.Ctrl && !key.Alt)
         {
@@ -154,7 +162,7 @@ internal sealed class NavigationTextProject : EditorProject
             if (key.Key is "Backspace" or "Delete")
             {
                 EditingErrors++;
-                return Miss(raw.Label, "Редактирование", "На этой границе нечего удалить.");
+                return Miss(raw.Label, "Редактирование", "На этой границе нечего удалить.", advice: "На этой границе нечего удалить.");
             }
         }
         return default;

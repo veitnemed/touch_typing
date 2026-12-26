@@ -148,8 +148,7 @@ internal sealed partial class PracticeService
                 modified = definition != null && (preset.Title != definition.Title ||
                     items.Any(item => item.weight != 1 || item.CustomTitle != null || item.customCategory != null) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
-                canRecall = selection.Length > 0 && items.Where(item => item.available).All(item =>
-                    (active[item.Id] with { Title = item.CustomTitle ?? item.title, Renamed = item.CustomTitle != null || active[item.Id].Renamed || item.title != active[item.Id].Title }).CanRecall),
+                canRecall = Skill.RecallTogether(PresetSelection(preset, active).Select(item => item.Skill)),
                 count = selection.Length, fixedLength = PresetLength,
                 record = record == null ? null : new { record.Accuracy, record.Seconds },
                 sessionLengths = PresetRepetitionOptions.ToDictionary(
@@ -369,6 +368,19 @@ internal sealed partial class PracticeService
         throw new InvalidOperationException(store.Error);
     }
 
+    private (Skill Skill, int Weight)[] PresetSelection(SavedShortcutPreset preset, Dictionary<string, Skill> skills)
+    {
+        bool editorContext = IsCodePreset(preset.Id, preset.Title);
+        return preset.Items.Where(item => skills.ContainsKey(item.Id))
+            .Select(item =>
+            {
+                var skill = skills[item.Id];
+                string title = item.CustomTitle ?? PresetActionTitle(skill, editorContext, skills.Values);
+                return (Skill: skill with { Title = title, Renamed = skill.Renamed || title != skill.Title || item.CustomTitle != null,
+                    CategoryOverride = item.Category ?? skill.CategoryOverride }, Weight: item.Weight);
+            }).ToArray();
+    }
+
     private object StartShortcutPreset(JsonElement message, string id)
     {
         ReloadPresetProfile();
@@ -376,19 +388,11 @@ internal sealed partial class PracticeService
         if (preset == null) throw new ArgumentException("Тренировка не найдена.");
 
         var skills = Skills().Where(skill => !skill.Hidden).ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        bool editorContext = IsCodePreset(preset.Id, preset.Title);
-        var selection = preset.Items.Where(item => skills.ContainsKey(item.Id))
-            .Select(item =>
-            {
-                var skill = skills[item.Id];
-                string title = item.CustomTitle ?? PresetActionTitle(skill, editorContext, skills.Values);
-                return (Skill: skill with { Title = title, Renamed = skill.Renamed || title != skill.Title || item.CustomTitle != null,
-                    CategoryOverride = item.Category }, Weight: item.Weight);
-            }).ToArray();
+        var selection = PresetSelection(preset, skills);
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");
-        if (Flag(message, "namesOnly") && selection.Any(item => !item.Skill.CanRecall))
-            throw new ArgumentException("Укажите названия действий для всех сочетаний в наборе.");
+        if (Flag(message, "namesOnly") && !Skill.RecallTogether(selection.Select(item => item.Skill)))
+            throw new ArgumentException("Укажите различимые названия действий для разных сочетаний в наборе.");
         var random = verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared;
         bool fixedLength = Flag(message, "fixedLength");
         string rotationScope = ReferenceEquals(random, Random.Shared) ? "shortcut-preset/" + preset.Id : null;
@@ -419,7 +423,7 @@ internal sealed partial class PracticeService
             presetRecordSignature: fixedLength ? PresetRecordSignature(selection) : null);
         shortcutReplay = new ShortcutReplayRecord { Preset = preset.Id, Limit = run.Limit,
             Repetitions = fixedLength ? 0 : Number(message, "repetitions", DefaultPresetRepetitions),
-            ExamMode = run.ExamMode, FixedLength = fixedLength };
+            ExamMode = run.ExamMode, FixedLength = fixedLength, NamesOnly = Flag(message, "namesOnly") };
         run.NamesOnly = Flag(message, "namesOnly");
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();

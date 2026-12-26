@@ -729,6 +729,7 @@ internal sealed partial class PracticeService
                         && successes.Select(a => a.Session).Distinct().Count() >= 2 };
             }),
             typing = TypingRun.Catalog(profile, allowContinuation: !freshAttempts),
+            navigationBest = SelectionTraining.Record(EditorLesson.Find(NavigationTextProject.LessonId).Best(profile)),
             typingHistory = profile.Results.Where(item => item.Activity is "LinuxTyping" or "TypingPractice" or "TypingMistakeReview")
                 .TakeLast(60).Reverse().Select(item => new
             {
@@ -768,8 +769,8 @@ internal sealed partial class PracticeService
         bool study = Flag(message, "studied");
         var studied = profile.ShortcutHistory.Where(item => item.Correct && !item.IsSubstitute).Select(item => item.Skill).ToHashSet();
         Skill[] selection = Skills().Where(skill => !skill.Hidden && ids.Contains(skill.Id) && (!study || studied.Contains(skill.Id))).ToArray();
-        if (Flag(message, "namesOnly") && (selection.Length == 0 || selection.Any(skill => !skill.CanRecall)))
-            throw new ArgumentException("Выберите команды с названиями действий и сочетаниями клавиш.");
+        if (Flag(message, "namesOnly") && !Skill.RecallTogether(selection))
+            throw new ArgumentException("Выберите команды с различимыми названиями действий и сочетаниями клавиш.");
         if (study && selection.Length < 2)
             throw new ArgumentException("Для случайной серии сначала выполните хотя бы два разных упражнения.");
         int tier = Math.Clamp(Number(message, "level"), 0, 2);
@@ -777,7 +778,7 @@ internal sealed partial class PracticeService
         run = new ShortcutRun(selection, tier, Flag(message, "auto"), study, Number(message, "limit", 10), () => profile.ShortcutHistory,
             examMode: Flag(message, "examMode"));
         shortcutReplay = new ShortcutReplayRecord { Ids = selection.Select(skill => skill.Id).Order(StringComparer.Ordinal).ToArray(),
-            Level = tier, Auto = Flag(message, "auto"), Studied = study, Limit = run.Limit, ExamMode = run.ExamMode };
+            Level = tier, Auto = Flag(message, "auto"), Studied = study, Limit = run.Limit, ExamMode = run.ExamMode, NamesOnly = Flag(message, "namesOnly") };
         run.NamesOnly = Flag(message, "namesOnly");
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();

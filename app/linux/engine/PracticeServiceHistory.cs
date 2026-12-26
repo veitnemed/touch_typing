@@ -62,7 +62,7 @@ internal sealed partial class PracticeService
     private static string ShortcutReplayKey(ShortcutReplayRecord replay)
     {
         string target = string.IsNullOrEmpty(replay.Preset) ? string.Join("+", replay.Ids ?? []) : "preset/" + replay.Preset;
-        return "shortcuts/" + target + (replay.ExamMode ? "/exam" : "");
+        return "shortcuts/" + target + (replay.ExamMode ? "/exam" : "") + (replay.NamesOnly ? "/names" : "");
     }
 
     private IEnumerable<PlayableExercise> PracticedShortcuts()
@@ -77,12 +77,14 @@ internal sealed partial class PracticeService
             if (!string.IsNullOrEmpty(replay.Preset))
             {
                 if (!presets.TryGetValue(replay.Preset, out var preset)) continue;
+                if (replay.NamesOnly && !Skill.RecallTogether(PresetSelection(preset, skills).Select(item => item.Skill))) continue;
                 title = preset.Title;
             }
             else
             {
                 if (replay.Ids == null || replay.Ids.Length == 0 || replay.Ids.Any(id => string.IsNullOrEmpty(id) || !skills.ContainsKey(id)) ||
                     replay.Studied && replay.Ids.Count(studied.Contains) < 2) continue;
+                if (replay.NamesOnly && !Skill.RecallTogether(replay.Ids.Where(id => !replay.Studied || studied.Contains(id)).Select(id => skills[id]))) continue;
                 title = replay.Ids.Length == 1 ? skills[replay.Ids[0]].Title : "Серия команд";
             }
             yield return BuildShortcutReplay(replay, title);
@@ -102,9 +104,10 @@ internal sealed partial class PracticeService
     {
         string detail = replay.ExamMode ? "Экзамен" : string.IsNullOrEmpty(replay.Preset) || replay.FixedLength
             ? $"Заданий: {replay.Limit}" : $"Повторов на команду: {replay.Repetitions}";
+        if (replay.NamesOnly) detail = "Названия команд · " + detail;
         return new(ShortcutReplayKey(replay), "shortcuts", title, detail, replay.Date,
             new { preset = replay.Preset ?? "", ids = replay.Ids ?? [], level = replay.Level, replay.Auto, replay.Studied,
-                replay.Limit, replay.Repetitions, replay.ExamMode, replay.FixedLength });
+                replay.Limit, replay.Repetitions, replay.ExamMode, replay.FixedLength, replay.NamesOnly });
     }
 
     private void SaveShortcutReplay(StudioProfile current)

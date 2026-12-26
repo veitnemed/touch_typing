@@ -14,6 +14,12 @@ namespace TouchTypingStudio
     {
         public int Correct, Errors;
         public double Seconds;
+        public NavigationRecord Navigation;
+    }
+
+    public sealed class NavigationRecord
+    {
+        public int Actions, MovementErrors, SelectionErrors, EditingErrors, Edits, Submitted;
     }
 
     public sealed class EditorLessonRecord

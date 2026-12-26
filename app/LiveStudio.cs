@@ -1532,11 +1532,12 @@ namespace TouchTypingStudio
             if (state.B("namesOnly"))
             {
                 string hint = state.S("recallHint");
-                titleLabel.Text = hint.Length == 0 ? "Названия команд" : skill.S("title");
+                titleLabel.Text = hint.Length == 0 ? "Названия команд · " + skill.S("category", skill.S("group")) : skill.S("title");
                 titleLabel.TextWrapping = TextWrapping.Wrap;
                 titleLabel.TextTrimming = TextTrimming.None;
                 titleLabel.ToolTip = null;
-                sceneLabel.Visibility = Visibility.Collapsed;
+                sceneLabel.Visibility = skill.S("action") == "reboot" ? Visibility.Visible : Visibility.Collapsed;
+                if (skill.S("action") == "reboot") sceneLabel.Text = SceneText(state.D("scene"));
                 practiceBody.VerticalAlignment = library.B("showKeys") || library.B("showHands") ?
                     VerticalAlignment.Stretch : VerticalAlignment.Center;
                 tape.ActionCaption = hint.Length == 0;

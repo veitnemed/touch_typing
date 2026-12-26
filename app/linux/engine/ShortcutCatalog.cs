@@ -26,6 +26,15 @@ internal sealed record Skill(string Id, string Group, string Title, string Keys,
     public bool CanRecall => (Keys.Length > 0 || Action == "reboot") && !string.IsNullOrWhiteSpace(Title) &&
         (BuiltIn && !Renamed || SafeCaption(Title));
 
+    internal static bool RecallTogether(IEnumerable<Skill> skills)
+    {
+        var list = skills.ToArray();
+        return list.Length > 0 && list.All(skill => skill.CanRecall) &&
+            list.GroupBy(skill => (skill.Category.Trim().ToUpperInvariant(),
+                ShortcutRun.ActionPrompt(skill).Trim().ToUpperInvariant()))
+                .All(group => group.Select(skill => skill.Keys).Distinct(StringComparer.Ordinal).Count() == 1);
+    }
+
     internal Gesture Gesture => Keys.Length == 0 ? null : Gesture.Parse(Keys);
 }
 
@@ -103,7 +112,7 @@ internal static class ShortcutCatalog
             new("window-max", Desktop, "Развернуть учебное окно", "Super+Up", 1, "window-max"),
             new("window-full", Desktop, "Полноэкранный режим", "F11", 0, "window-full",
                 "Если F11 выполняет мультимедийное действие, используйте Fn + F11."),
-            new("terminal-open", Desktop, "Открыть учебный терминал", "Ctrl+Alt+T", 1, "terminal-open"),
+            new Skill("terminal-open", Desktop, "Открыть учебный терминал", "Ctrl+Alt+T", 1, "terminal-open") { CategoryOverride = Terminal },
             new("screenshot", Desktop, "Сделать учебный снимок", "Print", 1, "screenshot",
                 "Print может называться PrtSc. На части ноутбуков требуется Fn."),
             new("screenshot-copy", Desktop, "Снимок и буфер обмена", "Print → Ctrl+C", 2, "screenshot-copy",

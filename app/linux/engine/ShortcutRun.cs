@@ -40,7 +40,8 @@ internal sealed class ShortcutRun
     internal ExamHintBudget Exam { get; }
     internal bool Finished => Solved >= Limit || Exam?.Failed == true;
     private int recallErrors;
-    internal string RecallHint => NamesOnly && !Finished && recallErrors >= 3 ? Skill.Keys : "";
+    internal string RecallHint => !NamesOnly || Finished || recallErrors < 3 ? "" :
+        Skill.Action == "reboot" ? "reboot → Enter" : IsLayout ? "A → " + Skill.Keys + " → A" : Skill.Keys;
     internal bool NamesOnly { get; set; }
     internal bool ShowGuide => !NamesOnly && (Exam == null || Exam.Revealed);
     internal bool ExamMode => Exam != null;
@@ -226,8 +227,6 @@ internal sealed class ShortcutRun
         if (outcome == StrokeOutcome.Pending) return null;
         if (outcome == StrokeOutcome.Error)
         {
-            // Count rejected triggers, not modifier releases, auto-repeat or valid prefixes.
-            if (NamesOnly && pressed && !KeyChord.IsModifier(key) && recallErrors < 3) recallErrors++;
             string keyName = tracker.ErrorKey ?? tracker.LastKey ?? key;
             var practiceChord = wrongHand || PhysicalHands && Chord.Trigger == null
                 ? ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired) : null;
@@ -247,7 +246,8 @@ internal sealed class ShortcutRun
                 if (!usedSubstitute && InputMode == "exact" && hint.Length > 0)
                     sideHints.TryAdd(Skill.Keys, hint);
             }
-            return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName, highlight);
+            return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName, highlight,
+                countRecall: Chord.Trigger == null || pressed && !KeyChord.IsModifier(key));
         }
 
         return CompleteChord(tracker.ReactionMs, InputMode == "substitute");
@@ -336,8 +336,11 @@ internal sealed class ShortcutRun
         started = clock();
     }
 
-    private ShortcutAttempt Fail(string message, string mistake = null, string highlight = null)
+    private ShortcutAttempt Fail(string message, string mistake = null, string highlight = null, bool countRecall = true)
     {
+        // Count submitted triggers, rejected modifier-only gestures and layout/terminal submissions.
+        // Releasing a partial ordinary chord is not a recall attempt.
+        if (NamesOnly && countRecall && recallErrors < 3) recallErrors++;
         hadErrors = true;
         MistakeKey = mistake;
         highlightMistakeKey = highlight;
@@ -414,7 +417,7 @@ internal sealed class ShortcutRun
         return attempt;
     }
 
-    private static string ActionPrompt(Skill skill)
+    internal static string ActionPrompt(Skill skill)
     {
         if (skill.Renamed) return skill.Title;
         return skill.Id switch
