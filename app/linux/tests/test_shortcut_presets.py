@@ -107,6 +107,7 @@ class ShortcutPresetsTest(unittest.TestCase):
                 e.call("configure", layout=layout, forward="Super+Space", backward="Super+Shift+Space")
                 state = e.call("shortcut-start", preset=preset, namesOnly=names,
                                physicalHands=True, limit=3)
+                self.assertEqual(state["skill"]["title"], "1-ое окно")
                 for attempt in range(3):
                     state = chord("LCtrl", "1")
                     self.assertEqual(state["solved"], 0)
@@ -122,7 +123,7 @@ class ShortcutPresetsTest(unittest.TestCase):
                 self.assertEqual(state["recallSideFeedback"], "")
                 e.call("shortcut-result")
         entry, = self.presets(e)[preset]["items"]
-        self.assertEqual((entry["keys"], entry["title"]), ("RCtrl+1", "1-ое окно"))
+        self.assertEqual((entry["keys"], entry["customTitle"]), ("RCtrl+1", "1-ое окно"))
 
     def test_names_only_modifiers_layout_and_simulated_command_reveal_once(self):
         e = self.engine

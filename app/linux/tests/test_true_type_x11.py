@@ -182,6 +182,7 @@ class TrueTypeWindow(NativeMixed):
             start = self.preset_cards[preset][0]
             yield from self.activate_button(start.get_next_sibling() if names else start)
             assert self.state["preset"] == preset and self.state["namesOnly"] == names
+            assert self.state["skill"]["title"] == "1-ое окно"
             if names:
                 self.check_names_only()
                 for attempt in range(3):
@@ -211,7 +212,7 @@ class TrueTypeWindow(NativeMixed):
             if self.mode != "shortcut-presets":
                 self.navigate("shortcut-presets")
         entry, = next(p["items"] for p in self.call("shortcut-presets")["presets"] if p["id"] == preset)
-        assert entry["keys"] == "RCtrl+1" and entry["title"] == "1-ое окно"
+        assert entry["keys"] == "RCtrl+1" and entry["customTitle"] == "1-ое окно"
         self.call("shortcut-preset-delete", id=preset)
         self.call("shortcut-delete", id=own)
         self.navigate("shortcut-presets")
