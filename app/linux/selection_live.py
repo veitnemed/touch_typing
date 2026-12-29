@@ -2604,7 +2604,7 @@ class SelectionLive(Gtk.Box):
                     # without moving the caret or obscuring the real text.
                     self.mixed_instruction.set_label(f"↓ Конец текста · Строка {document.count(chr(10)) + 1}")
                 else:
-                    self.mixed_instruction.set_label(("┃  Целевая позиция" + where) if kind == "cursor" else
+                    self.mixed_instruction.set_label(("┃  " + (state.get("task") or "Целевая позиция") + where) if kind == "cursor" else
                                                      ("▰  Целевой фрагмент" + where) if kind == "selection" else "")
                 self.mixed_instruction.set_visible(kind != "typing" or awaiting_end)
                 self.nav_crumb.set_label(f'{state.get("scriptTitle","")}  ·  {state.get("scriptNumber",1)}/{state.get("scriptCount",5)}' +

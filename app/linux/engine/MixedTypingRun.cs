@@ -362,7 +362,7 @@ internal sealed partial class MixedTypingRun
             else if (unavailable && PhysicalHands && !modifier)
                 handHint = ShortcutCatalog.AltGuideNote(chord, rightAltMode);
         }
-        else if (NavigationPractice.IsMode(Mode) && key is "Left" or "Right" or "Up" or "Down")
+        else if (NavigationPractice.IsMode(Mode) && NavigationPractice.IsMotion(key))
         {
             // Navigation keys have no text event; count a wrong arrow over a word exactly once.
             consumedTriggers.Add(key);
@@ -457,8 +457,8 @@ internal sealed partial class MixedTypingRun
             "RAlt" => "Нащупайте правую клавишу Alt большим пальцем. Нажмите только её.",
             "RAlt+D" when rightAltMode == "alt" => "В адресную строку: правый Alt большим пальцем, D левым средним.",
             "RAlt+D" => "Правый Alt этой раскладки не подтверждён как обычный Alt. Выберите стандартную раскладку EN или RU.",
-            "Left" or "Right" or "Up" or "Down" when NavigationPractice.IsMode(Mode) =>
-                "Нажмите указанную стрелку — физическую или переназначенную в системе.",
+            string motion when NavigationPractice.IsMode(Mode) && NavigationPractice.IsMotion(motion) =>
+                NavigationPractice.Instruction(motion),
             _ => atom?.Command == true ? ShortcutCatalog.AltGuideNote(atom.Chord, rightAltMode) : ""
         };
         if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&

@@ -136,6 +136,17 @@ namespace TouchTypingStudio
                 }
                 return new IntPtr(1);
             }
+            // A navigation remapper installed before the lesson is later
+            // in the Windows hook chain. Let it replace these strokes before
+            // the editor consumes the original letters. Its extended arrow,
+            // Home and End events then follow the ordinary editor input path.
+            if (!extended && (vk == 0x14 || scan == 0x3a ||
+                scan == 0x24 || scan == 0x25 || scan == 0x26 ||
+                scan == 0x17 || scan == 0x16 || scan == 0x19))
+            {
+                IntPtr mapped = CallNextHookEx(handle, code, message, pointer);
+                if (mapped != IntPtr.Zero) return mapped;
+            }
             bool repeat = down && !held.Add(identity);
             if (!down) held.Remove(identity);
             if (vk < keys.Length) keys[vk] = down ? (byte)0x80 : (byte)0;

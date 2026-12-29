@@ -25,8 +25,13 @@ internal static class Program
             return;
         }
         var service = new PracticeService(args.Contains("--verify"));
+        bool firstLine = true;
         while (Console.ReadLine() is { } line)
         {
+            // A Windows .NET Framework parent can flush a UTF-8 preamble
+            // when it opens redirected stdin, before our first request.
+            if (firstLine && line.StartsWith('\uFEFF')) line = line[1..];
+            firstLine = false;
             try
             {
                 using var message = JsonDocument.Parse(line);

@@ -235,32 +235,42 @@ class TrueTypeWindow(NativeMixed):
             assert self.mode == "shortcuts"
 
     def native_navigation_modes(self):
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.activate_button(self.navigation_language_buttons["EN"])
         for mode in ("ShortsArrows", "ShortsNavigation"):
             yield from self.choose(mode, layout="EN")
             assert self.state.get("logicalNavigation")
             editing = mode == "ShortsNavigation"
             assert self.navigation_editor.get_mapped() == editing
             yield from self.landmark("navigation-" + mode + "-start")
-            completed = 0
-            arrows = set()
-            while completed < 12:
+            missing = {"Left", "Right", "Up", "Down", "Home", "End"}
+            captured_arrow = captured_edit = False
+            for _ in range(55):
                 old = self.state
                 key = old["expected"] if old["expectedKind"] == "command" else old["key"]
-                if key in ("Left", "Right", "Up", "Down"):
-                    arrows.add(key)
-                    if len(arrows) == 1:
-                        yield from self.landmark("navigation-" + mode + "-arrow")
+                if key in ("Left", "Right", "Up", "Down") and not captured_arrow:
+                    yield from self.landmark("navigation-" + mode + "-arrow")
+                    captured_arrow = True
                 yield from self.chord(key)
                 assert self.state["progressDone"] == old["progressDone"] + 1
+                missing.discard(key)
+                if editing and key in ("Home", "End"):
+                    cue = self.state["navigation"]
+                    line = cue["first" if cue["row"] == 0 else "second"]
+                    assert cue["column"] == (0 if key == "Home" else len(line))
                 if editing and key == "Backspace":
                     assert "│" in self.navigation_buffer.get_label()
-                    yield from self.landmark("navigation-edit-backspace")
-                completed += 1
-            assert arrows
+                    if not captured_edit:
+                        yield from self.landmark("navigation-edit-backspace")
+                        captured_edit = True
+                if not missing and (not editing or captured_edit):
+                    break
+            assert not missing and (not editing or captured_edit), (mode, missing, captured_edit)
             yield from self.chord("F10")
             assert self.result_kind == "typing"
             yield from self.chord("Alt+2")
-        print("PASS GTK short words/arrows and real navigation editing", flush=True)
+        print("PASS GTK short words, arrows, Home/End and real navigation editing", flush=True)
 
     def native_navigation_editor(self):
         yield from self.chord("Alt+2")

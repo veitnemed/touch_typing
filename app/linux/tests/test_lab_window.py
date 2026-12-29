@@ -810,21 +810,17 @@ class LabWindowTest(Studio):
         self.capture_widget_png(output / "navigation-wayland-layout-mismatch.png")
         yield from nav_switch(held=False, backwards=True)
         yield from wait_until(lambda: not view.nav_layout_hint.has_css_class("switch-needed") and view.editor.has_focus(), "original layout and editor recovered")
-        # First ready-document cursor goal leads to a short append. Perform
-        # actual vertical navigation and retain the whole prefilled document.
+        # Visit the previous line and return before moving to the beginning
+        # of the last line. This exercises both axes after the layout picker.
         target = view.state["navigationTarget"]["start"]
-        direction_seen = False
-        for _ in range(len(ready_document) + 2):
-            if view.state["navigationTarget"]["stage"] == 2:
-                break
-            file = view.state["files"][0]
-            current = file["caret"]
-            line = ready_document.count("\n", 0, current)
-            wanted = ready_document.count("\n", 0, target)
-            key = "Up" if line > wanted else "Down" if line < wanted else "Right" if current < target else "Left"
-            yield from chord(key)
-            direction_seen |= key in ("Up", "Down")
-        assert direction_seen and view.state["navigationTarget"]["stage"] == 2
+        assert target == ready_document.rfind("\n") + 1
+        yield from chord("Up")
+        assert view.state["files"][0]["caret"] < target
+        yield from chord("Down")
+        assert view.state["files"][0]["caret"] == len(ready_document)
+        yield from chord("Home")
+        assert view.state["files"][0]["caret"] == target
+        assert view.state["navigationTarget"]["stage"] == 2
         assert view.state["files"][0]["text"] == ready_document
         # Switch while the next operation really is typing, not just while
         # the editor is waiting for cursor movement.

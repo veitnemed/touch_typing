@@ -1,8 +1,10 @@
 """Exercise the shared course roster the GTK and WPF catalogs actually use."""
 import gzip
+import json
 import os
 from pathlib import Path
 import re
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -16,6 +18,23 @@ PREVIOUS_PRIMARY = {"Russian", "English", "WordsRU", "WordsEN", "Symbols", "Proj
 
 
 class CourseModes(unittest.TestCase):
+    def test_windows_utf8_preamble_on_first_request(self):
+        temp, env = self.temp_profile()
+        with temp, env:
+            engine = Engine(verify=True)
+            try:
+                command = engine.process.args
+            finally:
+                engine.close()
+            hello = b'{"command":"hello"}\n'
+            result = subprocess.run(command, input=b"\xef\xbb\xbf" + hello + hello,
+                                    stdout=subprocess.PIPE, timeout=15, check=True)
+            replies = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual(len(replies), 2)
+            for reply in replies:
+                self.assertTrue(reply["ok"], reply)
+                self.assertIn("typing-input-outcome", reply["value"]["capabilities"])
+
     def open_engine(self):
         self.engine = Engine(verify=True)
         return self.engine.call("configure", platform=self.platform, layout=self.layout,
@@ -66,7 +85,7 @@ class CourseModes(unittest.TestCase):
                         self.assertTrue(run["logicalNavigation"])
                         self.assertGreaterEqual(run["progressTotal"], 350)
                         self.assertLessEqual(run["progressTotal"], 550)
-                        arrows = dict.fromkeys(("Up", "Down", "Left", "Right"), 0)
+                        arrows = dict.fromkeys(("Up", "Down", "Left", "Right", "Home", "End"), 0)
                         first = run["expected"]
                         wrong = "Right" if first != "Right" else "Left"
                         miss = transitions("typing-physical", wrong, lambda op, **args:
@@ -77,6 +96,10 @@ class CourseModes(unittest.TestCase):
                             if old["expectedKind"] == "command":
                                 if old["expected"] in arrows:
                                     arrows[old["expected"]] += 1
+                                    if old["expected"] in ("Home", "End"):
+                                        direction = "влево" if old["expected"] == "Home" else "вправо"
+                                        self.assertIn(direction, old["expectedNote"])
+                                        self.assertEqual(old["expectedDisplay"], "⟦" + old["expected"] + "⟧")
                                 fake = self.engine.call("typing-key", text="x", layout=self.layout)
                                 self.assertEqual(fake["progressDone"], old["progressDone"])
                             run = self.advance(old)
@@ -90,6 +113,12 @@ class CourseModes(unittest.TestCase):
                                 elif old["expected"] in arrows:
                                     self.assertEqual((current["first"], current["second"]),
                                                      (previous["first"], previous["second"]))
+                                    if old["expected"] in ("Home", "End"):
+                                        line = "first" if previous["row"] == 0 else "second"
+                                        destination = 0 if old["expected"] == "Home" else len(previous[line])
+                                        self.assertEqual(current["row"], previous["row"])
+                                        self.assertNotEqual(previous["column"], destination)
+                                        self.assertEqual(current["column"], destination)
                         self.assertTrue(all(arrows.values()), arrows)
                         if mode == "ShortsArrows":
                             self.assertLessEqual(max(arrows.values()) - min(arrows.values()), 1)
@@ -391,8 +420,11 @@ class CourseModes(unittest.TestCase):
                         self.assertEqual(len(arts), len(set(arts)))
                         self.assertGreaterEqual(len(cat["lessons"]), 36)
                         self.assertGreaterEqual(len(cat["projects"]), 4)
+                        # StudioProfile uses the host OS for these defaults, even
+                        # when the test configures a different frontend.
+                        windows_defaults = os.name == "nt"
                         self.assertEqual((lib["showKeys"], lib["showHands"], lib["liveShowKeys"], lib["liveShowHands"]),
-                                         (False, False, False, False))
+                                         (windows_defaults, windows_defaults, False, False))
                         self.assertIsNone(cat["draft"])
                         first = self.start()
                         self.assertEqual((first["mode"], first["cycles"], first["timeLimit"], first["progressVisible"]),

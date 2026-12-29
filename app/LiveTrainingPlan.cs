@@ -50,13 +50,24 @@ namespace TouchTypingStudio
             var pad = card.Padding;
             card.MinHeight = 210;
             card.Padding = new Thickness(pad.Left, 48, pad.Right, pad.Bottom);
-            var pin = PinControl("typing", option.Value, option.Caption);
+            bool course = IsNavigationCourse(option.Value);
+            var pin = PinControl(course ? "navigation" : "typing", option.Value, option.Caption);
             pin.HorizontalAlignment = HorizontalAlignment.Left;
             pin.VerticalAlignment = VerticalAlignment.Top;
             pin.Margin = new Thickness(9, 7, 0, 0);
             ModeCard(pin, WarmPanel, WarmEdge);
             tile.Children.Add(pin);
-            tile.Children.Add(PracticeDifficulty(option));
+            if (course)
+            {
+                var badge = Label("20 задач · " + TypingPracticeLayout(), 13,
+                    SystemParameters.HighContrast ? SystemColors.WindowTextBrush : WarmAccent, true);
+                badge.HorizontalAlignment = HorizontalAlignment.Right;
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                badge.Margin = new Thickness(0, 17, 15, 0);
+                badge.IsHitTestVisible = false;
+                tile.Children.Add(badge);
+            }
+            else tile.Children.Add(PracticeDifficulty(option));
             return tile;
         }
 
@@ -211,7 +222,7 @@ namespace TouchTypingStudio
                 start.IsEnabled = ready;
                 AutomationProperties.SetName(start, "Начать " + title);
                 launch.Children.Add(start);
-                if (kind == "typing" && mode != "CodeAssist" && mode != "ShortsArrows" && mode != "ShortsNavigation")
+                if (kind == "typing" && mode != "CodeAssist" && !IsNavigationShorts(mode))
                     launch.Children.Add(PlanAction("True Type", "true-" + i, delegate {
                         plannedTyping = pin;
                         StartTypingAttempt(mode, level, volume, pin.I("seconds"), false, true);

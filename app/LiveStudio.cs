@@ -615,7 +615,7 @@ namespace TouchTypingStudio
             Action describe = delegate {
                 int index = Math.Max(0, typingCycles.SelectedIndex);
                 string mode = Get(typingSelect);
-                typingExamToggle.IsEnabled = mode != "CodeAssist" && mode != "ShortsArrows" && mode != "ShortsNavigation";
+                typingExamToggle.IsEnabled = mode != "CodeAssist" && !IsNavigationShorts(mode);
                 if (!typingExamToggle.IsEnabled) typingExamToggle.IsChecked = false;
                 if (index == 5 && typingExamToggle.IsChecked == true) index = 0;
                 settingsTitle.Text = "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
@@ -678,14 +678,25 @@ namespace TouchTypingStudio
             {
                 var option = item;
                 var entry = new TypingRow { Mode = option.Value, Name = TypingPracticeName(option) };
-                var control = ArcadeCard(delegate { typingSelect.SelectedItem = option; StartTyping(); });
+                bool course = IsNavigationCourse(entry.Mode);
+                var control = ArcadeCard(delegate
+                {
+                    if (course) StartNavigationLesson(entry.Mode);
+                    else { typingSelect.SelectedItem = option; StartTyping(); }
+                });
                 entry.Button = control;
                 AutomationProperties.SetAutomationId(control, "TypingRow-" + entry.Mode);
                 control.MinHeight = 131;
                 control.Padding = new Thickness(15, 14, 15, 13);
                 var heading = ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode), WarmAccent, titleColor: MenuCaption);
-                control.Content = TypingCardFace(heading, entry, false, true);
-                control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
+                string description = NavigationDescription(entry.Mode);
+                if (description.Length > 0) AutomationProperties.SetHelpText(control, description);
+                control.Content = TypingCardFace(heading, entry, false, !course && !IsNavigationShorts(entry.Mode));
+                control.GotKeyboardFocus += delegate
+                {
+                    if (!course) typingSelect.SelectedItem = option;
+                    beginControl = control;
+                };
                 var tile = TypingCardWithMode(control, option, true);
                 grid.Children.Add(WithPlanControls(tile, option));
                 typingRows.Add(entry);
@@ -720,9 +731,12 @@ namespace TouchTypingStudio
                 {
                     var card = (FrameworkElement)grid.Children[i];
                     if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    double gap = 12;
-                    card.Margin = new Thickness(0, 0, i % columns != columns - 1 ? gap : 0, gap);
-                    Grid.SetColumn(card, i % columns);
+                    // Share each gutter between neighboring cells so the last
+                    // card has the same usable width as the first one.
+                    const double gap = 12;
+                    int column = i % columns;
+                    card.Margin = new Thickness(gap * column / columns, 0, gap * (columns - column - 1) / columns, gap);
+                    Grid.SetColumn(card, column);
                     Grid.SetRow(card, i / columns);
                 }
             };
@@ -741,7 +755,7 @@ namespace TouchTypingStudio
             if (typingRows.Count == 0) return;
             var selected = Tuple.Create(Math.Max(0, typingLevel.SelectedIndex), Math.Max(0, typingCycles.SelectedIndex),
                 Math.Max(0, typingTime.SelectedIndex));
-            var recordGroups = new Dictionary<Tuple<int, int, int>, Data>();
+            var recordGroups = new Dictionary<Tuple<int, int, int, string>, Data>();
             string layout = CurrentLayout(), selectedMode = Get(typingSelect);
             var timerSeconds = new[] { 0, 60, 180, 300, 600, 30 };
             foreach (var row in typingRows)
@@ -754,15 +768,18 @@ namespace TouchTypingStudio
                         Math.Max(0, Math.Min(5, stored.I("length"))),
                         Math.Max(0, Math.Min(timerSeconds.Length - 1, stored.I("timer"))));
                 }
+                var conditions = Tuple.Create(options.Item1, options.Item2, options.Item3,
+                    IsNavigationShorts(row.Mode) ? TypingPracticeLayout() : layout);
                 Data records;
-                if (!recordGroups.TryGetValue(options, out records))
+                if (!recordGroups.TryGetValue(conditions, out records))
                 {
                     int volume = options.Item2;
                     records = Request("typing-records", "level", options.Item1, "cycles", volume == 5 ? 0 : volume + 1,
-                        "infinite", volume == 5, "seconds", timerSeconds[options.Item3], "layout", layout, "courseOverview", true);
-                    recordGroups.Add(options, records);
+                        "infinite", volume == 5, "seconds", timerSeconds[options.Item3], "layout", conditions.Item4, "courseOverview", true);
+                    recordGroups.Add(conditions, records);
                 }
-                var record = records.D(row.Mode);
+                var record = row.Mode == "navigation-text" ? library.D("navigationBest") :
+                    row.Mode == "navigation-switch" ? library.D("navigationSwitchBest") : records.D(row.Mode);
                 bool known = record.D("accuracy").Exists;
                 bool hasTime = record.D("seconds").Exists;
                 if (row.Metrics != null) row.Metrics.Visibility = known || hasTime ? Visibility.Visible : Visibility.Collapsed;
@@ -773,7 +790,8 @@ namespace TouchTypingStudio
                 row.Accuracy.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
                     !known ? ReferenceMuted : row.RoundProgress != null ? ReferenceText :
                     row.Band == "green" ? WarmGoodInk : row.Band == "red" ? WarmRetryInk : WarmAccent;
-                row.Accuracy.Text = known ? record.S("accuracyLabel") : "";
+                row.Accuracy.Text = !known ? "" : IsNavigationCourse(row.Mode) ?
+                    OutcomeAccuracy(record.N("accuracy")) : record.S("accuracyLabel");
                 row.Accuracy.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
                 int secs = (int)record.N("seconds");
                 row.Seconds.Text = hasTime ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "";
@@ -782,6 +800,8 @@ namespace TouchTypingStudio
                 string guidance = row.Mode == "Bilingual" || row.Mode == "BilingualDigits"
                     ? " После точки и пробела меняйте раскладку для следующего предложения." : "";
                 if (row.Mode == "BilingualDigits") guidance += " Набирайте также числа и запятые.";
+                string navigation = NavigationDescription(row.Mode);
+                if (navigation.Length > 0) guidance = " " + navigation;
                 string note = row.Name + "." + guidance + (known ? " Лучшая точность: " + row.Accuracy.Text + "." : "") +
                     (hasTime ? " Активное время этой попытки: " + row.Seconds.Text + "." : "") +
                     (!known && !hasTime ? " Нет завершённых сопоставимых попыток." : "") +
@@ -889,7 +909,7 @@ namespace TouchTypingStudio
             bool trueType = false, string editorButton = null, double editorScroll = 0, string repeatSource = "")
         {
             if (IsShortcutTypingMode(mode) || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
-            if (mode == "CodeAssist" || mode == "ShortsArrows" || mode == "ShortsNavigation") examMode = trueType = false;
+            if (mode == "CodeAssist" || IsNavigationShorts(mode)) examMode = trueType = false;
             var origin = center.Content as ScrollViewer;
             bool rememberOrigin = repeatSource.Length == 0 && (editorButton != null || origin != null);
             string originPage = editorButton == null ? page : EditorPage;
@@ -902,7 +922,8 @@ namespace TouchTypingStudio
             const string command = "typing-start";
             var fields = EngineFields(command, "repeatSource", repeatSource, "cycles", volume == 5 ? 0 : volume + 1,
                 "infinite", volume == 5, "mode", mode, "level", level,
-                "round", -1, "seconds", seconds, "layout", pin == null ? CurrentLayout() : pin.S("layout"), "examMode", examMode, "trueType", trueType,
+                "round", -1, "seconds", seconds, "layout", pin != null ? pin.S("layout") :
+                    IsNavigationShorts(mode) ? TypingPracticeLayout() : CurrentLayout(), "examMode", examMode, "trueType", trueType,
                 "codeLibrary", pin != null && mode == "CodeAssist" ? pin.S("codeLibrary") : library.S("typingCodeLibrary", "python"));
             typingSession.Start(engine, command, fields, answer =>
             {
@@ -2225,6 +2246,11 @@ namespace TouchTypingStudio
             bool consume = down && key != "NumLock" && key != "CapsLock" && key != "ScrollLock" &&
                 pressed.Any(held => held == "LCtrl" || held == "RCtrl" || held == "LAlt" || held == "RAlt" ||
                                     held == "LSuper" || held == "RSuper");
+            // The engine owns movement in the short navigation exercises.
+            // Do not also move WPF focus or scroll the surrounding page.
+            if (down && state.B("logicalNavigation") &&
+                (key == "Left" || key == "Right" || key == "Down" || key == "Up" || key == "Home" || key == "End"))
+                consume = true;
             if (down && !IsModifier(key)) typingSuppressText = consume;
             return consume;
         }

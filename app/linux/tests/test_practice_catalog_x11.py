@@ -183,6 +183,7 @@ class PracticeCatalogWindow(NativeMixed):
         assert self.practice_layout() == "EN"
         assert self.navigation_language_buttons["EN"].get_mapped()
         assert self.navigation_language_buttons["EN"].get_active()
+        assert [badge.get_label() for badge in self.navigation_badges] == ["20 задач · EN"] * 2
         assert self.typing_pick.get_parent() is None
         assert "WordsEN" in self.typing_indexes and "WordsEN" not in self.typing_rows
         assert not any(mode.startswith(("project:", "set:")) for mode in self.typing_rows)
@@ -200,6 +201,7 @@ class PracticeCatalogWindow(NativeMixed):
         assert self.practice_layout() == "RU"
         assert self.navigation_text_card.get_parent().get_parent() is grid
         assert self.navigation_switch_card.get_parent().get_parent() is grid
+        assert [badge.get_label() for badge in self.navigation_badges] == ["20 задач · RU"] * 2
         assert "<TypingPracticeLayout>RU</TypingPracticeLayout>" in profile.read_text()
         yield from self.select(self.typing_catalog_tabs["exams"])
         yield from self.select(self.typing_catalog_tabs["EN"])
@@ -212,6 +214,14 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.select(self.typing_catalog_tabs["free"])
         self.expect_reading_layout("RU")
         yield from self.landmark("275-practice-ru")
+
+        # All four navigation cards share the practice language even if the
+        # first interaction happens on a keyboard with the other layout.
+        yield from self.os_layout("EN")
+        for mode in ("ShortsArrows", "ShortsNavigation"):
+            yield from self.start_card(mode)
+            assert self.state["wantedLayout"] == "RU"
+            yield from self.return_from_card(mode)
 
         yield from self.os_layout("RU")
         mode = "lesson:reading-ru-longwords"

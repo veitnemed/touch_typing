@@ -1648,7 +1648,37 @@ internal static partial class LiveUiSmoke
         throw new InvalidOperationException("The count call failed to generate a matching closer.");
     }
 
-    private static void CheckCuratedPractice(bool hasLongWordPractice)
+    private static void CheckNavigationCards()
+    {
+        RevealTypingCatalogItem("TypingNavigation-EN", true);
+        Check(Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана",
+            "navigation follows the Practice language");
+        Invoke("TypingNavigation-RU");
+        Until(delegate { return Find("TypingPractice-RU").Current.ItemStatus == "Выбрана"; },
+            "navigation selector also changes the reading language");
+        double width = 0, height = 0;
+        foreach (var mode in new[] { "ShortsArrows", "ShortsNavigation", "navigation-text", "navigation-switch" })
+        {
+            string id = "TypingRow-" + mode;
+            RevealTypingCatalogItem(id, true);
+            var card = Find(id).Current;
+            var bounds = card.BoundingRectangle;
+            var pin = Find("Pin-" + (mode.StartsWith("navigation-") ? "navigation-" : "typing-") + mode);
+            Check(card.ControlType == ControlType.Button && card.IsKeyboardFocusable &&
+                  !String.IsNullOrEmpty(card.HelpText) && !Exists("TypingTrueType-" + mode),
+                "accessible navigation card without an unsupported True Type button: " + mode);
+            Check(bounds.Contains(pin.Current.BoundingRectangle), "independent pin inside " + mode);
+            if (width == 0) { width = bounds.Width; height = bounds.Height; }
+            Check(Math.Abs(bounds.Width - width) <= 3 && Math.Abs(bounds.Height - height) <= 3,
+                "navigation cards have equal size within pixel rounding: " + mode);
+        }
+        RevealTypingCatalogItem("TypingPractice-EN", true);
+        Invoke("TypingPractice-EN");
+        Until(delegate { return Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана"; },
+            "top language selector restores English for navigation");
+    }
+
+    private static void CheckCuratedPractice(bool hasLongWordPractice, bool hasNavigationCards)
     {
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course language selector is ready");
@@ -1667,6 +1697,7 @@ internal static partial class LiveUiSmoke
         if (hasLongWordPractice)
             Check(Exists("TypingRow-lesson:reading-en-longwords") && Exists("TypingTrueType-lesson:reading-en-longwords") &&
                 !Exists("TypingRow-lesson:reading-ru-longwords"), "English Practice offers its connected long-word text and True Type");
+        if (hasNavigationCards) CheckNavigationCards();
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course restores its language selector");
         Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
@@ -3245,7 +3276,8 @@ internal static partial class LiveUiSmoke
                 applicationVersion >= new Version(3, 4, 13));
             if (applicationVersion >= new Version(2, 7, 3))
                 CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
-            if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9));
+            if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9),
+                applicationVersion >= new Version(3, 5, 9));
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

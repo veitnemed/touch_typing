@@ -85,6 +85,6 @@
 
 Настройка действует только на указанные кнопки основного окна Набирашки в Windows и на Ubuntu (X11 и Wayland). Она не запрещает двойной щелчок по фону заголовка, не перехватывает панель задач, док и значки рабочего стола и не меняет окна других приложений или окна с системным оформлением.
 
-[Руководство](app/README.md) · [Что нового в 3.2.10](app/docs/releases/v3.2.10.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 3.5.9](app/docs/releases/v3.5.9.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 [Разработка из исходников](app/CONTRIBUTING.md) · [Исторические архивы](app/docs/HISTORICAL_ARCHIVES.md)

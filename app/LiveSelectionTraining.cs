@@ -140,7 +140,7 @@ namespace TouchTypingStudio
                 if (selectionRunning) { SetNotice("Не удалось открыть тренировку. Текущий результат сохранён на экране."); return; }
                 if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
             }
-            var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds,
+            var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", IsNavigationCourse(id) ? 0 : livePracticeSeconds,
                 "nativeLayout", KnownNativeLessonLayout(KeyboardLayout(0)) ?? "" };
             if (id == "navigation-text" || id == "navigation-switch")
             {
@@ -501,7 +501,7 @@ namespace TouchTypingStudio
             else if (selectionLessonId == "navigation-text" || selectionLessonId == "navigation-switch")
             {
                 if (navigationFromPlan) ShowPage(PlanPage);
-                else { typingCatalogSection = "free"; ShowPage(TypingPage); }
+                else { typingCatalogSection = "free"; ReturnToPracticeCatalog(); }
                 navigationFromPlan = false;
             }
             else OpenSelectionCatalog();
@@ -606,6 +606,7 @@ namespace TouchTypingStudio
             bool problemsOpen = problems.Exists && problems.B("open");
             bool editorFocused = !problemsOpen || problems.S("focus") != "problems";
             bool githubProblems = problems.Exists;
+            bool navigationCourse = IsNavigationCourse(selectionLessonId);
             var editor = new Grid { Background = Ui.Brush("#0D1117") };
             var explorerColumn = new ColumnDefinition { Width = new GridLength(154) };
             editor.ColumnDefinitions.Add(explorerColumn); editor.ColumnDefinitions.Add(new ColumnDefinition());
@@ -662,7 +663,13 @@ namespace TouchTypingStudio
                 explorer.Children.Add(row);
             }
             Grid.SetRow(explorer, 1); editor.Children.Add(explorer);
-            Action fitExplorer = delegate { explorerColumn.Width = new GridLength(editor.ActualWidth >= 620 ? 154 : 0); };
+            if (navigationCourse)
+            {
+                // This is a single practice document. Give its text the full
+                // width even on a compact, scaled desktop.
+                explorer.Visibility = tabScroll.Visibility = Visibility.Collapsed;
+            }
+            Action fitExplorer = delegate { explorerColumn.Width = new GridLength(!navigationCourse && editor.ActualWidth >= 620 ? 154 : 0); };
             editor.Loaded += delegate { fitExplorer(); }; editor.SizeChanged += delegate { fitExplorer(); };
             var codeViews = new SelectionWorkspaceGrid();
             AutomationProperties.SetAutomationId(codeViews, "SelectionWorkspace");
@@ -675,7 +682,9 @@ namespace TouchTypingStudio
             }
             else if (activeFile >= 0 && activeFile < files.Length)
             {
-                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), true, githubProblems);
+                var target = selectionState.D("navigationTarget");
+                int goalCaret = navigationCourse && target.S("kind") == "cursor" ? target.I("start", -1) : -1;
+                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), true, githubProblems, goalCaret);
                 var scroll = new ScrollViewer { Content = surface, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Focusable = false };
                 surface.HorizontalAlignment = HorizontalAlignment.Left; surface.VerticalAlignment = VerticalAlignment.Top;
                 AutomationProperties.SetAutomationId(scroll, "SelectionEditor");
@@ -783,7 +792,7 @@ namespace TouchTypingStudio
             var root = Stack(); root.MaxWidth = 510; root.VerticalAlignment = VerticalAlignment.Center;
             root.Children.Add(TerminalHeading("Пауза"));
             bool navigation = selectionLessonId == "navigation-switch" || selectionLessonId == "navigation-text";
-            string help = navigation ? (selectionState.D("navigation").B("exam") ? "Экзамен без подсказок" : "F1 — подсказка, если доступна") :
+            string help = navigation ? (selectionState.D("navigationTarget").B("exam") ? "Экзамен без подсказок" : "F1 — подсказка, если доступна") :
                 "F1 — подсказка · F7 — показать действие";
             var intro = ReferenceLabel(help + "\nТренировка сохранена до возвращения.", 16, ReferenceMuted, false); intro.Margin = new Thickness(0, 10, 0, 20); root.Children.Add(intro);
             var resume = ActionButton("Продолжить", ResumeSelection); AutomationProperties.SetAutomationId(resume, "SelectionResume"); root.Children.Add(resume);
@@ -1217,8 +1226,12 @@ namespace TouchTypingStudio
         internal double CaretY { get; private set; }
         internal double CaretX { get; private set; }
         internal double FocusY { get; private set; }
-        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false, bool hasEditorFocus = true, string fileName = "", bool githubTheme = false, bool githubProblems = false)
+        private readonly int goalCaret;
+        private readonly bool plainText;
+        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false, bool hasEditorFocus = true, string fileName = "", bool githubTheme = false, bool githubProblems = false, int goalCaret = -1)
         {
+            this.goalCaret = goalCaret;
+            plainText = fileName == "navigation.txt";
             editorFocused = hasEditorFocus; this.githubTheme = githubTheme; this.githubProblems = githubProblems;
             text = content ?? ""; preview = isPreview; assembly = isAssembly; assemblySource = isAssemblySource; focusStart = targetStart; focusEnd = targetEnd; anchor = Math.Max(0, Math.Min(text.Length, start)); caret = Math.Max(0, Math.Min(text.Length, end)); lines = text.Split('\n');
             Width = Math.Max(500, Gutter + lines.Max(x => x.Length) * 11 + 40); Height = Math.Max(200, 20 + lines.Length * LineHeight);
@@ -1228,7 +1241,7 @@ namespace TouchTypingStudio
             CaretX = Gutter + (caret - lineStart - 1) * DrawText("M", Brushes.White, 1).WidthIncludingTrailingWhitespace;
             if (!preview) {
                 AutomationProperties.SetAutomationId(this, "SelectionCodeSurface");
-                AutomationProperties.SetName(this, "Редактор " + (fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python") + ", каретка " + caret + ", выделение от " + anchor + " до " + caret);
+                AutomationProperties.SetName(this, "Редактор " + (plainText ? "текста" : fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python") + ", каретка " + caret + ", выделение от " + anchor + " до " + caret);
                 AutomationProperties.SetItemStatus(this, editorFocused ? "Фокус в редакторе" : "Фокус в панели проблем");
             }
         }
@@ -1259,12 +1272,21 @@ namespace TouchTypingStudio
                 if (!preview && high > offset + line.Length && low <= offset + line.Length && row + 1 < lines.Length) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + line.Length * charWidth, y, charWidth * .6, LineHeight));
                 string displayLine = assembly ? line.Replace("░░░░░", "[···]") : line;
                 dc.DrawText(DrawText(displayLine, Ui.Brush(preview ? "#9299A1" : githubTheme ? "#C9D1D9" : "#D4D4D4"), dpi), new Point(Gutter, y));
-                foreach (Match m in preview ? new Match[0] : Token.Matches(displayLine).Cast<Match>())
+                foreach (Match m in preview || plainText ? new Match[0] : Token.Matches(displayLine).Cast<Match>())
                 {
                     string v = m.Value; Brush color = Ui.Brush(v.StartsWith("#") ? (githubTheme ? "#8B949E" : "#6A9955") : v.StartsWith("\"") || v.StartsWith("'") ? (githubTheme ? "#A5D6FF" : "#CE9178") : char.IsDigit(v[0]) ? (githubTheme ? "#79C0FF" : "#B5CEA8") : (githubTheme ? "#FF7B72" : "#C586C0"));
                     dc.DrawText(DrawText(v, color, dpi), new Point(Gutter + m.Index * charWidth, y));
                 }
-                if (!preview && !githubProblems && focusStart >= 0 && fb > fa)
+                // A caret target is a gap, including after the very last
+                // character. Underlining that character suggests a selection.
+                if (!preview && goalCaret >= offset && goalCaret <= offset + line.Length)
+                {
+                    double x = Gutter + (goalCaret - offset) * charWidth;
+                    var targetBrush = Ui.Brush("#FFD479");
+                    dc.DrawRectangle(targetBrush, null, new Rect(x - 1, y + 2, 2, LineHeight - 4));
+                    dc.DrawRectangle(targetBrush, null, new Rect(x - 4, y + LineHeight - 3, 8, 3));
+                }
+                if (!preview && goalCaret < 0 && !githubProblems && focusStart >= 0 && fb > fa)
                 {
                     double begin = Gutter + (fa - offset) * charWidth, end = Gutter + (fb - offset) * charWidth;
                     dc.DrawLine(new Pen(Ui.Brush("#D7BA7D"), 1.5), new Point(begin, y + LineHeight - 2), new Point(end, y + LineHeight - 2));

@@ -165,6 +165,15 @@ class SelectionTests(EditorCase):
         s = self.engine.call("selection-start", id="navigation-text", seed=13)
         for _ in range(20):
             done = s["solved"]
+            if done in (0, 1, 6, 7):
+                direction = "вправо" if done in (0, 7) else "влево"
+                self.assertIn(direction, s["task"])
+                key, count = {0: ("Right", 3), 1: ("Left", 4), 6: ("Home", 1), 7: ("End", 1)}[done]
+                for _ in range(count):
+                    self.assertEqual(s["solved"], done)
+                    s = self.tap(key)
+                self.assertEqual(s["solved"], done + 1)
+                continue
             if done in (5, 12, 13):
                 expected = {5: ("Ctrl+Right", "Ctrl+Right", "Right"),
                             12: ("Down", "Ctrl+Right", "Right"),
@@ -307,7 +316,29 @@ class SelectionTests(EditorCase):
                     s = self.engine.call("selection-state")
                     self.assertEqual(s["seconds"], before)
                     self.assertTrue(s["waitingForInput"])
-                if kind == "cursor":
+                if i in (0, 6):
+                    file = s["files"][0]
+                    at = file["caret"]
+                    self.assertEqual((kind, a), ("cursor", b))
+                    if i == 0:
+                        self.assertIn("влево", s["task"])
+                        self.assertIn("Начало строки", s["hint"])
+                        self.assertIn("Caps + U", s["hint"])
+                        self.assertLess(a, at)
+                        self.assertEqual(a, document.rfind("\n", 0, at) + 1)
+                        self.assertEqual((file["focusStart"], file["focusEnd"]), (a, a + 1))
+                    else:
+                        self.assertIn("вправо", s["task"])
+                        self.assertIn("Конец строки", s["hint"])
+                        self.assertIn("Caps + P", s["hint"])
+                        self.assertGreater(a, at)
+                        self.assertEqual(a, document.index("\n", at))
+                        self.assertEqual((file["focusStart"], file["focusEnd"]), (a - 1, a))
+                    # Check direct line-boundary commands and individual arrows in both languages.
+                    s = self.tap("Home" if i == 0 else "End") if seed % 4 < 2 else move(s, a, i)
+                    self.assertEqual(s["navigationTarget"]["stage"], 2)
+                    self.assertEqual(s["files"][0]["caret"], a)
+                elif kind == "cursor":
                     s = move(s, a, i)
                 elif kind == "selection":
                     if i % 2:

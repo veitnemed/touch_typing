@@ -54,7 +54,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     ];
 
     private static readonly EditorLesson NavigationLesson =
-        Workshop(NavigationTextProject.LessonId, "Навигация и редактирование текста", "Курсор, выделение и исправление текста с навигационным слоем Caps Lock.", "Caps + IJKL · RT · FG · UO",
+        Workshop(NavigationTextProject.LessonId, "Навигация и редактирование текста", "Курсор, выделение и исправление текста. Используйте стрелки, Home и End или настроенные сочетания.", "← ↑ ↓ → · Home · End",
             "Навигация проверена", "20 целей выполнены; экзамен пройден без подсказок.",
             new(EditorExercise.Navigation, "Навигация по тексту", LiveSkillMap.Text, LiveSkillMap.Select));
 

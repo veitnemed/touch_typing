@@ -216,7 +216,8 @@ namespace TouchTypingStudio
         {
             selectionPracticeStatus = null;
             var practice = selectionState.D("practice");
-            bool editor = UsesEditorStatus;
+            bool navigation = IsNavigationCourse(selectionLessonId);
+            bool editor = UsesEditorStatus && !navigation;
             int row = editor ? frame.RowDefinitions.Count : 0;
             if (!editor)
                 foreach (UIElement child in frame.Children) Grid.SetRow(child, Grid.GetRow(child) + 1);
@@ -253,13 +254,30 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(selectionPracticeStatus, "LivePracticeStatus");
                 DockPanel.SetDock(selectionPracticeStatus, Dock.Right); line.Children.Add(selectionPracticeStatus);
             }
-            else if (editor && selectionState.I("total") > 0)
+            else if ((editor || navigation) && selectionState.I("total") > 0)
             {
                 var count = ExpressText(selectionState.I("solved") + "/" + selectionState.I("total"), 12, "#c9d1d9");
+                count.Margin = new Thickness(0, 0, 12, 0);
                 DockPanel.SetDock(count, Dock.Right); line.Children.Add(count);
             }
             if (editor) AddEditorContext(line);
             string instruction = selectionState.S("task");
+            if (navigation)
+            {
+                var target = selectionState.D("navigationTarget");
+                if (target.S("kind") == "typing")
+                {
+                    var document = selectionState.Items("files").FirstOrDefault();
+                    string remaining = target.S("typingRemaining");
+                    bool atEnd = document != null && document.I("anchor") == document.I("caret") &&
+                        document.I("caret") == document.S("text").Length;
+                    if (!atEnd) instruction = "Перейдите в конец документа, чтобы продолжить набор.";
+                    else if (remaining.StartsWith("\n", StringComparison.Ordinal))
+                        instruction = "Начните новую строку и напечатайте «" + remaining.Substring(1) + "»";
+                    else if (remaining.Length > 0)
+                        instruction = "Допечатайте «" + remaining + "»";
+                }
+            }
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("objective");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("hint");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.D("cue").S("focus");

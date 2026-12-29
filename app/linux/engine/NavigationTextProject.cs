@@ -92,15 +92,15 @@ internal sealed class NavigationTextProject : EditorProject
         goals = phase switch
         {
             0 => [
-                Cursor(line, 0, 3, "Поставьте курсор перед отмеченным символом.", "right"),
-                Cursor(line, 5, 1, "Вернитесь к отмеченному символу.", "left"),
+                Cursor(line, 0, 3, "Перейдите вправо на три символа до отметки.", "right"),
+                Cursor(line, 5, 1, "Перейдите влево на четыре символа до отметки.", "left"),
                 Cursor(multi, 2, line.Length + 3, "Перейдите на вторую строку к отметке.", "down"),
                 Cursor(multi, line.Length + 3, 2, "Вернитесь на первую строку к отметке.", "up")],
             1 => [
                 Cursor(line, line.Length, second, "Перейдите к началу второго слова.", "word-left"),
                 Cursor(line, 0, third, "Перейдите к началу последнего слова.", "word-right,word-right,right"),
-                Cursor(multi, 3, 0, "Перейдите в начало первой строки.", "home"),
-                Cursor(multi, line.Length + 3, line.Length + 1 + line2.Length, "Перейдите в конец второй строки.", "end")],
+                Cursor(multi, 3, 0, "Перейдите влево до начала первой строки.", "home"),
+                Cursor(multi, line.Length + 3, line.Length + 1 + line2.Length, "Перейдите вправо до конца второй строки.", "end")],
             2 => [
                 Select(line, 0, 0, 2, "Выделите только отмеченные два символа.", "select-char-right"),
                 Select(line, 5, 3, 5, "Выделите отмеченные символы слева.", "select-char-left"),
@@ -160,18 +160,18 @@ internal sealed class NavigationTextProject : EditorProject
             prefix = string.Join("\n", (russian ? ru : en).Select(row => row[random.Next(row.Length)]));
         }
 
-        // Every target is a known word on a row. Distinct neighboring rows
-        // encourage Up/Down in both directions. The first cursor task starts
-        // one row above the end, and appending returns to the end of the file.
+        // The two guided cursor tasks stay on the current line: first move
+        // to its start, then to its end after replacing a word. Other targets
+        // exercise Up/Down, and appending returns to the end of the file.
         // Later tasks can edit words from the actual earlier additions.
         (int Row, GoalKind Kind, string Old, string New, string Tail)[] enPlan = [
-            (7, GoalKind.Cursor, null, null, "\nStatus: draft."),
+            (8, GoalKind.Cursor, null, null, "\nStatus: draft."),
             (8, GoalKind.Text, "small", "large", ""),
             (7, GoalKind.Selection, null, null, ""),
             (6, GoalKind.Text, "first", "last", ""),
             (5, GoalKind.Text, "old", "new", ""),
             (6, GoalKind.Text, "preliminary", "final", ""),
-            (7, GoalKind.Cursor, null, null, "\nCopy: local."),
+            (6, GoalKind.Cursor, null, null, "\nCopy: local."),
             (8, GoalKind.Text, "brief", "detailed", ""),
             (7, GoalKind.Text, "internal", "public", ""),
             (8, GoalKind.Selection, null, null, "\nReview: pending."),
@@ -187,13 +187,13 @@ internal sealed class NavigationTextProject : EditorProject
             (12, GoalKind.Text, "morning", "evening", "")
         ];
         (int Row, GoalKind Kind, string Old, string New, string Tail)[] ruPlan = [
-            (7, GoalKind.Cursor, null, null, "\nСтатус: черновик."),
+            (8, GoalKind.Cursor, null, null, "\nСтатус: черновик."),
             (8, GoalKind.Text, "малый", "большой", ""),
             (7, GoalKind.Selection, null, null, ""),
             (6, GoalKind.Text, "первую", "последнюю", ""),
             (5, GoalKind.Text, "старый", "новый", ""),
             (6, GoalKind.Text, "предварительные", "итоговые", ""),
-            (7, GoalKind.Cursor, null, null, "\nКопия: личная."),
+            (6, GoalKind.Cursor, null, null, "\nКопия: личная."),
             (8, GoalKind.Text, "краткий", "подробный", ""),
             (7, GoalKind.Text, "внутренний", "публичный", ""),
             (8, GoalKind.Selection, null, null, "\nПроверка: начата."),
@@ -217,6 +217,17 @@ internal sealed class NavigationTextProject : EditorProject
             var rows = text.Split('\n');
             string row = rows[item.Row];
             int rowStart = rows.Take(item.Row).Sum(value => value.Length + 1);
+            if (item.Kind == GoalKind.Cursor && phase < 2)
+            {
+                string motion = phase == 0 ? "Home" : "End";
+                int target = motion == "Home" ? rowStart : rowStart + row.Length;
+                var boundary = new Goal(text, text.Length, target, target, GoalKind.Cursor,
+                    NavigationPractice.Instruction(motion) + ".", motion.ToLowerInvariant(),
+                    Tail: item.Tail, Prefix: text);
+                deck.Add(boundary);
+                prefix = EndDocument(boundary);
+                continue;
+            }
             string old = item.Old;
             if (old == null)
             {
@@ -233,7 +244,7 @@ internal sealed class NavigationTextProject : EditorProject
                 _ => "Замените отмеченное слово на «" + item.New + "». Enter — проверить."
             };
             string result = item.Kind == GoalKind.Text ? text[..a] + item.New + text[b..] : null;
-            string hint = phase < 2 ? item.Kind == GoalKind.Cursor ? "up,down,word-left,word-right" : "up,down,select-right" : "";
+            string hint = phase < 2 ? "up,down,select-right" : "";
             var goal = new Goal(text, text.Length, a, item.Kind == GoalKind.Cursor ? a : b,
                 item.Kind, task, hint, result, false, item.Tail, text);
             deck.Add(goal);
@@ -245,8 +256,7 @@ internal sealed class NavigationTextProject : EditorProject
     private void MarkMixedTarget()
     {
         mixedStage = 1;
-        var g = GoalNow;
-        Current.Mark(g.Start, g.Kind == GoalKind.Cursor ? g.Start + 1 : g.End);
+        MarkTarget();
         ClearFeedback();
     }
 
@@ -276,6 +286,12 @@ internal sealed class NavigationTextProject : EditorProject
         }
         Files = [new AssemblyDocument(g.Python ? "navigation.py" : "navigation.txt", g.Text)];
         Current.Place(g.Initial);
+        MarkTarget();
+    }
+
+    private void MarkTarget()
+    {
+        var g = GoalNow;
         // For a cursor at EOL, highlight the last visible character; the
         // task explicitly requires EOL, not the character before it.
         int a = g.Start, b = g.End;

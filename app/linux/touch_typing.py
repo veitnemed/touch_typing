@@ -106,7 +106,11 @@ MOUSE_RESTRICTIONS = (
 )
 MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
-NAVIGATION_TYPING_MODES = {"ShortsArrows", "ShortsNavigation"}
+NAVIGATION_TYPING_HELP = {
+    "ShortsArrows": "Печатайте слова и нажимайте стрелки, Home и End.",
+    "ShortsNavigation": "Перемещайте курсор между строками и исправляйте буквы.",
+}
+NAVIGATION_TYPING_MODES = frozenset(NAVIGATION_TYPING_HELP)
 NAVIGATION_COURSES = {
     "navigation-text": ("Навигация и редактирование текста", "a│bc", "navigationBest", "20 задач на курсор, выделение и редактирование. Итоговый экзамен."),
     "navigation-switch": ("Переключение: правки и навигация", "Aa ↔", "navigationSwitchBest", "Готовый связный текст: 14 осмысленных замен, навигация, выделение и короткие дополнения. 20 задач."),
@@ -2220,7 +2224,7 @@ class Studio(Gtk.Application):
         if kind == "typing":
             # These generators start on the active keyboard, regardless of the reading filter.
             layout = self.practice_layout()
-            if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits", "ShortsArrows", "ShortsNavigation"):
+            if mode in ("Bilingual", "BilingualDigits", "BilingualSymbols", "Digits", "TopRow", "WordsDigits"):
                 layout = self.native_layout() or self.sources.guess(self.layout)
             options.update(layout=layout, exam=mode not in NAVIGATION_TYPING_MODES and self.typing_exam_toggle.get_active())
         elif kind == "navigation":
@@ -4972,6 +4976,7 @@ class Studio(Gtk.Application):
         self.practice_languages, self.practice_language_buttons = self.make_typing_language_switch("Раскладка практики")
         self.practice_languages.add_css_class("practice-filter")
         self.navigation_language_buttons = {}
+        self.navigation_badges = []
         heading = catalog_heading("Печать", tabs)
         self.typing_heading = heading.get_first_child()
         self.typing_prep.append(heading)
@@ -5439,6 +5444,7 @@ class Studio(Gtk.Application):
             if updated and not self.engine.storage_error:
                 self.library = updated
             self.show_typing_section("free")
+            self.refresh_typing_records()
         elif self.typing_section == "exams" and self.exam_levels.get_child_by_name(language):
             self.exam_levels.set_visible_child_name(language)
             self.show_typing_section("exams")
@@ -5509,6 +5515,8 @@ class Studio(Gtk.Application):
         self.practice_languages.set_visible(practice)
         if practice:
             self.practice_readings.set_visible_child_name(practice_language)
+            for badge in self.navigation_badges:
+                badge.set_label("20 задач · " + practice_language)
         language = self.exam_levels.get_visible_child_name() if exam_catalog else section if course else None
         bind_name(self.course_languages, "Раскладка экзамена" if exam_catalog else "Раскладка курса")
         self.typing_settings.set_visible(section != "exams")
@@ -5614,7 +5622,7 @@ class Studio(Gtk.Application):
                 mark = navigation_course[1] if navigation_course else "Git+" if mode == "GitAdvanced" else specimens.get(mode, "")
                 badge = self.card_glyph(glyph, mark, icon)
                 name_label = text(name, "typing-practice-title", wrap=True)
-                name_label.set_lines(3 if navigation_course else 2)
+                name_label.set_lines(3 if navigation_course or mode in NAVIGATION_TYPING_MODES else 2)
                 name_label.set_ellipsize(Pango.EllipsizeMode.END)
                 title = add(row(10, "typing-practice-heading"), badge, expand(name_label))
                 title.set_valign(Gtk.Align.CENTER)
@@ -5705,7 +5713,8 @@ class Studio(Gtk.Application):
                         self.navigation_pin_button = pin
                     else:
                         self.navigation_switch_pin = pin
-                    picker = text("20 задач · RU / EN", "navigation-card-badge")
+                    picker = text("20 задач · " + self.practice_layout(), "navigation-card-badge")
+                    self.navigation_badges.append(picker)
                     picker.set_can_target(False)
                     picker.set_tooltip_text("Сложность постепенно повышается в ходе курса")
                 else:
@@ -5888,18 +5897,20 @@ class Studio(Gtk.Application):
         self.stop(show_result=False, save_typing=True, after=self.return_from_typing)
 
     def refresh_typing_records(self, *_):
-        def records_for(level, volume, timer):
+        def records_for(level, volume, timer, layout):
             return self.call("typing-records", level=level, cycles=volume + 1 if volume < 5 else 0,
                              infinite=volume == 5, seconds=[0, 60, 180, 300, 600, 30][timer],
-                             layout=self.layout, courseOverview=True) or {}
-        choices = self.typing_level.get_selected(), self.typing_cycles.get_selected(), self.typing_time.get_selected()
+                             layout=layout, courseOverview=True) or {}
+        choices = (self.typing_level.get_selected(), self.typing_cycles.get_selected(),
+                   self.typing_time.get_selected(), self.layout)
         records_by_options = {choices: records_for(*choices)}
         values = dict(records_by_options[choices])
         for mode, picker in self.python_level_pickers.items():
             level = picker.get_selected()
             if level == Gtk.INVALID_LIST_POSITION:
                 continue
-            options = (level, *self.python_volume_options[mode])
+            layout = self.practice_layout() if mode in NAVIGATION_TYPING_MODES else self.layout
+            options = (level, *self.python_volume_options[mode], layout)
             if options not in records_by_options:
                 records_by_options[options] = records_for(*options)
             values[mode] = records_by_options[options].get(mode)
@@ -5934,6 +5945,8 @@ class Studio(Gtk.Application):
             elif mode in ("Bilingual", "BilingualDigits"):
                 extra = " Набирайте также числа и запятые." if mode == "BilingualDigits" else ""
                 note = f"После точки и пробела меняйте раскладку для следующего предложения.{extra} {note}"
+            elif mode in NAVIGATION_TYPING_HELP:
+                note = NAVIGATION_TYPING_HELP[mode] + " " + note
             if record.get("legacy"):
                 note += " Из прежней версии, параметры не записаны."
             control.set_tooltip_text(name + ". " + note)
@@ -6102,7 +6115,8 @@ class Studio(Gtk.Application):
         exam_mode = (self.typing_exam_toggle.get_active() if exam_mode is None else exam_mode) or mode in self.typing_exams
         options = dict(mode=mode, level=self.typing_level.get_selected(), cycles=choice + 1 if choice < 5 else 0,
                        infinite=choice == 5, seconds=[0, 60, 180, 300, 600, 30][self.typing_time.get_selected()],
-                       layout=self.layout, examMode=exam_mode, trueType=true_type)
+                       layout=self.practice_layout() if mode in NAVIGATION_TYPING_MODES else self.layout,
+                       examMode=exam_mode, trueType=true_type)
         options.update(replay or {})
         if mode in NAVIGATION_TYPING_MODES:
             options.update(examMode=False, trueType=False)

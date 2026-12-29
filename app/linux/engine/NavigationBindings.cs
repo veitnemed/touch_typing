@@ -13,12 +13,12 @@ internal static class NavigationBindings
         ("down", "Вниз", "Caps + K", "Down"),
         ("left", "Влево", "Caps + J", "Left"),
         ("right", "Вправо", "Caps + L", "Right"),
-        ("word-left", "Предыдущее слово", "Caps + R", "Ctrl+Left"),
-        ("word-right", "Следующее слово", "Caps + T", "Ctrl+Right"),
-        ("select-left", "Выделить слово слева", "Caps + F", "Ctrl+Shift+Left"),
-        ("select-right", "Выделить слово справа", "Caps + G", "Ctrl+Shift+Right"),
+        ("word-left", "Предыдущее слово", "Ctrl + ←", "Ctrl+Left"),
+        ("word-right", "Следующее слово", "Ctrl + →", "Ctrl+Right"),
+        ("select-left", "Выделить слово слева", "Ctrl + Shift + ←", "Ctrl+Shift+Left"),
+        ("select-right", "Выделить слово справа", "Ctrl + Shift + →", "Ctrl+Shift+Right"),
         ("home", "Начало строки", "Caps + U", "Home"),
-        ("end", "Конец строки", "Caps + O", "End")
+        ("end", "Конец строки", "Caps + P", "End")
     ];
 
     internal static NavigationBinding[] Read(StudioProfile p) => Defaults.Select(d =>

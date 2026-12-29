@@ -249,7 +249,15 @@ def exercise_single_language(app, language):
             assert target()["targetText"] == original
             assert original in view.mixed_instruction.get_label()
             assert replacement in view.mixed_instruction.get_label()
-        yield from caret_to(a)
+        if index in (0, 6):
+            assert kind == "cursor" and state()["task"] in view.mixed_instruction.get_label()
+            direction, key = ("влево", "Home") if index == 0 else ("вправо", "End")
+            assert direction in state()["task"]
+            assert current_line == expected_document.count("\n", 0, a)
+            yield from motion(key)
+            assert doc()["caret"] == doc()["anchor"] == a and target()["stage"] == 2
+        else:
+            yield from caret_to(a)
         if kind == "cursor":
             if state()["solved"] == before and target()["stage"] == 1 and doc()["anchor"] != doc()["caret"]:
                 yield from motion("Right" if doc()["caret"] < len(expected_document) else "Left")

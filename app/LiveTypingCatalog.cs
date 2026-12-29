@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace TouchTypingStudio
@@ -37,10 +38,39 @@ namespace TouchTypingStudio
             if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = saved;
         }
 
+        private static bool IsNavigationShorts(string mode)
+        { return mode == "ShortsArrows" || mode == "ShortsNavigation"; }
+
+        private static bool IsNavigationCourse(string mode)
+        { return mode == "navigation-text" || mode == "navigation-switch"; }
+
+        private static string NavigationDescription(string mode)
+        {
+            switch (mode)
+            {
+                case "ShortsArrows": return "Печатайте слова и нажимайте стрелки, Home и End.";
+                case "ShortsNavigation": return "Перемещайте курсор между строками и исправляйте буквы.";
+                case "navigation-text": return "Перемещайте курсор, выделяйте и правьте текст.";
+                case "navigation-switch": return "Чередуйте правки, перемещения и выделение в одном документе.";
+                default: return "";
+            }
+        }
+
+        private void StartNavigationLesson(string mode)
+        {
+            navigationFromPlan = false;
+            var origin = center.Content as ScrollViewer;
+            practiceOriginScroll = origin == null ? 0 : origin.VerticalOffset;
+            practiceOriginButton = "TypingRow-" + mode;
+            practiceCatalog = TypingPage;
+            StartSelection(mode, navigationLayout: TypingPracticeLayout());
+        }
+
         private void ApplyStudioTheme()
         {
             bool locked = active && !labActive && page == TypingPage;
-            if (locked && state.S("expectedKind") == "command") typingAttemptLanguage = "EN";
+            if (locked && state.S("expectedKind") == "command")
+                typingAttemptLanguage = state.B("logicalNavigation") ? state.S("wantedLayout", "EN") : "EN";
             if (locked && state.S("expectedKind") != "command")
             {
                 if (state.B("bilingual")) typingAttemptLanguage = state.S("wantedLayout", typingAttemptLanguage ?? "EN");
@@ -133,10 +163,12 @@ namespace TouchTypingStudio
                 VerticalAlignment = VerticalAlignment.Center };
             var languages = new UniformGrid { Rows = 1 };
             var practiceLanguages = new UniformGrid { Rows = 1 };
+            var navigationLanguages = new UniformGrid { Rows = 1 };
             var content = Stack();
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
             var practiceLanguageButtons = new Dictionary<string, Button>();
+            var navigationLanguageButtons = new Dictionary<string, Button>();
             var title = TerminalHeading(TypingPage);
             AutomationProperties.SetAutomationId(title, "TypingCatalogHeading");
             string typingHeading = title.Text;
@@ -147,7 +179,15 @@ namespace TouchTypingStudio
             filters.HorizontalAlignment = HorizontalAlignment.Center;
             var sectionGroup = FilterGroup(sections);
             var languageGroup = FilterPill(languages, "Раскладка курса и экзаменов");
-            var practiceLanguageGroup = FilterPill(practiceLanguages, "Раскладка связного текста");
+            var practiceLanguageGroup = FilterPill(practiceLanguages, "Язык связного текста и навигации");
+            var navigationLanguageGroup = FilterPill(navigationLanguages, "Язык текста навигации");
+            var navigationFilters = Stack(true);
+            navigationFilters.Margin = new Thickness(0, 0, 0, 10);
+            var navigationCaption = Label("Язык текста", 14, ReferenceMuted);
+            navigationCaption.VerticalAlignment = VerticalAlignment.Center;
+            navigationCaption.Margin = new Thickness(0, 0, 10, 0);
+            navigationFilters.Children.Add(navigationCaption);
+            navigationFilters.Children.Add(navigationLanguageGroup);
             sectionGroup.CornerRadius = new CornerRadius(14);
             sectionGroup.HorizontalAlignment = languageGroup.HorizontalAlignment = practiceLanguageGroup.HorizontalAlignment = HorizontalAlignment.Center;
             languageGroup.Margin = practiceLanguageGroup.Margin = new Thickness(0, 7, 0, 0);
@@ -173,8 +213,8 @@ namespace TouchTypingStudio
                 if (!SystemParameters.HighContrast)
                 {
                     title.Foreground = exams ? LilacAccent : practice ? WarmAccent : TerminalInk();
-                    practiceLanguageGroup.Background = WarmPanel;
-                    practiceLanguageGroup.BorderBrush = WarmEdge;
+                    practiceLanguageGroup.Background = navigationLanguageGroup.Background = WarmPanel;
+                    practiceLanguageGroup.BorderBrush = navigationLanguageGroup.BorderBrush = WarmEdge;
                     sectionGroup.Background = exams ? LilacPanel : practice ? WarmPanel : ArcadePanelFill;
                     sectionGroup.BorderBrush = exams ? LilacEdge : practice ? WarmEdge : ArcadePanelEdge;
                 }
@@ -193,7 +233,7 @@ namespace TouchTypingStudio
                 }
                 foreach (var pair in languageButtons) SetTypingLanguageState(pair.Value, pair.Key == typingCourseLanguage);
                 string practiceLayout = TypingPracticeLayout();
-                foreach (var pair in practiceLanguageButtons)
+                foreach (var pair in practiceLanguageButtons.Concat(navigationLanguageButtons))
                 {
                     SetTypingLanguageState(pair.Value, pair.Key == practiceLayout);
                     if (!SystemParameters.HighContrast && pair.Key == practiceLayout)
@@ -235,14 +275,11 @@ namespace TouchTypingStudio
                         }
                         if (groupId == "navigation")
                         {
-                            var navigation = Stack(true);
-                            navigation.Children.Add(ActionButton("Навигация и редактирование текста", delegate { navigationFromPlan = false; StartSelection("navigation-text", navigationLayout: TypingPracticeLayout()); }, true));
-                            navigation.Children.Add(PinControl("navigation", "navigation-text", "Навигация и редактирование текста"));
-                            content.Children.Add(navigation);
-                            var switching = Stack(true);
-                            switching.Children.Add(ActionButton("Переключение: печать и навигация", delegate { navigationFromPlan = false; StartSelection("navigation-switch", navigationLayout: TypingPracticeLayout()); }, true));
-                            switching.Children.Add(PinControl("navigation", "navigation-switch", "Переключение: печать и навигация"));
-                            content.Children.Add(switching);
+                            content.Children.Add(navigationFilters);
+                            entries = entries.Concat(new[] {
+                                new Option("navigation-text", "Навигация и редактирование текста"),
+                                new Option("navigation-switch", "Переключение: правки и навигация")
+                            }).ToArray();
                         }
                         content.Children.Add(BuildTypingGrid(entries, python));
                     }
@@ -283,16 +320,30 @@ namespace TouchTypingStudio
                 languageButtons.Add(layout, button);
                 languages.Children.Add(button);
 
-                var practiceButton = FilterPillButton(layout, delegate
+                foreach (bool navigation in new[] { false, true })
                 {
-                    SaveTypingPracticeLayout(layout);
-                    redraw();
-                }, 45);
-                AutomationProperties.SetAutomationId(practiceButton, "TypingPractice-" + layout);
-                practiceButton.ToolTip = "Связный текст · " + description;
-                AutomationProperties.SetHelpText(practiceButton, (string)practiceButton.ToolTip);
-                practiceLanguageButtons.Add(layout, practiceButton);
-                practiceLanguages.Children.Add(practiceButton);
+                    var choices = navigation ? navigationLanguageButtons : practiceLanguageButtons;
+                    var choice = FilterPillButton(layout, delegate
+                    {
+                        SaveTypingPracticeLayout(layout);
+                        redraw();
+                        choices[layout].Focus();
+                    }, 45);
+                    AutomationProperties.SetAutomationId(choice, (navigation ? "TypingNavigation-" : "TypingPractice-") + layout);
+                    choice.ToolTip = "Связный текст и навигация · " + description;
+                    AutomationProperties.SetHelpText(choice, (string)choice.ToolTip);
+                    choices.Add(layout, choice);
+                    (navigation ? navigationLanguages : practiceLanguages).Children.Add(choice);
+                    choice.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+                    {
+                        if (Keyboard.Modifiers != ModifierKeys.None) return;
+                        var next = e.Key == Key.Left || e.Key == Key.Home ? "RU" :
+                            e.Key == Key.Right || e.Key == Key.End ? "EN" : "";
+                        if (next.Length == 0) return;
+                        e.Handled = true;
+                        if (!e.IsRepeat) choices[next].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    };
+                }
             }
             typingSelect.SelectionChanged += delegate
             {
@@ -520,7 +571,7 @@ namespace TouchTypingStudio
                 tile.Children.Add(libraryChoice);
                 return tile;
             }
-            if (option.Value == "ShortsArrows" || option.Value == "ShortsNavigation") return tile;
+            if (IsNavigationShorts(option.Value) || IsNavigationCourse(option.Value)) return tile;
             // The primary and secondary actions remain sibling controls for independent activation.
             bool reading = IsReadingCard(option.Value);
             var mode = MakeTrueTypeControl(option, reading, practice);

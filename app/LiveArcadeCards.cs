@@ -264,6 +264,10 @@ namespace TouchTypingStudio
                 case "Bilingual": return "language";
                 case "BilingualDigits": return "digits";
                 case "BilingualSymbols": return "punctuation";
+                case "ShortsArrows": return "direction";
+                case "ShortsNavigation": return "edit";
+                case "navigation-text": return "document";
+                case "navigation-switch": return "language";
                 case "Digits": return "digits";
                 case "TopRow": return "number-row";
                 case "WordsDigits": return "words-digits";
