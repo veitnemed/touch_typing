@@ -51,6 +51,18 @@ namespace TouchTypingStudio
         public void Update(string before, string current, string after, bool error = false, bool command = false,
             string pendingInput = "", string pendingTarget = "")
         {
+            // A timer tick or key-up can carry the same ribbon as the last stroke.
+            // Shortcut cards have additional mutable presentation options.
+            bool ribbon = TypingRibbon && !Keycaps && !ActionCaption && !PlainShortcut;
+            if (ribbon && wasRibbon && before == Left && current == Current && after == Right &&
+                Incorrect == error && IsCommand == command && PendingInput == pendingInput && PendingTarget == pendingTarget &&
+                previousOpening == OpeningCorrection && previousAccent == Accent &&
+                (previousTargets == PhysicalTargets || previousTargets != null && PhysicalTargets != null &&
+                 previousTargets.SequenceEqual(PhysicalTargets))) return;
+            wasRibbon = ribbon;
+            previousOpening = OpeningCorrection;
+            previousAccent = Accent;
+            previousTargets = PhysicalTargets;
             Left = before;
             PendingInput = pendingInput;
             PendingTarget = pendingTarget;
@@ -65,6 +77,9 @@ namespace TouchTypingStudio
         private string Left = "", Current = "", Right = "";
         private string PendingInput = "", PendingTarget = "";
         private bool Incorrect, IsCommand;
+        private bool wasRibbon, previousOpening;
+        private Brush previousAccent;
+        private string[] previousTargets;
         internal bool Keycaps { get; set; }
         internal bool ActionCaption { get; set; }
         internal string ActionCategory { get; set; }
@@ -117,6 +132,22 @@ namespace TouchTypingStudio
         protected override Size MeasureOverride(Size availableSize)
         { return new Size(double.IsInfinity(availableSize.Width) ? 300 : availableSize.Width, 96); }
 
+        // Format just the visible neighbourhood of a long monospace run. The
+        // full strings still drive accessibility and correction. Keep complex
+        // scripts intact so that shaping, combining marks and bidi are unchanged.
+        private static string VisibleRun(string text, int limit, bool tail)
+        {
+            if (text.Length <= limit) return text;
+            foreach (char ch in text)
+                if (!(ch >= ' ' && ch <= '~' || ch >= 'А' && ch <= 'я' || ch == 'ё' || ch == 'Ё'))
+                    return text;
+            if (!tail) return text.Substring(0, limit);
+            // The previous run is right aligned. Keep an unbroken word whole:
+            // starting mid-run would shift its subpixel glyph origin.
+            int gap = text.LastIndexOf(' ', text.Length - limit);
+            return gap > 0 ? text.Substring(gap) : text;
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 48 || ActualHeight < 24) return;
@@ -153,7 +184,9 @@ namespace TouchTypingStudio
                 size *= (center - 20) / active.Width;
                 active = Make(current, size, activeInk);
             }
-            string history = TypingRibbon ? Left.Replace(' ', WordGap) : Left;
+            int limit = TypingRibbon && !IsCommand && !OpeningCorrection && PendingTarget.Length == 0 ?
+                (int)Math.Ceiling(Math.Max(center, ActualWidth - center) / (size * .40)) + 4 : int.MaxValue;
+            string history = TypingRibbon ? VisibleRun(Left, limit, true).Replace(' ', WordGap) : Left;
             string pending = OpeningCorrection ? "" : TypingRibbon ? PendingTarget.Replace(' ', WordGap) : PendingTarget;
             var previous = Make(history + pending, size, highContrast ? SystemColors.WindowTextBrush : Previous);
             if (pending.Length > 0)
@@ -163,15 +196,16 @@ namespace TouchTypingStudio
                 previous.SetForegroundBrush(highContrast ? SystemColors.WindowTextBrush : MistypedInk, history.Length, 1);
                 previous.SetTextDecorations(TextDecorations.Underline, history.Length, 1);
             }
-            var future = OpeningCorrection ? Current + Right : Right;
+            var future = OpeningCorrection ? Current + Right : VisibleRun(Right, limit, false);
             var next = Make(TypingRibbon ? future.Replace(' ', WordGap) : future, size,
                 highContrast ? SystemColors.WindowTextBrush : PendingInput.Length > 0 ? PendingInk : Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             double gutter = ActualWidth >= 400 ? 62 : 12;
             // Keep the entire correctable span on screen even in a narrow window.
+            double pendingWidth = pending.Length == 0 ? 0 : Make(pending, size, MistypedInk).WidthIncludingTrailingWhitespace;
             if (pending.Length > 0) center = Math.Min(ActualWidth - active.WidthIncludingTrailingWhitespace - 12,
-                Math.Max(center, gutter + Make(pending, size, MistypedInk).WidthIncludingTrailingWhitespace + 2));
+                Math.Max(center, gutter + pendingWidth + 2));
             if (gutter > 12)
                 dc.DrawText(Make(">_", TypingRibbon ? 28 : 23,
                     neon ? RibbonInk : highContrast ? SystemColors.WindowTextBrush : LiveArcadeStyle.Aqua),
@@ -183,8 +217,9 @@ namespace TouchTypingStudio
                 Current.EndsWith("⟧", StringComparison.Ordinal) && Current != "⟦Действие⟧";
             if (PendingInput.Length > 0)
             {
-                double errorLeft = OpeningCorrection ? center : center - Make(pending, size, PendingInk).WidthIncludingTrailingWhitespace;
-                double errorWidth = Make(OpeningCorrection ? current : pending.Substring(0, 1), size, MistypedInk).WidthIncludingTrailingWhitespace;
+                double errorLeft = OpeningCorrection ? center : center - pendingWidth;
+                double errorWidth = OpeningCorrection ? active.WidthIncludingTrailingWhitespace :
+                    Make(pending.Substring(0, 1), size, MistypedInk).WidthIncludingTrailingWhitespace;
                 double bandLeft = errorLeft + errorWidth;
                 if (bandLeft < ActualWidth - 10)
                     dc.DrawRoundedRectangle(PendingBand, null, new Rect(bandLeft, top + 1, ActualWidth - 10 - bandLeft, active.Height - 2), 4, 4);
@@ -401,22 +436,38 @@ namespace TouchTypingStudio
         private static readonly Dictionary<string, Cap> MainCaps = TypingKeyboard.Rows.SelectMany(row => row)
             .ToDictionary(cap => cap.PhysicalName, StringComparer.Ordinal);
 
-        private IEnumerable<Data> rows = Enumerable.Empty<Data>();
+        private Data[] rows = new Data[0];
         private Data[] targets = new Data[0];
+        private readonly Dictionary<string, Data> caps = new Dictionary<string, Data>();
+        private readonly Dictionary<string, Data> activeKeys = new Dictionary<string, Data>();
         private string[] held = new string[0];
         private int[] fingers = new int[0];
         private string layout = "EN", incorrect = "", keyboardProfile = "", fnMode = "";
         private bool keys = true, hands = true, functionRow, monochrome;
+        internal bool AidsHidden { get { return !keys && !hands; } }
+        private bool initialized;
         private string sparkKey;
         private Brush sparkTint;
+        private readonly DrawingVisual sparks = new DrawingVisual();
+        private bool hasSpark;
+        internal LiveKeyboard() { AddVisualChild(sparks); }
+        protected override int VisualChildrenCount { get { return 1; } }
+        protected override Visual GetVisualChild(int index)
+        {
+            if (index != 0) throw new ArgumentOutOfRangeException("index");
+            return sparks;
+        }
         private static readonly DependencyProperty SparkProperty = DependencyProperty.Register("Spark",
-            typeof(double), typeof(LiveKeyboard), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+            typeof(double), typeof(LiveKeyboard), new PropertyMetadata(0d,
+                (sender, args) => ((LiveKeyboard)sender).DrawSpark((double)args.NewValue)));
 
         internal void Spark(string key, Brush tint = null)
         {
+            if (!keys || !LiveArcadeStyle.AnimationEnabled) key = null;
+            if (key == null && sparkKey == null) return;
             sparkKey = key;
             sparkTint = tint;
-            BeginAnimation(SparkProperty, LiveArcadeStyle.AnimationEnabled && keys && !string.IsNullOrEmpty(key)
+            BeginAnimation(SparkProperty, !string.IsNullOrEmpty(key)
                 ? new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(165)) { FillBehavior = FillBehavior.Stop } : null);
         }
         internal bool ReferenceAidRail { get; set; }
@@ -449,12 +500,29 @@ namespace TouchTypingStudio
         public void Update(IEnumerable<Data> rows, string layout, IEnumerable<Data> targets, IEnumerable<string> held,
             string incorrect, bool keys, bool hands, bool functionRow, string keyboardProfile = "", string fnMode = "", bool monochrome = false)
         {
+            if (initialized && AidsHidden && !keys && !hands) return;
             bool reflow = this.keys != keys || this.hands != hands || this.functionRow != functionRow ||
                 this.keyboardProfile != keyboardProfile;
-            this.rows = rows;
+            var nextRows = rows.ToArray();
+            var nextTargets = targets.ToArray();
+            var nextHeld = held.ToArray();
+            bool rowsChanged = !initialized || !SameItems(this.rows, nextRows);
+            bool deckChanged = rowsChanged || reflow || this.layout != layout || this.fnMode != fnMode ||
+                this.monochrome != monochrome;
+            bool shiftChanged = Shifted(this.held) != Shifted(nextHeld);
+            if (Accuracy == null && !deckChanged && this.incorrect == incorrect && this.held.SequenceEqual(nextHeld) &&
+                SameItems(this.targets, nextTargets)) return;
+            initialized = true;
+            if (rowsChanged)
+            {
+                this.rows = nextRows;
+                caps.Clear();
+                foreach (var row in nextRows)
+                    foreach (var cap in row.Items()) caps[cap.S("key")] = cap;
+            }
             this.layout = layout;
-            this.targets = targets.ToArray();
-            this.held = held.ToArray();
+            this.targets = nextTargets;
+            this.held = nextHeld;
             if (ShortcutBoard)
                 System.Windows.Automation.AutomationProperties.SetItemStatus(this, keys ? string.Join("+", this.held) : "");
             this.incorrect = incorrect;
@@ -464,15 +532,34 @@ namespace TouchTypingStudio
             this.keyboardProfile = keyboardProfile;
             this.fnMode = fnMode;
             this.monochrome = monochrome;
-            fingers = this.targets.Select(target => target.I("finger", -1)).Where(i => i >= 0 && i < FingerNames.Length).Distinct().ToArray();
+            if (!keys) Spark(null);
+            if (deckChanged) deck = alternateShiftDeck = null;
+            else if (shiftChanged)
+            {
+                var previous = deck;
+                deck = alternateShiftDeck;
+                alternateShiftDeck = previous;
+            }
+            activeKeys.Clear();
+            foreach (var target in nextTargets)
+            {
+                var id = target.S("key");
+                if (!activeKeys.ContainsKey(id)) activeKeys.Add(id, target);
+                var pad = PreferredPad(id);
+                string alias = pad != null ? pad.Key : IsMateBook && id == "Print" ? "F11" : null;
+                if (alias != null && !activeKeys.ContainsKey(alias)) activeKeys.Add(alias, target);
+            }
+            var nextFingers = this.targets.Select(target => target.I("finger", -1)).Where(i => i >= 0 && i < FingerNames.Length).Distinct().ToArray();
+            if (!fingers.SequenceEqual(nextFingers)) fingerCaption = null;
+            fingers = nextFingers;
             System.Windows.Automation.AutomationProperties.SetName(this,
                 string.Join(", ", fingers.Select(i => FingerNames[i])));
             if (ReferenceAidRail || PracticeBoard || System.Windows.Automation.AutomationProperties.GetAutomationId(this) == "ShortcutKeyboard")
             {
-                var caps = this.rows.SelectMany(row => row.Items());
                 var shown = this.targets.Select(target => {
                     string id = target.S("key");
-                    var cap = caps.FirstOrDefault(item => item.S("key") == id);
+                    Data cap;
+                    caps.TryGetValue(id, out cap);
                     var aux = TypingKeyboard.Auxiliary.FirstOrDefault(a => a.Key == id);
                     var preferred = PreferredPad(id);
                     if (preferred != null) return AuxiliaryLabel(preferred).Replace("\n", " / ") + " (" + preferred.Key + ")";
@@ -493,11 +580,22 @@ namespace TouchTypingStudio
             InvalidateVisual();
         }
 
+        private static bool Shifted(string[] pressed)
+        { return Array.IndexOf(pressed, "LShift") >= 0 || Array.IndexOf(pressed, "RShift") >= 0; }
+
+        private static bool SameItems(Data[] previous, Data[] next)
+        {
+            if (previous.Length != next.Length) return false;
+            for (int i = 0; i < next.Length; i++)
+                if (!previous[i].Same(next[i])) return false;
+            return true;
+        }
+
         private string CapCaption(string id, Data cap)
         {
             string language = layout == "RU" ? "ru" : "en";
             string caption = cap.S(language, id);
-            if (Array.IndexOf(held, "LShift") >= 0 || Array.IndexOf(held, "RShift") >= 0)
+            if (Shifted(held))
             {
                 string shifted = cap.S(language + "Shift");
                 if (shifted.Length > 0) caption = shifted;
@@ -527,15 +625,11 @@ namespace TouchTypingStudio
         private bool IsMateBook { get { return keyboardProfile == "matebook-d16"; } }
         private bool HasFixedDeck { get { var model = TypingKeyboard.FindProfile(keyboardProfile); return model != null && model.Deck.Length > 0; } }
 
+        private static readonly IGrouping<string, AuxiliaryCap>[] AuxiliaryGroups =
+            TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group).ToArray();
+
         private bool AuxiliaryActive(AuxiliaryCap cap)
-        {
-            return held.Contains(cap.Key) || incorrect == cap.Key || targets.Any(t =>
-            {
-                string key = t.S("key");
-                var pad = PreferredPad(key);
-                return pad == null ? cap.Key == key : cap == pad;
-            });
-        }
+        { return held.Contains(cap.Key) || incorrect == cap.Key || activeKeys.ContainsKey(cap.Key); }
 
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
         { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
@@ -575,7 +669,7 @@ namespace TouchTypingStudio
             get
             {
                 if (!hands || fingers.Length == 0) return Rect.Empty;
-                var caption = Make(string.Join("  ·  ", fingers.Select(i => FingerNames[i])), PracticeBoard ? 14 : 13, Muted);
+                var caption = FingerCaption();
                 double height = Math.Min(functionRow || HasFixedDeck ? 212 : 184, ActualHeight - 22);
                 double scale = Math.Min(1, Math.Min((ActualHeight - 22) / 148, (ActualWidth - 20) / 272));
                 double y = keys ? height + 6 : 148 * scale + 3;
@@ -662,7 +756,7 @@ namespace TouchTypingStudio
                 var innerShell = bounds; innerShell.Inflate(-3.2,-3.2);
                 PixelPlate.Frame(dc,innerShell,contrast ? SystemColors.WindowTextBrush : ShortcutBoard ? ShortcutRim : LivePalette.Paint("#66467F","#8C6E9E"),
                     contrast ? SystemColors.WindowBrush : ShortcutBoard ? ShortcutShell : Shell,2,1.3);
-                VisitDeck(bounds, (id, caption, finger, anchor, box) => DrawKey(dc, id, caption, finger, anchor, box));
+                DrawDeck(dc, bounds, contrast);
             }
             if (!hands) return;
             double handScale = ReferenceAidRail ? ReferenceHandScale
@@ -675,8 +769,7 @@ namespace TouchTypingStudio
             DrawHand(dc, right, yHands, handScale, true);
             if (fingers.Length > 0)
             {
-                string instruction = string.Join("  ·  ", fingers.Select(i => FingerNames[i]));
-                var labels = Make(instruction, PracticeBoard ? 14 : 13, Muted);
+                var labels = FingerCaption();
                 double captionY = keys ? keyHeight + 6 : yHands + 148 * handScale + 3;
                 double labelX = (ActualWidth-labels.Width)/2;
                 dc.DrawText(labels, new Point(labelX, captionY));
@@ -685,6 +778,20 @@ namespace TouchTypingStudio
                 dc.DrawLine(dash,new Point(labelX-21,captionY+labels.Height/2),new Point(labelX-7,captionY+labels.Height/2));
                 dc.DrawLine(dash,new Point(labelX+labels.Width+7,captionY+labels.Height/2),new Point(labelX+labels.Width+21,captionY+labels.Height/2));
             }
+        }
+
+        private FormattedText fingerCaption;
+        private double captionSize;
+        private FormattedText FingerCaption()
+        {
+            double size = PracticeBoard ? 14 : 13;
+            if (fingerCaption == null || fingerCaption.PixelsPerDip != VisualTreeHelper.GetDpi(this).PixelsPerDip ||
+                captionSize != size)
+            {
+                captionSize = size;
+                fingerCaption = Make(string.Join("  ·  ", fingers.Select(i => FingerNames[i])), size, Muted);
+            }
+            return fingerCaption;
         }
 
         private void VisitFixedDeck(Rect bounds, VisitKey visit)
@@ -714,7 +821,7 @@ namespace TouchTypingStudio
 
         private void VisitStandardDeck(Rect bounds, VisitKey visit)
         {
-            var extra = functionRow ? TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group)
+            var extra = functionRow ? AuxiliaryGroups
                 .Where(group => group.Any(AuxiliaryActive)).ToArray() : new IGrouping<string, AuxiliaryCap>[0];
             int extraColumns = extra.Sum(group => group.Max(cap => cap.Column + cap.Width));
             double extraUnit = extraColumns == 0 ? 0 : Math.Min(35, bounds.Width * .30 / extraColumns);
@@ -768,19 +875,71 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawKey(DrawingContext dc, string id, string label, int finger, bool anchor, Rect rectangle)
+        // Keep both Shift states of the current deck. Each face owns a retained vector
+        // drawing, so a keystroke only formats labels whose appearance changed.
+        private sealed class KeyTile
         {
-            bool combinedPrint = keyboardProfile == "matebook-d16" && id == "F11";
-            var target = targets.FirstOrDefault(item =>
+            internal string Id, Caption;
+            internal Rect Bounds;
+            internal int Finger;
+            internal bool Anchor, Pressed, Error;
+            internal Data Target;
+            internal DrawingGroup Face;
+        }
+        private List<KeyTile> deck, alternateShiftDeck;
+        private Rect cachedBounds;
+        private double cachedDpi;
+        private int cachedGroups;
+        private bool cachedContrast, cachedShortcut;
+
+        private void DrawDeck(DrawingContext dc, Rect bounds, bool contrast)
+        {
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            int groups = 0;
+            if (functionRow && !HasFixedDeck)
+                for (int i = 0; i < AuxiliaryGroups.Length; i++)
+                    if (AuxiliaryGroups[i].Any(AuxiliaryActive)) groups |= 1 << i;
+            if (bounds != cachedBounds || groups != cachedGroups ||
+                dpi != cachedDpi || cachedContrast != contrast || cachedShortcut != ShortcutBoard)
+                deck = alternateShiftDeck = null;
+            if (deck == null)
             {
-                string key = item.S("key");
-                if (key == id || combinedPrint && key == "Print") return true;
-                string alias = TypingKeyboard.NavigationAlias(id);
-                return alias == key && PreferredPad(key) != null;
-            });
+                cachedBounds = bounds;
+                cachedDpi = dpi;
+                cachedGroups = groups;
+                cachedContrast = contrast;
+                cachedShortcut = ShortcutBoard;
+                deck = new List<KeyTile>();
+                VisitDeck(bounds, (id, label, finger, anchor, box) => deck.Add(new KeyTile {
+                    Id = id, Caption = label, Finger = finger, Anchor = anchor, Bounds = box
+                }));
+                DrawSpark((double)GetValue(SparkProperty));
+            }
+            foreach (var tile in deck)
+            {
+                bool combinedPrint = IsMateBook && tile.Id == "F11";
+                bool pressed = held.Contains(tile.Id) || combinedPrint && held.Contains("Print");
+                bool error = incorrect.Length > 0 && (tile.Id == incorrect || combinedPrint && incorrect == "Print");
+                Data target;
+                activeKeys.TryGetValue(tile.Id, out target);
+                if (tile.Face == null || Accuracy != null || tile.Pressed != pressed || tile.Error != error ||
+                    (tile.Target != target && (target == null || !target.Same(tile.Target))))
+                {
+                    tile.Target = target;
+                    tile.Pressed = pressed;
+                    tile.Error = error;
+                    tile.Face = new DrawingGroup();
+                    using (var face = tile.Face.Open())
+                        DrawKey(face, tile.Id, tile.Caption, tile.Finger, tile.Anchor, tile.Bounds, target, pressed, error);
+                }
+                dc.DrawDrawing(tile.Face);
+            }
+        }
+
+        private void DrawKey(DrawingContext dc, string id, string label, int finger, bool anchor, Rect rectangle,
+            Data target, bool pressed, bool error)
+        {
             if (target != null) finger = target.I("finger", finger);
-            bool pressed = held.Contains(id) || combinedPrint && held.Contains("Print");
-            bool error = incorrect.Length > 0 && (id == incorrect || combinedPrint && incorrect == "Print");
             bool special = label.Length > 2;
             bool contrast = SystemParameters.HighContrast;
             bool heldShortcut = pressed && ShortcutBoard;
@@ -860,9 +1019,24 @@ namespace TouchTypingStudio
                 dc.DrawLine(pen,new Point(corner.X-5,corner.Y+5),new Point(corner.X-10,corner.Y+10));
             }
             dc.Pop();
-            double spark = (double)GetValue(SparkProperty);
-            if (spark > 0 && id == sparkKey && LiveArcadeStyle.AnimationEnabled)
+        }
+
+        // Animation ticks update six small rectangles, without invalidating the
+        // keyboard element, the hand drawings or the label below the deck.
+        private void DrawSpark(double spark)
+        {
+            if (spark <= 0 || !keys || deck == null || sparkKey == null || !LiveArcadeStyle.AnimationEnabled)
             {
+                if (hasSpark) using (sparks.RenderOpen()) { }
+                hasSpark = false;
+                return;
+            }
+            hasSpark = true;
+            using (var dc = sparks.RenderOpen())
+            foreach (var tile in deck)
+            {
+                if (tile.Id != sparkKey) continue;
+                var rectangle = tile.Bounds;
                 double cx = rectangle.X + rectangle.Width / 2;
                 for (int i = -1; i <= 1; i++)
                 {
@@ -871,6 +1045,7 @@ namespace TouchTypingStudio
                     dc.DrawRectangle(GuideHighlight,null,new Rect(Math.Round(sx)-1,Math.Round(sy)-1,6,6));
                     dc.DrawRectangle(sparkTint,null,new Rect(Math.Round(sx),Math.Round(sy),4,4));
                 }
+                break;
             }
         }
 

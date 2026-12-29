@@ -106,8 +106,43 @@ internal static class TypingLatencyTests
         Check(renderedJson.RootElement.GetProperty("key").GetString() == "Ctrl+V" &&
             renderedJson.RootElement.GetProperty("medianMs").GetInt32() == 750,
             "a shortcut keeps its full name in the timing panel");
+        CheckLiveView();
         CheckTypingRates();
         Console.WriteLine($"PASS typing latency and rates: {checks} checks.");
+    }
+
+    private static void CheckLiveView()
+    {
+        var latency = new TypingLatency();
+        latency.ObserveKey(" ", "RU", 260);
+        latency.ObserveKey(" ", "EN", 260);
+        Check(latency.CurrentKey(" ").Single().Equals(latency.KeyTimings.First()) &&
+            JsonSerializer.SerializeToElement(latency.CurrentKey(" ").Single()).GetProperty("layout").GetString() == "EN",
+            "shared space uses the same tie-break and symbol as full results");
+        latency.ObserveKey(" ", "RU", 280);
+        Check(latency.CurrentKey(" ").Single().Equals(latency.KeyTimings.First()) &&
+            JsonSerializer.SerializeToElement(latency.KeyTimings.First()).GetProperty("medianMs").GetInt32() == 270,
+            "a new interval updates the median and the live hint");
+        latency.MissKey(" ", "EN");
+        Check(latency.CurrentKey(" ").Single().Equals(latency.KeyTimings.First()) &&
+            JsonSerializer.SerializeToElement(latency.KeyTimings.First()).GetProperty("errors").GetInt32() == 1,
+            "a missed key updates the row order even when no interval was measured");
+        Check(latency.CurrentKey("z").Length == 0 && latency.CurrentKey(null).Length == 0,
+            "unmeasured and hidden keys do not expose hints");
+        for (int i = 0; i < 3; i++) latency.ObserveKey("b", "EN", 1150, "a");
+        var keys = latency.KeyTimings;
+        var pairs = latency.SlowPairs;
+        Check(ReferenceEquals(keys, latency.KeyTimings) && ReferenceEquals(pairs, latency.SlowPairs) &&
+            pairs.Length == 1 && latency.SlowKeys.Length == 1, "idle polls reuse the latest presentation");
+        for (int i = 0; i < 32; i++) latency.ObserveKey("b", "EN", 120, "a");
+        Check(latency.SlowPairs.Length == 0 && latency.SlowKeys.Length == 0 &&
+            JsonSerializer.SerializeToElement(latency.CurrentKey("b").Single()).GetProperty("count").GetInt32() == 35,
+            "retiring the old window updates slow links without losing total attempts");
+        var history = new TypingLatency();
+        for (int i = 0; i < 3; i++) history.ObserveKey("c", "EN", 1250, "a");
+        latency.RestoreEvidence(history.SaveEvidence());
+        Check(latency.SlowPairs.Length == 1 && latency.CurrentKey("c").Length == 1,
+            "restored samples invalidate existing snapshots");
     }
 
     private static void CheckTypingRates()

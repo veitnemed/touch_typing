@@ -17,7 +17,8 @@ internal sealed class CodeAssist(string library = "python")
     private static readonly HashSet<string> Blocks = ["def", "class", "for", "if", "elif", "else", "while",
         "try", "with", "finally", "except", "async", "match", "case"];
     private readonly List<CodePair> pairs = [];
-    internal string Library { get; } = PythonCompletion.Library(library);
+    private readonly PythonCompletion completion = new(library);
+    internal string Library => completion.SelectedLibrary;
     internal CodeCompletionEffect Completion { get; private set; }
     internal CodeCompletionError WrongCompletion { get; private set; }
     private int completionId;
@@ -94,7 +95,7 @@ internal sealed class CodeAssist(string library = "python")
         {
             suggestionSource = source;
             suggestionPosition = position;
-            matches = PythonCompletion.At(source, position, Library);
+            matches = completion.At(source, position);
             Selection = 0;
         }
         return matches;
@@ -188,21 +189,23 @@ internal sealed class CodeAssist(string library = "python")
     }
 }
 
-internal static class CodeTypingView
+internal sealed class CodeTypingView
 {
+    // Both the target and its look-ahead stay fixed for a given attempt.
+    // Only the caret, editor assistance and completion data move within a row.
+    private sealed record Page(TypingAttempt Attempt, int Start, int Line, List<string> Rows,
+        List<PythonHighlight.Span[]> Highlights, string Help);
+    private Page page;
+
     internal static string Row(string source, int start)
     {
         int end = source.IndexOf('\n', start);
         return end < 0 ? source[start..] : source[start..end];
     }
 
-    internal static object Frame(TypingAttempt attempt, int priorLines, IEnumerable<string> next,
-        CodeAssist assist, bool shell)
+    private static Page Build(TypingAttempt attempt, int priorLines, int start, IEnumerable<string> next, bool shell)
     {
         string target = attempt.Target;
-        int start = CodeAssist.LineStart(target, attempt.Position);
-        int caretStart = CodeAssist.LineStart(target, attempt.Cursor);
-        int column = attempt.Position - start;
         var rows = new List<string>(4);
         var paints = new List<PythonHighlight.Span[]>(4);
         bool first = true;
@@ -229,11 +232,24 @@ internal static class CodeTypingView
             rows.Add("");
             paints.Add([]);
         }
+        return new(attempt, start, priorLines + CountLines(target.AsSpan(0, start)),
+            rows, paints, shell ? GitTypingMaterial.Help(rows[0]) : null);
+    }
+
+    internal object Frame(TypingAttempt attempt, int priorLines, IEnumerable<string> next,
+        CodeAssist assist, bool shell)
+    {
+        string target = attempt.Target;
+        int start = CodeAssist.LineStart(target, attempt.Position);
+        if (page?.Attempt != attempt || page.Start != start)
+            page = Build(attempt, priorLines, start, next, shell);
+        int caretStart = CodeAssist.LineStart(target, attempt.Cursor);
+        int column = attempt.Position - start;
         var suggestions = assist?.Suggestions(target, attempt.Position);
         var wrong = assist?.WrongCompletion;
         int cursorColumn = wrong == null ? attempt.Cursor - caretStart : wrong.Start + wrong.Text.Length;
-        return new { rows, highlights = paints, line = priorLines + CountLines(target.AsSpan(0, start)), column,
-            syntax = shell ? "shell" : "python", help = shell ? GitTypingMaterial.Help(rows[0]) : null,
+        return new { rows = page.Rows, highlights = page.Highlights, line = page.Line, column,
+            syntax = shell ? "shell" : "python", help = page.Help,
             cursorLine = CountLines(target.AsSpan(start, caretStart - start)), cursorColumn,
             actionColumn = attempt.Cursor - caretStart,
             assisted = assist != null, closing = assist?.Closing(column) ?? [],

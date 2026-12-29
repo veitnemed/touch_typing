@@ -91,11 +91,15 @@ namespace TouchTypingStudio
             using (var dc = snapshot.RenderOpen())
             {
                 dc.DrawRectangle(background, null, bounds);
-                dc.DrawRectangle(new VisualBrush(surface)
+                // Attach the already arranged scene only after disabling brush layout.
+                // The VisualBrush(visual) constructor can otherwise queue a second
+                // measure at the root's desired size (zero for a collapsed overlay).
+                dc.DrawRectangle(new VisualBrush
                 {
+                    AutoLayoutContent = false,
+                    Visual = surface,
                     ViewboxUnits = BrushMappingMode.Absolute,
                     Viewbox = bounds,
-                    AutoLayoutContent = false,
                     Stretch = Stretch.Fill
                 }, null, bounds);
             }

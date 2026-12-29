@@ -217,6 +217,11 @@ namespace TouchTypingStudio
                 if (!guide.ReferenceAidDescription.Contains("7 / Home (NumPad7)") ||
                     MatchingPixels(laptop, 175, 243, 139) < 400)
                     throw new InvalidOperationException("MateBook must keep the physical keypad and the finger zones in text lessons.");
+                // At fractional DPI the antialiased edge of the pink A hint can
+                // have exactly the held-key colour. Compare with the same unpressed
+                // board and require the complete image to recover after release.
+                chordBoard.Update(library.Items("keyboard"), "EN", new[] { target }, new string[0], "", true, false, true, "standard");
+                var unpressed = DrawView(directory, "shortcut-hold-neutral", chordBoard, new Size(1000, 260), 96);
                 foreach (string ctrl in new[] { "LCtrl", "RCtrl", "" })
                 {
                     var held = ctrl == "" ? new string[0] : new[] { ctrl };
@@ -227,11 +232,15 @@ namespace TouchTypingStudio
                     for (int i = 0; i < raster.Length; i += 4)
                     {
                         if (raster[i] != 0x6D || raster[i + 1] != 0x50 || raster[i + 2] != 0x76) continue;
+                        if (raster[i] == unpressed[i] && raster[i + 1] == unpressed[i + 1] &&
+                            raster[i + 2] == unpressed[i + 2] && raster[i + 3] == unpressed[i + 3]) continue;
                         if ((i / 4) % 1000 < 500) left++;
                         else right++;
                     }
                     if ((left > 40) != (ctrl == "LCtrl") || (right > 40) != (ctrl == "RCtrl"))
                         throw new InvalidOperationException("Held-key face is missing or on the wrong side: " + ctrl);
+                    if (ctrl == "" && !unpressed.SequenceEqual(raster))
+                        throw new InvalidOperationException("Releasing Ctrl must restore the entire keyboard.");
                 }
                 foreach (string model in new[] { "standard", "matebook-d16" })
                 {
@@ -290,6 +299,8 @@ namespace TouchTypingStudio
                 var entering = overlay.Present(dark);
                 entering.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(120), TimeSeekOrigin.BeginTime);
                 byte[] midpoint = DrawView(directory, "theme-crossfade-mid-light", scene, size, 96);
+                if (scene.RenderSize != size || overlay.RenderSize != size || midpoint[3] != 255)
+                    throw new InvalidOperationException("Capturing a scene must preserve its arranged size and opaque background.");
                 if (midpoint[0] < 80 || midpoint[0] > 180 || overlay.IsHitTestVisible || overlay.Focusable)
                     throw new InvalidOperationException("The scene must show an intermediate palette while the new surface takes input.");
 
@@ -300,15 +311,15 @@ namespace TouchTypingStudio
                 var reversing = overlay.Present(inFlight);
                 reversing.Controller.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
                 byte[] start = DrawView(directory, "theme-crossfade-reversal", scene, size, 96);
-                if (Math.Abs(midpoint[0] - start[0]) > 4)
+                if (start[3] != 255 || Math.Abs(midpoint[0] - start[0]) > 4)
                     throw new InvalidOperationException("A repeated layout change restarted from an endpoint.");
                 reversing.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(120), TimeSeekOrigin.BeginTime);
                 byte[] returning = DrawView(directory, "theme-crossfade-mid-dark", scene, size, 96);
-                if (returning[0] < 20 || returning[0] > midpoint[0] - 20)
+                if (returning[3] != 255 || returning[0] < 20 || returning[0] > midpoint[0] - 20)
                     throw new InvalidOperationException("The reversed scene must fade smoothly toward dark.");
                 overlay.Cancel();
                 byte[] settled = DrawView(directory, "theme-crossfade-settled-dark", scene, size, 96);
-                if (settled[0] != 0 || overlay.Visibility != Visibility.Collapsed || !size.Equals(scene.RenderSize))
+                if (settled[3] != 255 || settled[0] != 0 || overlay.Visibility != Visibility.Collapsed || !size.Equals(scene.RenderSize))
                     throw new InvalidOperationException("Cancelling the animation must reveal the current theme without moving the scene.");
             }
             finally { overlay.Cancel(); }
@@ -685,7 +696,7 @@ namespace TouchTypingStudio
         {
             foreach (bool light in new[] { false, true })
             {
-                var sequence = new TypingPaintCanvas();
+                var sequence = new TypingPaintCanvas(new Random(11));
                 sequence.Configure(true, light, false);
                 sequence.StampAt(360, 240, TypingPaintCanvas.Gesture.Correct, false);
                 var first = DrawView(directory, "paint-space-old-" + light, sequence, new Size(720, 480), 96);
@@ -703,6 +714,23 @@ namespace TouchTypingStudio
                 var paintedAfterSpace = DrawView(directory, "paint-space-new-" + light, sequence, new Size(720, 480), 96);
                 if (paintedAfterSpace[centerOffset] < 8)
                     throw new InvalidOperationException("A fresh correct mark after Space must survive the older clearing animation.");
+
+                // Repeated Space while a previous patch is still moving reuses
+                // the post-Space buffer. Test the clipped corners and both layers.
+                var edges = new TypingPaintCanvas(new Random(11));
+                edges.Configure(true, light, false);
+                edges.StampAt(0, 0, TypingPaintCanvas.Gesture.Error, false);
+                edges.EraseAt(0, 0, true);
+                edges.StampAt(710, 465, TypingPaintCanvas.Gesture.Correct, false);
+                DrawView(directory, "paint-first-corner-" + light, edges, new Size(720, 480), 96);
+                edges.EraseAt(710, 465, true);
+                edges.StampAt(360, 240, TypingPaintCanvas.Gesture.Correct, false);
+                DrawView(directory, "paint-second-corner-" + light, edges, new Size(720, 480), 96);
+                edges.SettleFinished(5000);
+                edges.InvalidateVisual();
+                var corners = DrawView(directory, "paint-settled-corners-" + light, edges, new Size(720, 480), 96);
+                if (corners[(465 * 720 + 710) * 4 + 3] != 0 || corners[centerOffset] < 8)
+                    throw new InvalidOperationException("A corner clearing must not erase the next layer or leave old ink.");
 
                 var narrow = new TypingPaintCanvas();
                 narrow.Configure(true, light, false);

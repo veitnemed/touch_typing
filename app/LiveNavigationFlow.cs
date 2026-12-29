@@ -212,6 +212,9 @@ namespace TouchTypingStudio
             private readonly Border caret = Bar(), goal = Bar(), ripple = Bar();
             private readonly TranslateTransform offset = new TranslateTransform();
             private string[] lines = new string[0];
+            private readonly FormattedText[] inactiveLines = new FormattedText[4];
+            private readonly FormattedText[] lineNumbers = new FormattedText[4];
+            private double pixelsPerDip, unit;
             private string fragment = "";
             private int row, col, toRow, toCol;
             private bool motion, animated;
@@ -242,8 +245,9 @@ namespace TouchTypingStudio
                 if (next.Length == 0) return;
                 int nextRow = Math.Max(0, Math.Min(next.Length - 1, cue.I("row")));
                 int nextCol = Math.Max(0, Math.Min(next[nextRow].Length, cue.I("column")));
-                bool follows = accepted && (motion ? toRow == nextRow && toCol == nextCol :
-                    row == nextRow && col + 1 == nextCol);
+                // Typing must place the caret on the next glyph immediately.
+                // Reserve travel for a completed navigation command.
+                bool follows = accepted && motion && toRow == nextRow && toCol == nextCol;
                 lines = next;
                 row = nextRow; col = nextCol;
                 toRow = Math.Max(0, Math.Min(lines.Length - 1, cue.I("targetRow")));
@@ -260,7 +264,13 @@ namespace TouchTypingStudio
             private FormattedText Text(string text, double size, Brush color)
             {
                 return new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                    Face, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    Face, size, color, pixelsPerDip);
+            }
+
+            protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+            {
+                base.OnDpiChanged(oldDpi, newDpi);
+                Layout(false, false);
             }
 
             private static void Place(Border bar, double cx, double cy, double width, double height)
@@ -286,9 +296,21 @@ namespace TouchTypingStudio
                 StopMotion();
                 int width = Math.Max(32, lines.Select((line, i) => line.Length + (i == row ? fragment.Length : 0)).Max());
                 pitch = Math.Min(54, (ActualHeight - 14) / lines.Length);
-                double unit = Text("0", 24, Ink).WidthIncludingTrailingWhitespace / 24;
-                em = Math.Min(Math.Min(31, pitch * .69), (ActualWidth - 105) / ((width + 1) * unit));
-                cell = Text("0", em, Ink).WidthIncludingTrailingWhitespace;
+                double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+                bool newDpi = pixelsPerDip != dpi;
+                if (newDpi)
+                {
+                    pixelsPerDip = dpi;
+                    unit = Text("0", 24, Ink).WidthIncludingTrailingWhitespace / 24;
+                }
+                double size = Math.Max(1, Math.Min(Math.Min(31, pitch * .69), (ActualWidth - 105) / ((width + 1) * unit)));
+                if (newDpi || size != em)
+                {
+                    em = size;
+                    cell = Text("0", em, Ink).WidthIncludingTrailingWhitespace;
+                    Array.Clear(inactiveLines, 0, inactiveLines.Length);
+                    Array.Clear(lineNumbers, 0, lineNumbers.Length);
+                }
                 x = Math.Max(68, (ActualWidth - Math.Max(42, width) * cell) * .5);
                 y = (ActualHeight - (lines.Length - 1) * pitch) * .5;
                 double cx = x + col * cell, cy = y + row * pitch;
@@ -308,7 +330,7 @@ namespace TouchTypingStudio
                 {
                     if (follows && !double.IsNaN(fromX) && !double.IsNaN(fromY))
                     {
-                        var slide = new DoubleAnimation(fromX - cx, 0, TimeSpan.FromMilliseconds(105))
+                        var slide = new DoubleAnimation(fromX - cx, 0, TimeSpan.FromMilliseconds(75))
                             { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
                         offset.BeginAnimation(TranslateTransform.XProperty, slide);
                         slide = slide.Clone();
@@ -340,7 +362,12 @@ namespace TouchTypingStudio
                         dc.DrawRoundedRectangle(accent, null, new Rect(8, cy - pitch * .46, ActualWidth - 16, pitch * .92), 6, 6);
                         dc.Pop();
                     }
-                    var number = Text((i + 1).ToString("00"), Math.Min(15, em * .77), here ? accent : Ghost);
+                    var number = here ? null : lineNumbers[i];
+                    if (number == null)
+                    {
+                        number = Text((i + 1).ToString("00"), Math.Min(15, em * .77), here ? accent : Ghost);
+                        if (!here) lineNumbers[i] = number;
+                    }
                     dc.DrawText(number, new Point(x - number.Width - 23, cy - number.Height / 2));
                     string text = lines[i];
                     if (here && fragment.Length > 0)
@@ -351,7 +378,12 @@ namespace TouchTypingStudio
                             cell, em * 1.22), 2, 2);
                         dc.Pop();
                     }
-                    var formatted = Text(text, em, here ? Ink : Muted);
+                    var formatted = here ? null : inactiveLines[i];
+                    if (formatted == null || formatted.Text != text)
+                    {
+                        formatted = Text(text, em, here ? Ink : Muted);
+                        if (!here) inactiveLines[i] = formatted;
+                    }
                     if (here && fragment.Length > 0)
                     {
                         formatted.SetForegroundBrush(Ghost, col, fragment.Length);

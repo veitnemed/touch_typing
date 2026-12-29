@@ -23,7 +23,7 @@ internal sealed record TypingAtom(string Kind, string Value, string Layout, Navi
         return string.Join("+", Chord.Tokens.OrderBy(k => KeyChord.Family(k) == "Super" ? 0 : 1)
             .Select(k => k.Replace("Super", "Win", StringComparison.Ordinal)));
     }
-    internal KeyChord Chord => Command ? Gesture.Parse(Value).Chords[0] : null;
+    internal KeyChord Chord => Command ? NavigationPractice.MotionChord(Value) ?? Gesture.Parse(Value).Chords[0] : null;
 
     internal bool IsValid() => (Layout is "RU" or "EN") && (Navigation == null || Navigation.Valid) &&
         (Kind == "text" ? Value?.Length == 1 && (TypingKeyboard.Supports(Value[0]) || Value[0] is '\n' or '\t') :
@@ -457,7 +457,7 @@ internal sealed partial class MixedTypingRun
         else if (!IsInfinite && Position == cycleStart + lengths[cycleIndex]) cycleStart += lengths[cycleIndex++];
     }
 
-    internal object State(string nativeLayout, TypingInputOutcome? outcome = null)
+    internal object State(string nativeLayout, TypingInputOutcome? outcome = null, bool compactTyping = false)
     {
         var atom = Expected;
         bool showGuide = (Exam == null || Exam.Revealed) && atom?.Frame?.Stage is not (5 or 6);
@@ -494,6 +494,7 @@ internal sealed partial class MixedTypingRun
             ? "⟦" + (item.Value switch { "Left" => "←", "Right" => "→", "Up" => "↑", "Down" => "↓", "Backspace" => "⌫", _ => item.Value }) + "⟧"
             : Exam != null && item.Command && !(isCurrent && showGuide) ? "⟦Действие⟧" : item.DisplayFor(WindowsLabels);
         int visibleIndex = Position - absoluteOffset;
+        bool compact = compactTyping && Running;
         string before = NavigationStats != null ? "" : (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => Display(a, false)));
         string after = atom?.Frame?.Stage is 5 or 6 ? atom.Frame.Fragment :
             string.Concat(plan.Skip(visibleIndex).Take(75).Select((a, i) => Display(a, i == 0)));
@@ -531,7 +532,8 @@ internal sealed partial class MixedTypingRun
             hasCommands = includesCommands,
             seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
-            keyTimings = Latency.KeyTimings, slowKeys = Latency.SlowKeys, slowPairs = Latency.SlowPairs,
+            keyTimings = compact ? Latency.CurrentKey(Exam == null && showGuide ? atom?.Value : null) : Latency.KeyTimings,
+            slowKeys = compact ? [] : Latency.SlowKeys, slowPairs = compact ? [] : Latency.SlowPairs,
             correct = LastCorrect, inputOutcome = outcome?.Wire, round = 0, rounds = 0, lesson = (string)null
         };
     }

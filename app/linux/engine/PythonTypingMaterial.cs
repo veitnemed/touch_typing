@@ -436,8 +436,9 @@ internal static partial class PythonTypingMaterial
 
     // Every whole manual fragment ends with a few lines for the two new
     // patterns, rather than relying on a random draw from the exercise bank.
-    private static readonly string[] AttributePractice =
-    [
+    // Raw string literals retain checkout line endings. Normalize these
+    // additions like the rest of the bank so Enter is always a single unit.
+    private static readonly Func<Random, string>[] AttributePractice = Fixed(
         """
         class Sampling:
             fs: int
@@ -459,11 +460,11 @@ internal static partial class PythonTypingMaterial
         def frequency(cfg):
             return label(cfg.fs)
         """
-    ];
+    );
 
     private static readonly Func<Random, string>[] ManualBeginner = Levels[0]
         .Select((generate, i) => new Func<Random, string>(r =>
-            generate(r).TrimEnd() + "\n\n" + AttributePractice[i % AttributePractice.Length]))
+            generate(r).TrimEnd() + "\n\n" + AttributePractice[i % AttributePractice.Length](r)))
         .ToArray();
 
     internal static Func<Random, string>[] General(int level) =>

@@ -66,9 +66,9 @@ internal sealed class TypingReviewSession
         return payload;
     }
 
-    internal object State(string layout, TypingInputOutcome? inputOutcome = null)
+    internal object State(string layout, TypingInputOutcome? inputOutcome = null, bool compactTyping = false)
     {
-        var state = JsonSerializer.SerializeToNode(Run.State(layout, inputOutcome), Program.Json).AsObject();
+        var state = JsonSerializer.SerializeToNode(Run.State(layout, inputOutcome, compactTyping), Program.Json).AsObject();
         int at = Run.Position;
         state["before"] = Deck.Ribbon(Math.Max(0, at - 18), at, Run.WindowsLabels, separatorAfterEnd: true);
         state["after"] = Deck.Ribbon(at, Math.Min(Deck.Units.Length, at + 75), Run.WindowsLabels);

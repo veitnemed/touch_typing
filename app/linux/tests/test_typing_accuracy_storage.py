@@ -117,6 +117,17 @@ class TypingAccuracyStorage(unittest.TestCase):
                 result.result(timeout=12)
         self.assertEqual(self.counts(self.open()), {"A": {"correct": 129, "attempts": 129}})
 
+    def test_batched_strokes_and_polls_leave_the_main_profile_untouched(self):
+        engine = self.open()
+        self.make_attempt(engine)
+        modified = self.xml.stat().st_mtime_ns
+        for _ in range(31):
+            engine.call("typing-key", text="a", layout="EN")
+            engine.call("typing-state", layout="EN")
+        self.wait_for_file(self.sidecar)
+        self.assertEqual(self.xml.stat().st_mtime_ns, modified)
+        self.assertEqual(self.counts(engine), {"A": {"correct": 32, "attempts": 32}})
+
     def test_idle_writer_does_not_need_a_subsequent_command(self):
         engine = self.open()
         self.make_attempt(engine)

@@ -17,33 +17,44 @@ internal sealed class TypingLatency
     private const int MaximumIntervalMs = 4000;
     private const int Window = 32;
     private readonly Dictionary<(string Kind, string Value, string Layout), Series> series = [];
+    private TypingLatencyObservation[] keys;
+    private object[] keyTimings, slowKeys, slowPairs;
 
     private sealed class Series
     {
         internal readonly Queue<int> Recent = new();
         internal int Samples;
         internal int Errors;
+        private int? median;
 
         internal void Add(int milliseconds)
         {
             if (Recent.Count == Window) Recent.Dequeue();
             Recent.Enqueue(milliseconds);
+            median = null;
             Samples++;
         }
 
         internal int Median()
         {
             if (Recent.Count == 0) return 0;
-            int[] sorted = Recent.Order().ToArray();
+            if (median.HasValue) return median.Value;
+            int[] sorted = Recent.ToArray();
+            Array.Sort(sorted);
             int middle = sorted.Length / 2;
-            return sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+            median = sorted.Length % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+            return median.Value;
         }
     }
 
     private static string NormalizeLayout(string layout) => layout == "RU" ? "RU" : "EN";
 
-    private Series Get(string kind, string value, string layout)
+    private Series ForUpdate(string kind, string value, string layout)
     {
+        // A poll or a key-up doesn't change the observations. Keep the immutable
+        // presentation until a sample, error, restore or eviction can change it.
+        keys = null;
+        keyTimings = slowKeys = slowPairs = null;
         var id = (kind, value, NormalizeLayout(layout));
         if (!series.TryGetValue(id, out var item))
         {
@@ -73,15 +84,15 @@ internal sealed class TypingLatency
     {
         if (string.IsNullOrEmpty(key) || key.Length > 40 ||
             intervalMs is < MinimumIntervalMs or > MaximumIntervalMs) return;
-        Get("key", key, layout).Add(intervalMs);
-        if (IsPair(previousKey, key)) Get("pair", previousKey + key, layout).Add(intervalMs);
+        ForUpdate("key", key, layout).Add(intervalMs);
+        if (IsPair(previousKey, key)) ForUpdate("pair", previousKey + key, layout).Add(intervalMs);
     }
 
     internal void MissKey(string key, string layout, string previousKey = null)
     {
         if (string.IsNullOrEmpty(key) || key.Length > 40) return;
-        Get("key", key, layout).Errors++;
-        if (IsPair(previousKey, key)) Get("pair", previousKey + key, layout).Errors++;
+        ForUpdate("key", key, layout).Errors++;
+        if (IsPair(previousKey, key)) ForUpdate("pair", previousKey + key, layout).Errors++;
     }
 
     // A neutral Space in custom text may be stored as EN even between two
@@ -156,9 +167,11 @@ internal sealed class TypingLatency
         .OrderBy(item => item.Layout).ThenBy(item => item.Kind).ThenBy(item => item.Value, StringComparer.Ordinal)
         .ToArray();
 
+    private TypingLatencyObservation[] Keys => keys ??= Snapshot("key");
+
     private TypingLatencyObservation[] Slow(string kind)
     {
-        var observations = Snapshot(kind);
+        var observations = kind == "key" ? Keys : Snapshot(kind);
         var candidates = new List<TypingLatencyObservation>();
         foreach (var layout in observations.GroupBy(item => item.Layout))
         {
@@ -180,20 +193,32 @@ internal sealed class TypingLatency
     internal TypingLatencyObservation[] ReviewEvidence() =>
         Slow("key").Concat(Slow("pair")).ToArray();
 
-    internal object[] KeyTimings => Snapshot("key").OrderByDescending(item => item.Errors)
-        .ThenByDescending(item => item.MedianMs).Select(item => (object)new
-        {
-            key = item.Value.Length == 1 ? CodeText.Display(item.Value[0]) : item.Value,
-            layout = item.Layout, medianMs = item.MedianMs, count = item.Samples, errors = item.Errors
-        }).ToArray();
-
-    internal object[] SlowKeys => Slow("key").Select(item => (object)new
+    private static object KeyRow(TypingLatencyObservation item) => new
     {
         key = item.Value.Length == 1 ? CodeText.Display(item.Value[0]) : item.Value,
         layout = item.Layout, medianMs = item.MedianMs, count = item.Samples, errors = item.Errors
-    }).ToArray();
+    };
 
-    internal object[] SlowPairs => Slow("pair").Select(item => (object)new
+    // The live hint uses only the first matching row in KeyTimings. Preserve
+    // its ranking (including EN before RU on a tie) without sorting all pairs.
+    internal object[] CurrentKey(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return [];
+        series.TryGetValue(("key", value, "EN"), out var en);
+        series.TryGetValue(("key", value, "RU"), out var ru);
+        if (en == null && ru == null) return [];
+        bool english = ru == null || en != null && (en.Errors > ru.Errors ||
+            en.Errors == ru.Errors && en.Median() >= ru.Median());
+        var row = english ? en : ru;
+        return [KeyRow(new("key", value, english ? "EN" : "RU", row.Median(), row.Samples, row.Errors))];
+    }
+
+    internal object[] KeyTimings => keyTimings ??= Keys.OrderByDescending(item => item.Errors)
+        .ThenByDescending(item => item.MedianMs).Select(KeyRow).ToArray();
+
+    internal object[] SlowKeys => slowKeys ??= Slow("key").Select(KeyRow).ToArray();
+
+    internal object[] SlowPairs => slowPairs ??= Slow("pair").Select(item => (object)new
     {
         pair = item.Value, layout = item.Layout, medianMs = item.MedianMs,
         count = item.Samples, errors = item.Errors
@@ -221,11 +246,11 @@ internal sealed class TypingLatency
                 string.IsNullOrEmpty(item.Value) || item.Value.Length > 40 ||
                 item.Samples is < 0 or > 100000 || item.Errors is < 0 or > 100000 ||
                 item.MedianMs is < 0 or > MaximumIntervalMs) continue;
-            var value = Get(item.Kind, item.Value, item.Layout);
+            var value = ForUpdate(item.Kind, item.Value, item.Layout);
             value.Errors += item.Errors;
-            value.Samples += item.Samples;
-            if (item.MedianMs >= MinimumIntervalMs)
-                for (int i = 0; i < Math.Min(Window, item.Samples); i++) value.Recent.Enqueue(item.MedianMs);
+            int retained = item.MedianMs >= MinimumIntervalMs ? Math.Min(Window, item.Samples) : 0;
+            value.Samples += item.Samples - retained;
+            for (int i = 0; i < retained; i++) value.Add(item.MedianMs);
         }
     }
 }

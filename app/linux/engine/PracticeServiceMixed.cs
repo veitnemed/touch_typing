@@ -82,6 +82,6 @@ internal sealed partial class PracticeService
         if (mixedTyping == null) throw new InvalidOperationException("Сначала выберите упражнение на ввод.");
         var outcome = mixedTyping.PhysicalInput(TypingInput.NormalizeKey(Text(m, "key")), Flag(m, "pressed"));
         if (mixedTyping.Finished) FinishMixedTyping();
-        return mixedTyping.State(Text(m, "layout"), outcome);
+        return mixedTyping.State(Text(m, "layout"), outcome, compactTyping);
     }
 }

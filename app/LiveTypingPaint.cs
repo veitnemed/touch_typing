@@ -8,7 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 
 namespace TouchTypingStudio
 {
@@ -146,7 +145,7 @@ namespace TouchTypingStudio
             if (typingPaint != null) typingPaint.Stamp(gesture.Value);
         }
 
-        private void RefreshTypingPaint()
+        private void ConfigureTypingPaint()
         {
             if (typingPaint == null) return;
             bool enabled = library.B("typingPaint");
@@ -158,7 +157,12 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemStatus(typingPaintControl, enabled ? "Включено" : "Выключено");
             }
             if (paintKeyboard != null) paintKeyboard.PaintHalo = enabled && LivePalette.IsLight;
-            if (!enabled || SystemParameters.HighContrast) return;
+        }
+
+        private void RefreshTypingPaint()
+        {
+            ConfigureTypingPaint();
+            if (typingPaint == null || !library.B("typingPaint") || SystemParameters.HighContrast) return;
             var exclusions = new List<Rect>();
             foreach (var target in paintTargets.Concat(new[] { typingPaintControl }))
             {
@@ -227,18 +231,24 @@ namespace TouchTypingStudio
         {
             internal double X, Y, Radius, Width, Height, Born, Lifetime;
         }
-        private readonly Random random = new Random();
+        private readonly Random random;
         private readonly Stopwatch clock = new Stopwatch();
-        private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
+        private readonly ContainerVisual clipped = new ContainerVisual(), canvas = new ContainerVisual();
+        private readonly DrawingVisual dry = new DrawingVisual(), patch = new DrawingVisual(), fresh = new DrawingVisual();
+        private readonly DrawingVisual[] moving = new DrawingVisual[MaxLive];
+        private BitmapSource dryImage, freshImage;
+        private Clearing activePatch;
+        private int drawn;
+        private bool animating;
+        private long lastFrame;
         private readonly List<Mark> marks = new List<Mark>(MaxLive);
         private readonly List<Clearing> clearings = new List<Clearing>(MaxLive);
         private readonly List<Point> paintOrigins = new List<Point>(18);
-        private BitmapSource settledDay, settledNight, afterDay, afterNight;
+        private PigmentLayer settled, after, spare;
         private Geometry exclusions;
         private Geometry lastSilhouette;
         private Rect silhouetteBounds = Rect.Empty;
         private Geometry paintClip;
-        private ScaleTransform paintScale;
         private Size lastPaintSize;
         private Rect[] lastExclusions = new Rect[0];
         private bool enabled, light, paused;
@@ -250,18 +260,32 @@ namespace TouchTypingStudio
         private static readonly Color NightError = Color.FromRgb(255, 75, 96);
         private static readonly Color DayError = Color.FromRgb(219, 47, 76);
 
-        internal TypingPaintCanvas()
+        internal TypingPaintCanvas() : this(new Random()) { }
+
+        internal TypingPaintCanvas(Random random)
         {
+            this.random = random;
             IsHitTestVisible = false;
             ClipToBounds = true;
+            AddVisualChild(clipped);
+            clipped.Children.Add(canvas);
+            canvas.Children.Add(dry);
+            canvas.Children.Add(patch);
+            canvas.Children.Add(fresh);
+            for (int i = 0; i < moving.Length; i++) canvas.Children.Add(moving[i] = new DrawingVisual());
             AutomationProperties.SetAutomationId(this, "TypingPaintCanvas");
             AutomationProperties.SetName(this, "Фоновая краска");
             UpdateStatus();
-            timer.Interval = TimeSpan.FromMilliseconds(33);
-            timer.Tick += delegate { SettleFinished(); InvalidateVisual(); UpdateTimer(); };
             IsVisibleChanged += delegate { UpdateTimer(); };
             Loaded += delegate { UpdateTimer(); };
-            Unloaded += delegate { timer.Stop(); clock.Stop(); };
+            Unloaded += delegate { WatchFrames(false); clock.Stop(); };
+        }
+
+        protected override int VisualChildrenCount { get { return 1; } }
+        protected override Visual GetVisualChild(int index)
+        {
+            if (index != 0) throw new ArgumentOutOfRangeException("index");
+            return clipped;
         }
 
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
@@ -445,7 +469,8 @@ namespace TouchTypingStudio
             marks.Clear();
             clearings.Clear();
             paintOrigins.Clear();
-            settledDay = settledNight = afterDay = afterNight = null;
+            settled = after = spare = null;
+            DrawFrame(0);
             strokes = 0;
             clock.Reset();
             AutomationProperties.SetItemStatus(this, "Следов: 0 · В движении: 0");
@@ -458,19 +483,36 @@ namespace TouchTypingStudio
             if (running) clock.Start(); else clock.Stop();
             // Paint has its own explicit switch. A global desktop animation
             // preference must not silently turn its entrance into an instant stamp.
-            if (running && (marks.Count > 0 || clearings.Count > 0)) timer.Start(); else timer.Stop();
+            WatchFrames(running && (marks.Count > 0 || clearings.Count > 0));
         }
 
-        private void SettleFinished() { SettleFinished(clock.Elapsed.TotalMilliseconds); }
+        private void WatchFrames(bool enabledNow)
+        {
+            if (animating == enabledNow) return;
+            animating = enabledNow;
+            lastFrame = 0;
+            if (animating) CompositionTarget.Rendering += Animate;
+            else CompositionTarget.Rendering -= Animate;
+        }
+
+        private void Animate(object sender, EventArgs args)
+        {
+            if (!animating || !LiveArcadeStyle.FrameDue(args, ref lastFrame, ambient: true)) return;
+            double now = clock.Elapsed.TotalMilliseconds;
+            SettleFinished(now);
+            DrawFrame(now);
+            if (marks.Count == 0 && clearings.Count == 0) WatchFrames(false);
+        }
 
         internal void SettleFinished(double now)
         {
+            int previous = marks.Count + clearings.Count;
             int finished = 0;
             while (finished < marks.Count && now - marks[finished].Born >= marks[finished].Lifetime) finished++;
             BakeMarks(finished, double.PositiveInfinity);
             while (clearings.Count > 0 && now - clearings[0].Born >= clearings[0].Lifetime)
             { FinishClearing(clearings[0], 1); clearings.RemoveAt(0); }
-            UpdateStatus();
+            if (marks.Count + clearings.Count != previous) UpdateStatus();
         }
 
         private static double Progress(Clearing clearing, double now)
@@ -513,44 +555,137 @@ namespace TouchTypingStudio
 
         private void FinishClearing(Clearing clearing, double time)
         {
-            settledDay = ErasePalette(settledDay, clearing, time);
-            settledNight = ErasePalette(settledNight, clearing, time);
-            settledDay = CompositePalette(settledDay, afterDay);
-            settledNight = CompositePalette(settledNight, afterNight);
-            afterDay = afterNight = null;
-        }
-
-        private static BitmapSource CompositePalette(BitmapSource older, BitmapSource newer)
-        {
-            if (newer == null) return older;
-            if (older == null) return newer;
-            var picture = new DrawingVisual();
-            using (var dc = picture.RenderOpen())
+            if (settled == null) settled = after;
+            else
             {
-                dc.DrawImage(older, new Rect(0, 0, CanvasWidth, CanvasHeight));
-                dc.DrawImage(newer, new Rect(0, 0, CanvasWidth, CanvasHeight));
+                settled.Erase(clearing, time);
+                if (after != null)
+                {
+                    settled.Overlay(after);
+                    after.Reset();
+                    spare = after;
+                }
             }
-            var merged = new RenderTargetBitmap(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32);
-            merged.Render(picture);
-            merged.Freeze();
-            return merged;
+            after = null;
         }
 
-        private static BitmapSource ErasePalette(BitmapSource previous, Clearing clearing, double time)
+        // WPF's RenderTargetBitmap.Render waits for the composition thread. Doing
+        // that twice on Space (and again for every overflow mark) stalled input.
+        // Keep two small premultiplied BGRA buffers, using the same ellipse geometry
+        // as the live vector marks. Only materialize the currently visible palette.
+        private sealed class PigmentLayer
         {
-            if (previous == null || time <= 0) return previous;
-            var pixels = new byte[RasterWidth * RasterHeight * 4];
-            previous.CopyPixels(pixels, RasterWidth * 4, 0);
-            VisitPatch(clearing, time, RasterWidth, RasterHeight, (x, y, keep) =>
+            private readonly byte[] day = new byte[RasterWidth * RasterHeight * 4];
+            private readonly byte[] night = new byte[RasterWidth * RasterHeight * 4];
+            private BitmapSource image;
+            private bool imageDay;
+
+            internal void Reset()
             {
-                int offset = (y * RasterWidth + x) * 4;
-                for (int channel = 0; channel < 4; channel++)
-                    pixels[offset + channel] = (byte)Math.Round(pixels[offset + channel] * keep);
-            });
-            var image = BitmapSource.Create(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32,
-                null, pixels, RasterWidth * 4);
-            image.Freeze();
-            return image;
+                image = null;
+                Array.Clear(day, 0, day.Length);
+                Array.Clear(night, 0, night.Length);
+            }
+
+            internal BitmapSource Image(bool daylight)
+            {
+                if (image == null || imageDay != daylight)
+                {
+                    imageDay = daylight;
+                    image = BitmapSource.Create(RasterWidth, RasterHeight, RasterDpi, RasterDpi,
+                        PixelFormats.Pbgra32, null, daylight ? day : night, RasterWidth * 4);
+                    image.Freeze();
+                }
+                return image;
+            }
+
+            internal void Erase(Clearing clearing, double time)
+            {
+                image = null;
+                VisitPatch(clearing, time, RasterWidth, RasterHeight, (x, y, keep) =>
+                {
+                    int offset = (y * RasterWidth + x) * 4;
+                    for (int i = offset; i < offset + 4; i++)
+                    {
+                        day[i] = (byte)Math.Round(day[i] * keep);
+                        night[i] = (byte)Math.Round(night[i] * keep);
+                    }
+                });
+            }
+
+            internal void Overlay(PigmentLayer newer)
+            {
+                image = null;
+                Composite(day, newer.day);
+                Composite(night, newer.night);
+            }
+
+            private static void Composite(byte[] pixels, byte[] front)
+            {
+                for (int i = 0; i < pixels.Length; i += 4)
+                {
+                    int keep = 255 - front[i + 3];
+                    if (keep == 255) continue;
+                    for (int j = i; j < i + 4; j++)
+                        pixels[j] = (byte)(front[j] + (pixels[j] * keep + 127) / 255);
+                }
+            }
+
+            internal void Fade(int count)
+            {
+                image = null;
+                int retention = (int)Math.Round(65536 * Math.Pow(PigmentRetention, count));
+                for (int i = 0; i < day.Length; i++)
+                {
+                    day[i] = (byte)((day[i] * retention + 32768) >> 16);
+                    night[i] = (byte)((night[i] * retention + 32768) >> 16);
+                }
+            }
+
+            private static void Blend(byte[] pixels, int i, Color tint, int a)
+            {
+                int keep = 255 - a;
+                pixels[i] = (byte)((tint.B * a + pixels[i] * keep + 127) / 255);
+                pixels[i+1] = (byte)((tint.G * a + pixels[i+1] * keep + 127) / 255);
+                pixels[i+2] = (byte)((tint.R * a + pixels[i+2] * keep + 127) / 255);
+                pixels[i+3] = (byte)(a + (pixels[i+3] * keep + 127) / 255);
+            }
+
+            internal void Stamp(Mark mark, double time, double retention)
+            {
+                image = null;
+                var shape = new Stroke(mark, time);
+                Color lightInk = shape.Tint(mark, true), darkInk = shape.Tint(mark, false);
+                if (lightInk.A == 0 && darkInk.A == 0) return;
+                double angle = mark.Angle * Math.PI / 180, c = Math.Cos(angle), s = Math.Sin(angle);
+                const double scale = (double)RasterWidth / CanvasWidth;
+                double rx = shape.RadiusX * scale, ry = shape.RadiusY * scale;
+                double extentX = Math.Sqrt(rx * rx * c * c + ry * ry * s * s);
+                double extentY = Math.Sqrt(rx * rx * s * s + ry * ry * c * c);
+                foreach (var lobe in mark.Lobes)
+                {
+                    var offset = shape.Offset(lobe);
+                    double cx = (shape.Center.X + c * offset.X - s * offset.Y) * scale - .5;
+                    double cy = (shape.Center.Y + s * offset.X + c * offset.Y) * scale - .5;
+                    int x0 = Math.Max(0, (int)Math.Ceiling(cx - extentX)), x1 = Math.Min(RasterWidth - 1, (int)(cx + extentX));
+                    int y0 = Math.Max(0, (int)Math.Ceiling(cy - extentY)), y1 = Math.Min(RasterHeight - 1, (int)(cy + extentY));
+                    int dayAlpha = (int)Math.Round(lightInk.A * retention), nightAlpha = (int)Math.Round(darkInk.A * retention);
+                    double du = c / rx, dv = -s / ry;
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        // Test pixel centres in the unrotated unit circle.
+                        double u = (x0 - cx) * du + (y - cy) * s / rx;
+                        double v = (x0 - cx) * dv + (y - cy) * c / ry;
+                        for (int x = x0; x <= x1; x++, u += du, v += dv)
+                        {
+                            if (u * u + v * v > 1) continue;
+                            int i = (y * RasterWidth + x) * 4;
+                            Blend(day, i, lightInk, dayAlpha);
+                            Blend(night, i, darkInk, nightAlpha);
+                        }
+                    }
+                }
+            }
         }
 
         internal Brush EraseMask(double now)
@@ -584,85 +719,77 @@ namespace TouchTypingStudio
                 center, Math.Max(2, radius * clearing.Width), Math.Max(2, radius * clearing.Height));
         }
 
+        private PigmentLayer Destination(int count)
+        {
+            // Marks made after Space must not be erased by that earlier Space.
+            var layer = clearings.Count == 0 ? settled : after;
+            if (layer != null) layer.Fade(count);
+            else
+            {
+                layer = spare ?? new PigmentLayer();
+                spare = null;
+                if (clearings.Count == 0) settled = layer; else after = layer;
+            }
+            return layer;
+        }
+
         private void Bake(Mark mark, double time = 1)
         {
-            BakePalettes(1, (dc, daylight) => Paint(dc, mark, time, daylight));
+            Destination(1).Stamp(mark, time, 1);
         }
 
         private void BakeMarks(int count, double now)
         {
             if (count == 0) return;
-            BakePalettes(count, (dc, daylight) =>
+            var layer = Destination(count);
+            for (int i = 0; i < count; i++)
             {
-                // Replay the fade that each mark would receive from later stamps.
-                for (int i = 0; i < count; i++)
-                {
-                    var mark = marks[i];
-                    bool fades = i < count - 1;
-                    if (fades) dc.PushOpacity(Math.Pow(PigmentRetention, count - i - 1));
-                    Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)), daylight);
-                    if (fades) dc.Pop();
-                }
-            });
+                var mark = marks[i];
+                layer.Stamp(mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)),
+                    Math.Pow(PigmentRetention, count - i - 1));
+            }
             marks.RemoveRange(0, count);
         }
 
-        private void BakePalettes(int count, Action<DrawingContext, bool> drawNew)
+        private struct Stroke
         {
-            double retention = Math.Pow(PigmentRetention, count);
-            if (clearings.Count > 0)
-            {
-                afterDay = BakePalette(afterDay, true, retention, drawNew);
-                afterNight = BakePalette(afterNight, false, retention, drawNew);
-            }
-            else
-            {
-                settledDay = BakePalette(settledDay, true, retention, drawNew);
-                settledNight = BakePalette(settledNight, false, retention, drawNew);
-            }
-        }
+            internal readonly Point Center;
+            internal readonly double RadiusX, RadiusY;
+            private readonly double radius, spread, reveal;
 
-        private static BitmapSource BakePalette(BitmapSource previous, bool daylight, double retention,
-            Action<DrawingContext, bool> drawNew)
-        {
-            var picture = new DrawingVisual();
-            using (var dc = picture.RenderOpen())
+            internal Stroke(Mark mark, double time)
             {
-                if (previous != null)
-                {
-                    dc.PushOpacity(retention);
-                    dc.DrawImage(previous, new Rect(0, 0, CanvasWidth, CanvasHeight));
-                    dc.Pop();
-                }
-                drawNew(dc, daylight);
+                double eased = Ease(time);
+                reveal = Ease(Math.Min(1, time / .68));
+                double bloom = mark.Shape == 0 ? 1 - Math.Pow(1 - time, 3) : eased;
+                radius = mark.Radius * (.08 + .92 * bloom);
+                RadiusX = radius * (mark.Shape == 1 ? 1.5 : mark.Shape == 2 ? .86 : 1);
+                RadiusY = radius * (mark.Shape == 1 ? .43 : mark.Shape == 2 ? 1.04 : .78);
+                double drift = mark.Shape == 1 ? mark.Travel * (1 - eased) : 0;
+                Center = new Point(mark.X - drift, mark.Y + (mark.Shape == 2 ? 16 : 9) * eased);
+                spread = mark.Shape == 2 ? 1 + .2 * Math.Sin(Math.PI * time) : 1;
             }
-            var bitmap = new RenderTargetBitmap(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32);
-            bitmap.Render(picture);
-            bitmap.Freeze();
-            return bitmap;
+
+            internal Vector Offset(Point lobe) { return new Vector(lobe.X * radius * spread, lobe.Y * radius); }
+
+            internal Color Tint(Mark mark, bool daylight)
+            {
+                var tint = mark.Error ? daylight ? DayError : NightError : (daylight ? DayPaint : NightPaint)[mark.Pigment];
+                tint.A = (byte)(255 * (mark.Error ? daylight ? .105 : .12 : daylight ? .065 : .085) * reveal);
+                return tint;
+            }
         }
 
         internal static void Paint(DrawingContext dc, Mark mark, double time, bool daylight)
         {
-            double eased = time * time * (3 - 2 * time);
-            double reveal = Math.Min(1, time / .68);
-            reveal = reveal * reveal * (3 - 2 * reveal);
-            double bloom = mark.Shape == 0 ? 1 - Math.Pow(1 - time, 3) : eased;
-            double radius = mark.Radius * (.08 + .92 * bloom);
-            double width = mark.Shape == 1 ? 1.5 : mark.Shape == 2 ? .86 : 1;
-            double height = mark.Shape == 1 ? .43 : mark.Shape == 2 ? 1.04 : .78;
-            double drift = mark.Shape == 1 ? mark.Travel * (1 - eased) : 0;
-            double fall = mark.Shape == 2 ? 16 * eased : 9 * eased;
-            var center = new Point(mark.X - drift, mark.Y + fall);
-            var tint = mark.Error ? daylight ? DayError : NightError : (daylight ? DayPaint : NightPaint)[mark.Pigment];
-            var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (mark.Error ? daylight ? .105 : .12 : daylight ? .065 : .085) * reveal), tint.R, tint.G, tint.B));
-            double spread = mark.Shape == 2 ? 1 + .2 * Math.Sin(Math.PI * time) : 1;
-            dc.PushTransform(new RotateTransform(mark.Angle, center.X, center.Y));
+            var stroke = new Stroke(mark, time);
+            var ink = new SolidColorBrush(stroke.Tint(mark, daylight));
+            ink.Freeze();
+            var rotation = new RotateTransform(mark.Angle, stroke.Center.X, stroke.Center.Y);
+            rotation.Freeze();
+            dc.PushTransform(rotation);
             foreach (var lobe in mark.Lobes)
-            {
-                dc.DrawEllipse(ink, null, new Point(center.X + lobe.X * radius * spread, center.Y + lobe.Y * radius),
-                    radius * width, radius * height);
-            }
+                dc.DrawEllipse(ink, null, stroke.Center + stroke.Offset(lobe), stroke.RadiusX, stroke.RadiusY);
             dc.Pop();
         }
 
@@ -675,25 +802,71 @@ namespace TouchTypingStudio
                 var visible = new RectangleGeometry(new Rect(lastPaintSize));
                 paintClip = exclusions == null ? (Geometry)visible : new CombinedGeometry(GeometryCombineMode.Exclude, visible, exclusions);
                 paintClip.Freeze();
-                paintScale = new ScaleTransform(ActualWidth / CanvasWidth, ActualHeight / CanvasHeight);
-                paintScale.Freeze();
+                clipped.Clip = paintClip;
+                canvas.Transform = new ScaleTransform(ActualWidth / CanvasWidth, ActualHeight / CanvasHeight);
             }
-            dc.PushClip(paintClip);
-            dc.PushTransform(paintScale);
-            double now = clock.Elapsed.TotalMilliseconds;
-            var settled = light ? settledDay : settledNight;
-            if (settled != null)
+            DrawFrame(clock.Elapsed.TotalMilliseconds);
+        }
+
+        private static readonly Rect Paper = new Rect(0, 0, CanvasWidth, CanvasHeight);
+
+        // The soft mask belongs only to the patch touched by Space. A full-size
+        // opacity mask would allocate a translucent surface the size of the window
+        // on every frame, even when just a few pixels of the patch have changed.
+        private void DrawBackground(BitmapSource image, Clearing clearing)
+        {
+            dryImage = image;
+            activePatch = clearing;
+            patch.OpacityMask = null;
+            using (var field = dry.RenderOpen())
+            using (var hole = patch.RenderOpen())
             {
-                if (clearings.Count > 0) dc.PushOpacityMask(EraseMask(now));
-                dc.DrawImage(settled, new Rect(0, 0, CanvasWidth, CanvasHeight));
-                if (clearings.Count > 0) dc.Pop();
+                if (image == null) return;
+                if (clearing != null)
+                {
+                    const int scale = CanvasWidth / RasterWidth;
+                    double rx = clearing.Radius * clearing.Width, ry = clearing.Radius * clearing.Height;
+                    int x = Math.Max(0, (int)Math.Floor((clearing.X - rx) / scale));
+                    int y = Math.Max(0, (int)Math.Floor((clearing.Y - ry) / scale));
+                    int w = Math.Min(RasterWidth, (int)Math.Ceiling((clearing.X + rx) / scale)) - x;
+                    int h = Math.Min(RasterHeight, (int)Math.Ceiling((clearing.Y + ry) / scale)) - y;
+                    if (w > 0 && h > 0)
+                    {
+                        var region = new Rect(x * scale, y * scale, w * scale, h * scale);
+                        var outside = new GeometryGroup { FillRule = FillRule.EvenOdd };
+                        outside.Children.Add(new RectangleGeometry(Paper));
+                        outside.Children.Add(new RectangleGeometry(region));
+                        outside.Freeze();
+                        field.PushClip(outside);
+                        var crop = new CroppedBitmap(image, new Int32Rect(x, y, w, h));
+                        crop.Freeze();
+                        hole.DrawImage(crop, region);
+                    }
+                }
+                field.DrawImage(image, Paper);
             }
-            var after = light ? afterDay : afterNight;
-            if (after != null) dc.DrawImage(after, new Rect(0, 0, CanvasWidth, CanvasHeight));
-            foreach (var mark in marks) Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)), light);
-            foreach (var clearing in clearings) DrawClearing(dc, clearing, Progress(clearing, now), light);
-            dc.Pop();
-            dc.Pop();
+        }
+
+        private void DrawFrame(double now)
+        {
+            var clearing = clearings.Count == 0 ? null : clearings[0];
+            var image = settled == null ? null : settled.Image(light);
+            if (image != dryImage || clearing != activePatch) DrawBackground(image, clearing);
+            if (clearing != null && image != null) patch.OpacityMask = EraseMask(now);
+            var next = after == null ? null : after.Image(light);
+            if (next != freshImage)
+            {
+                freshImage = next;
+                using (var dc = fresh.RenderOpen()) if (next != null) dc.DrawImage(next, Paper);
+            }
+            int index = 0;
+            foreach (var mark in marks)
+                using (var dc = moving[index++].RenderOpen())
+                    Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)), light);
+            if (clearing != null)
+                using (var dc = moving[index++].RenderOpen()) DrawClearing(dc, clearing, Progress(clearing, now), light);
+            while (drawn > index) using (moving[--drawn].RenderOpen()) { }
+            drawn = index;
         }
     }
 }

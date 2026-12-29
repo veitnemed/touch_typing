@@ -19,8 +19,11 @@ internal static class NavigationPractice
     internal const string FlowMode = "NavigationFlow", FlowTitle = "Навигация в тексте";
     internal static bool IsMode(string mode) => mode is WordsMode or EditMode or FlowMode;
     private static readonly string[] Motions = ["Left", "Down", "Up", "Right", "Home", "End"];
+    private static readonly Dictionary<string, KeyChord> Chords = Motions.ToDictionary(
+        key => key, key => new KeyChord([], key), StringComparer.Ordinal);
 
     internal static bool IsMotion(string key) => Array.IndexOf(Motions, key) >= 0;
+    internal static KeyChord MotionChord(string key) => key == null ? null : Chords.GetValueOrDefault(key);
     internal static string Instruction(string key) => key switch
     {
         "Left" => "Перейдите на один символ влево",

@@ -8,8 +8,13 @@ namespace TouchTypingStudio;
 internal sealed record PythonSuggestion(string Name, string Kind);
 internal sealed record PythonCompletionMatch(int Start, int End, string Prefix, PythonSuggestion[] Items);
 
-internal static partial class PythonCompletion
+internal sealed partial class PythonCompletion(string library)
 {
+    internal string SelectedLibrary { get; } = Library(library);
+    private SourceContext context;
+    private string contextSource;
+    private int contextLine;
+
     private const string Name = @"[A-Za-z_]\w*";
     private const string Qualified = Name + @"(?:\." + Name + ")*";
 
@@ -39,7 +44,7 @@ internal static partial class PythonCompletion
 
     private static bool Identifier(char character) => character == '_' || char.IsLetterOrDigit(character);
 
-    internal static PythonCompletionMatch At(string source, int position, string library)
+    internal PythonCompletionMatch At(string source, int position)
     {
         if (position == source.Length || !Identifier(source[position]) ||
             PythonHighlight.For(source, "practice.py").Any(span => span.Start <= position && position < span.End &&
@@ -55,11 +60,17 @@ internal static partial class PythonCompletion
 
         IEnumerable<PythonSuggestion> items;
         string left = source[rowStart..start];
-        var context = new SourceContext(source, rowStart, library);
+        if (position == start && !left.EndsWith('.')) return null;
+        // The declarations above this line are immutable. Parse them once
+        // instead of rescanning every import and definition at each letter.
+        if (!ReferenceEquals(contextSource, source) || contextLine != rowStart)
+        {
+            context = new SourceContext(source, rowStart, SelectedLibrary);
+            contextSource = source;
+            contextLine = rowStart;
+        }
         if (left.EndsWith('.'))
             items = context.AfterDot(left[..^1]);
-        else if (position == start)
-            return null;
         else
             items = context.InScope(left.TrimStart());
 

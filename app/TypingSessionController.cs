@@ -10,10 +10,10 @@ namespace TouchTypingStudio
     {
         internal readonly Data Snapshot;
         internal readonly string PhysicalKey;
-        internal readonly bool IsInput, BareSpace, SubmittedLine;
+        internal readonly bool IsInput, BareSpace, SubmittedLine, Physical;
 
         internal TypingPresentation(Data snapshot, string physicalKey = "", bool isInput = false,
-            bool bareSpace = false, bool submittedLine = false)
+            bool bareSpace = false, bool submittedLine = false, bool physical = false)
         {
             Snapshot = snapshot;
             var outcome = snapshot.D("inputOutcome");
@@ -21,6 +21,7 @@ namespace TouchTypingStudio
             IsInput = isInput;
             BareSpace = bareSpace;
             SubmittedLine = submittedLine;
+            Physical = physical;
         }
     }
 
@@ -163,7 +164,7 @@ namespace TouchTypingStudio
         {
             if (engine == null || Ending) return;
             Snapshot("typing-physical", fields, snapshot =>
-                display(new TypingPresentation(snapshot, physicalKey, true)));
+                display(new TypingPresentation(snapshot, physicalKey, true, physical: true)));
         }
 
         internal void Snapshot(string command, object[] fields, Action<Data> accepted, Action failed = null)

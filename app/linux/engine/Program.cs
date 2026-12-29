@@ -25,6 +25,13 @@ internal static class Program
             return;
         }
         var service = new PracticeService(args.Contains("--verify"));
+        // The small default Console writer splits each state into many pipe
+        // writes. Most typing responses fit in one buffer. Flush every line so
+        // the client waiting for this key never depends on the next request.
+        using var pipe = Console.IsOutputRedirected
+            ? new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 8192) { AutoFlush = true }
+            : null;
+        var responses = pipe ?? Console.Out;
         bool firstLine = true;
         while (Console.ReadLine() is { } line)
         {
@@ -36,11 +43,11 @@ internal static class Program
             {
                 using var message = JsonDocument.Parse(line);
                 object value = service.Handle(message.RootElement);
-                Console.WriteLine(JsonSerializer.Serialize(new { ok = true, value, storageError = service.StorageError ?? service.TypingAccuracyStorageError }, Json));
+                responses.WriteLine(JsonSerializer.Serialize(new { ok = true, value, storageError = service.StorageError ?? service.TypingAccuracyStorageError }, Json));
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or FormatException)
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = exception.Message }, Json));
+                responses.WriteLine(JsonSerializer.Serialize(new { ok = false, error = exception.Message }, Json));
             }
         }
         service.CloseTypingKeyAccuracy();
@@ -74,7 +81,7 @@ internal sealed partial class PracticeService
     private const long TerminalDraftIntervalMs = 650;
     private long? terminalDraftDue;
     private string[] dock, desktopProfile;
-    private bool freshAttempts;
+    private bool freshAttempts, compactTyping;
     private double? verifyExamTime;
     internal string StorageError => typingConflictNotice ?? store.Error;
 
@@ -168,6 +175,7 @@ internal sealed partial class PracticeService
                 return LearningJourney.State(profile, journeyEnvironment, layout);
             case "configure":
                 if (Flag(message, "freshAttempts")) freshAttempts = true;
+                if (message.TryGetProperty("compactTyping", out _)) compactTyping = Flag(message, "compactTyping");
                 string observedLayout = Text(message, "layout");
                 layout = observedLayout == "RU" ? "RU" : "EN";
                 if (observedLayout is "RU" or "EN") initialTypingPracticeLayout ??= observedLayout;
@@ -1125,7 +1133,8 @@ internal sealed partial class PracticeService
         new(Text(message, "text"), TypingInputLayout(message), TypingInput.NormalizeKey(Text(message, "physicalKey")));
 
     private object TypingState(JsonElement message, TypingInputOutcome? inputOutcome = null) =>
-        mixedTyping?.State(Text(message, "layout"), inputOutcome) ?? typing?.State(TypingInputLayout(message), inputOutcome);
+        mixedTyping?.State(Text(message, "layout"), inputOutcome, compactTyping) ??
+        typing?.State(TypingInputLayout(message), inputOutcome, compactTyping);
 
     private int CurrentTypingErrorPauseSeconds =>
         Math.Clamp(profile.TypingErrorPauseSeconds, 0, StudioProfile.MaxTypingErrorPauseSeconds);

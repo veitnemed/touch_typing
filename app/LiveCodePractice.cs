@@ -58,9 +58,10 @@ namespace TouchTypingStudio
             string extension = libraryName != null && libraryName.Value != "python" ? "  ·  " + libraryName.Caption : "";
             string difficulty = state.S("mode") == "Project" || state.S("mode") == "CodeAssist" || state.S("mode") == "CodeMixed" ?
                 "  ·  " + PythonDifficultyNames[Math.Max(0, Math.Min(PythonDifficultyNames.Length - 1, state.I("level")))] : "";
-            titleLabel.Text = state.S("title", code.S("syntax") == "shell" ? "Git" : "Python") + extension +
+            string title = state.S("title", code.S("syntax") == "shell" ? "Git" : "Python") + extension +
                 difficulty + (state.B("trueType") ? "  ·  True Type" : "");
-            titleLabel.ToolTip = titleLabel.Text;
+            if (titleLabel.Text != title) titleLabel.Text = title;
+            if (!Equals(titleLabel.ToolTip, title)) titleLabel.ToolTip = title;
             var expected = state.S("expected");
             string help = code.D("wrongCompletion").Exists ? "Backspace · исправьте вставку" :
                 code.B("rightExit") ? "→ или закрывающий символ · выйдите из пары" :
@@ -142,6 +143,20 @@ namespace TouchTypingStudio
         private string outgoing = "";
         private int line = -1;
         private bool motion, rendering, incorrect, trueType, blocked;
+        private bool splashEnabled, pairsEnabled, suggestionsEnabled;
+        private sealed class CodeRow
+        {
+            internal string Raw;
+            internal int Pending, Remaining, Columns;
+            internal double Height;
+            internal readonly DrawingGroup Content = new DrawingGroup();
+        }
+        // The viewport retains at most four vector rows, never an exercise history.
+        // Animation offsets and caret movement are applied outside these drawings.
+        private readonly CodeRow[] formattedRows = new CodeRow[VisibleRows];
+        private DrawingGroup numbers;
+        private double cachedHeight, cachedDpi, cell;
+        private bool cachedContrast, cachedShell;
         private int pending;
         private int[] closing = new int[0];
         private int pairStart, pairEnd;
@@ -152,6 +167,7 @@ namespace TouchTypingStudio
         private readonly Stopwatch slide = new Stopwatch();
         private readonly Stopwatch pairReveal = new Stopwatch();
         private readonly Stopwatch wordReveal = new Stopwatch();
+        private long lastFrame;
         internal bool IsTransitionActive { get { return motion; } }
         internal bool IsPairRevealActive { get { return pairReveal.IsRunning; } }
         internal bool IsWordRevealActive { get { return wordReveal.IsRunning; } }
@@ -195,6 +211,12 @@ namespace TouchTypingStudio
         internal void Update(Data next, bool wrong, bool freeTyping, bool needsCorrection, int uncorrected,
             bool submittedLine, bool effects, SolidColorBrush phase, bool pairEffects = false, bool showSuggestions = true)
         {
+            if (line >= 0 && wrong == incorrect && freeTyping == trueType && needsCorrection == blocked &&
+                uncorrected == pending && splashEnabled == effects && pairsEnabled == pairEffects &&
+                suggestionsEnabled == showSuggestions && phase.Color == accent.Color && code.Same(next)) return;
+            splashEnabled = effects;
+            pairsEnabled = pairEffects;
+            suggestionsEnabled = showSuggestions;
             int newLine = next.I("line");
             var nextRows = next.Items("rows").Take(VisibleRows).Select(item => item.Value()).ToArray();
             var nextClosing = nextRows.Length == 0 ? new int[0] : next.Items("closing")
@@ -242,6 +264,12 @@ namespace TouchTypingStudio
                 }
             }
 
+            if (line != newLine || rows.Length != nextRows.Length) numbers = null;
+            if (line < 0 || !rows.SequenceEqual(nextRows))
+                AutomationProperties.SetHelpText(this, string.Join("\n", nextRows));
+            // Only the first line has syntax spans, automatic closers or a
+            // substituted word. Preview rows depend on their text and pending tail.
+            formattedRows[0] = null;
             code = next;
             rows = nextRows;
             closing = nextClosing;
@@ -254,14 +282,12 @@ namespace TouchTypingStudio
             int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
             string current = rows.Length > 0 ? rows[currentRow] : "";
             int currentColumn = Math.Max(0, code.I("cursorColumn", code.I("column")));
-            string remaining = current.Substring(Math.Min(current.Length, currentColumn));
             bool wrongCompletion = code.D("wrongCompletion").Exists;
             bool rightExit = code.B("rightExit");
             string instruction = blocked || wrongCompletion ? "Исправьте ввод клавишей Backspace" :
                 rightExit ? "Выйдите из пары клавишей вправо" :
-                remaining.Length == 0 ? "Enter" : remaining[0] == ' ' ? "Пробел" : remaining[0].ToString();
+                currentColumn >= current.Length ? "Enter" : current[currentColumn] == ' ' ? "Пробел" : current[currentColumn].ToString();
             AutomationProperties.SetName(this, (code.S("syntax") == "shell" ? "Практика Git · " : "Практика кода · ") + instruction);
-            AutomationProperties.SetHelpText(this, string.Join("\n", rows));
             suggestions = showSuggestions ? code.Items("suggestions").ToArray() : new Data[0];
             selectedSuggestion = Math.Max(0, Math.Min(suggestions.Length - 1, code.I("suggestionIndex")));
             string selection = suggestions.Length == 0 ? "" : " · Подсказки: " +
@@ -290,11 +316,13 @@ namespace TouchTypingStudio
         {
             if (rendering) return;
             rendering = true;
+            lastFrame = 0;
             CompositionTarget.Rendering += Animate;
         }
 
         private void Animate(object sender, EventArgs args)
         {
+            if (IsVisible && !LiveArcadeStyle.FrameDue(args, ref lastFrame)) return;
             // Do not leave a composition callback rooted after a page change.
             if (slide.Elapsed.TotalSeconds >= BurstSeconds || !IsVisible)
                 StopMotion();
@@ -362,7 +390,17 @@ namespace TouchTypingStudio
             double padding = Math.Max(12, Math.Min(25, height * .075));
             double rowHeight = (height - padding * 2) / VisibleRows;
             double size = Math.Min(32, rowHeight * .65);
-            double cell = LayoutText("M", size, ink).WidthIncludingTrailingWhitespace;
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            if (cachedHeight != height || cachedDpi != dpi || cachedContrast != highContrast || cachedShell != shell)
+            {
+                cachedHeight = height;
+                cachedDpi = dpi;
+                cachedContrast = highContrast;
+                cachedShell = shell;
+                cell = LayoutText("M", size, ink).WidthIncludingTrailingWhitespace;
+                Array.Clear(formattedRows, 0, formattedRows.Length);
+                numbers = null;
+            }
             double codeX = 25 + 4 * cell;
             double contentWidth = Math.Max(1, width - codeX - 18);
             int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
@@ -384,37 +422,92 @@ namespace TouchTypingStudio
 
             var numberClip = new RectangleGeometry(new Rect(8, codeY, codeX - 19, rowHeight * VisibleRows));
             dc.PushClip(numberClip);
-            for (int i = 0; i < rows.Length; i++)
+            if (numbers == null)
             {
-                var number = LayoutText((line + i + 1).ToString(CultureInfo.InvariantCulture), size * .72,
-                    highContrast ? ink : Number);
-                dc.DrawText(number, new Point(codeX - 22 - number.Width, codeY + i * rowHeight + shift + (rowHeight - number.Height) / 2));
+                numbers = new DrawingGroup();
+                using (var gutter = numbers.Open())
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    var number = LayoutText((line + i + 1).ToString(CultureInfo.InvariantCulture), size * .72,
+                        highContrast ? ink : Number);
+                    gutter.DrawText(number, new Point(codeX - 22 - number.Width, codeY + i * rowHeight + (rowHeight - number.Height) / 2));
+                }
             }
+            if (shift > 0) dc.PushTransform(new TranslateTransform(0, shift));
+            dc.DrawDrawing(numbers);
+            if (shift > 0) dc.Pop();
             dc.Pop();
             dc.PushClip(new RectangleGeometry(new Rect(codeX, codeY, contentWidth, rowHeight * VisibleRows)));
 
             double left = codeX - scroll;
             if (motion)
                 DrawBurst(dc, codeX, codeY, contentWidth, rowHeight, size, cell, elapsed / BurstSeconds, shell);
-            var highlights = code.Items("highlights").ToArray();
-            int pendingLeft = pending;
+            int pendingLeft = trueType && !highContrast ? pending : 0;
             for (int i = 0; i < rows.Length; i++)
             {
                 bool wrongRow = i == 0 && showWrongWord;
                 string raw = wrongRow ? current : rows[i];
-                string words = ExpandIndent(raw);
+                var row = formattedRows[i];
+                if (row == null || row.Raw != raw || row.Pending != pendingLeft)
+                    row = formattedRows[i] = FormatRow(i, raw, pendingLeft, size, rowHeight, codeX, codeY + i * rowHeight, wrongRow,
+                        wrongStart, wrongEnd, wrongText);
+                pendingLeft = row.Remaining;
                 double y = codeY + i * rowHeight + shift;
+                double center = y + (rowHeight - row.Height) / 2;
+                bool entering = motion && i == VisibleRows - 1 && advance < 1;
+                if (entering) dc.PushOpacity(Math.Min(1, advance * 1.65));
+                if (scroll > 0 || shift > 0) dc.PushTransform(new TranslateTransform(-scroll, shift));
+                dc.DrawDrawing(row.Content);
+                if (scroll > 0 || shift > 0) dc.Pop();
+                if (i == 0 && wordReveal.IsRunning && !highContrast && !wrongRow)
+                    DrawCompletedWord(dc, raw, center, left, cell, size, row.Height);
+                if (i == 0 && pairReveal.IsRunning && !highContrast)
+                    DrawPairReveal(dc, left + cell * (VisualColumn(raw, pairStart) + .5),
+                        left + cell * (VisualColumn(raw, pairEnd) + .5), center + size * .18, rowHeight);
+                if (entering) dc.Pop();
+                if (i == currentRow)
+                {
+                    Brush caret = highContrast ? SystemColors.HighlightBrush :
+                        blocked || wrongRow || incorrect && !trueType ? Mistake : shell ? accent : Caret;
+                    double cursorX = left + cell * column;
+                    dc.DrawRoundedRectangle(caret, null,
+                        new Rect(cursorX, center + 1, 2.5, Math.Max(3, row.Height - 2)), .75, .75);
+                    if (column == row.Columns && !blocked)
+                    {
+                        dc.DrawText(LayoutText("↵", Math.Max(10, size * .65), muted),
+                            new Point(cursorX + 6, y + rowHeight * .25));
+                    }
+                }
+            }
+            dc.Pop();
+            if (suggestions.Length > 0)
+                DrawSuggestions(dc, left + cell * column, codeY + currentRow * rowHeight + shift,
+                    rowHeight, width, height, highContrast);
+        }
+
+        private CodeRow FormatRow(int i, string raw, int pendingLeft, double size, double rowHeight,
+            double left, double y, bool wrongRow, int wrongStart, int wrongEnd, string wrongText)
+        {
+            bool highContrast = cachedContrast, shell = cachedShell;
+            Brush ink = highContrast ? SystemColors.WindowTextBrush : Ink;
+            Brush muted = highContrast ? SystemColors.WindowTextBrush : Muted;
+            Brush divider = highContrast ? SystemColors.WindowTextBrush : shell ? ShellGuide : Guide;
+            string words = ExpandIndent(raw);
+            var row = new CodeRow { Raw = raw, Pending = pendingLeft, Columns = words.Length };
+            using (var dc = row.Content.Open())
+            {
                 int accepted = i == 0 ? VisualColumn(raw, code.I("column")) : 0;
                 var rendered = LayoutText(words, size, i == 0 || highContrast ? muted : PreviewInk);
                 double center = y + (rowHeight - rendered.Height) / 2;
+                var highlights = i == 0 && accepted > 0 && !highContrast ? code.Items("highlights").FirstOrDefault() : null;
                 if (accepted > 0) rendered.SetForegroundBrush(ink, 0, accepted);
                 if (!highContrast)
                 {
-                    if (i == 0 && accepted > 0 && i < highlights.Length)
-                        foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "keyword"))
+                    if (highlights != null)
+                        foreach (var span in highlights.Items().Where(span => span.S("kind") == "keyword"))
                             ColorSpan(rendered, raw, span.I("start"), Math.Min(span.I("end"), code.I("column")), accent);
-                    if (shell && i == 0 && accepted > 0 && i < highlights.Length)
-                        foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "operator" || span.S("kind") == "string"))
+                    if (shell && highlights != null)
+                        foreach (var span in highlights.Items().Where(span => span.S("kind") == "operator" || span.S("kind") == "string"))
                             ColorSpan(rendered, raw, span.I("start"), Math.Min(span.I("end"), code.I("column")),
                                 span.S("kind") == "operator" ? Caret : Added);
                     if (trueType && pendingLeft > 0)
@@ -428,8 +521,6 @@ namespace TouchTypingStudio
                     }
                 }
                 int indent = words.TakeWhile(c => c == ' ').Count();
-                bool entering = motion && i == VisibleRows - 1 && advance < 1;
-                if (entering) dc.PushOpacity(Math.Min(1, advance * 1.65));
                 if (i == 0)
                     foreach (int sourceCloser in closing)
                     {
@@ -462,30 +553,10 @@ namespace TouchTypingStudio
                         new Point(guideX, y + 3), new Point(guideX, y + rowHeight - 3));
                 }
                 dc.DrawText(rendered, new Point(left, center));
-                if (i == 0 && wordReveal.IsRunning && !highContrast && !wrongRow)
-                    DrawCompletedWord(dc, raw, center, left, cell, size, rendered.Height);
-                if (i == 0 && pairReveal.IsRunning && !highContrast)
-                    DrawPairReveal(dc, left + cell * (VisualColumn(raw, pairStart) + .5),
-                        left + cell * (VisualColumn(raw, pairEnd) + .5), center + size * .18, rowHeight);
-                if (entering) dc.Pop();
-                if (i == currentRow)
-                {
-                    Brush caret = highContrast ? SystemColors.HighlightBrush :
-                        blocked || wrongRow || incorrect && !trueType ? Mistake : shell ? accent : Caret;
-                    double cursorX = left + cell * column;
-                    dc.DrawRoundedRectangle(caret, null,
-                        new Rect(cursorX, center + 1, 2.5, Math.Max(3, rendered.Height - 2)), .75, .75);
-                    if (column == words.Length && !blocked)
-                    {
-                        dc.DrawText(LayoutText("↵", Math.Max(10, size * .65), muted),
-                            new Point(cursorX + 6, y + rowHeight * .25));
-                    }
-                }
+                row.Height = rendered.Height;
+                row.Remaining = Math.Max(0, pendingLeft);
             }
-            dc.Pop();
-            if (suggestions.Length > 0)
-                DrawSuggestions(dc, left + cell * column, codeY + currentRow * rowHeight + shift,
-                    rowHeight, width, height, highContrast);
+            return row;
         }
 
         private void DrawCompletedWord(DrawingContext dc, string raw, double y, double left, double cell, double size, double height)

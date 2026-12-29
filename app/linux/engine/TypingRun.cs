@@ -23,6 +23,7 @@ internal sealed partial class TypingRun
     private readonly TypingErrorPause errorPause;
     private readonly bool trueType;
     private readonly CodeAssist codeAssist;
+    private CodeTypingView codeView;
     private int priorCodeLines;
     private readonly TypingLatency latency = new();
     internal TypingConfusions Confusions { get; } = new();
@@ -819,10 +820,12 @@ internal sealed partial class TypingRun
             samples[^1] = point;
     }
 
-    internal object State(string layout, TypingInputOutcome? outcome = null)
+    internal object State(string layout, TypingInputOutcome? outcome = null, bool compactTyping = false)
     {
         var score = Snapshot;
         bool finished = HasFinished(TimedExam ? score.Seconds : 0);
+        bool running = !saved && !paused && !finished && errorPause?.Pending != true;
+        bool compact = compactTyping && running;
         UpdateTimeline(score);
         var target = Attempt.Target;
         int position = Attempt.Position;
@@ -837,12 +840,24 @@ internal sealed partial class TypingRun
         int currentRound = continuous?.OrderedRound >= 0 ? continuous.OrderedRound : variant;
         if (curriculumLesson && classic != null && lesson.WholeRounds)
             currentRound = (variant + classic.Cycle - 1) % lesson.Rounds.Length;
+        // The Windows tape displays at most 90 characters on either side.
+        // Slice before concatenating: a long custom lesson must not be copied
+        // and serialized in its entirety on every input and clock poll.
+        const int ribbon = 96;
+        string prefix = classic?.Prefix ?? continuous?.Prefix ?? "";
+        int start = compact ? Math.Max(0, position - ribbon) : 0;
+        int prefixStart = compact ? Math.Max(0, prefix.Length - (ribbon - (position - start))) : 0;
+        int end = compact ? Math.Min(target.Length, Attempt.Cursor + ribbon) : target.Length;
+        if (start > 0 && start < target.Length && char.IsLowSurrogate(target[start])) start--;
+        if (prefixStart > 0 && prefixStart < prefix.Length && char.IsLowSurrogate(prefix[prefixStart])) prefixStart--;
+        if (end < target.Length && char.IsLowSurrogate(target[end])) end++;
         return new
         {
             id = AttemptId, mode = tag, level, title = exactReplay ? "Повтор без рекорда · " + title : title, exactReplay, canRepeatText = CanRepeatText, source = ReadingCourse.Credit(lesson?.Id, currentRound, source),
-            before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
+            before = string.Concat(prefix.AsSpan(prefixStart), target.AsSpan(start, position - start)),
+            after = target[Attempt.Cursor..end],
             code = CodeAssist.IsCode(tag)
-                ? CodeTypingView.Frame(Attempt, priorCodeLines, classic?.Upcoming() ?? continuous.UpcomingCode,
+                ? (codeView ??= new()).Frame(Attempt, priorCodeLines, classic?.Upcoming() ?? continuous.UpcomingCode,
                     codeAssist, GitTypingMaterial.IsMode(tag)) : null,
             trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
             trueTypeBlocked = !waitingForInput && Attempt.CorrectionRequired,
@@ -874,8 +889,9 @@ internal sealed partial class TypingRun
             cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5), seconds = (int)score.Seconds, timeLimit,
             textCpm = Math.Round(cpm), textWpm = Math.Round(cpm / 5), hasCommands = false,
             topMistakes = score.TopMistakes.Select(item => new { key = CodeText.Display(item.Key), count = item.Value }),
-            keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
-            running = !saved && !paused && !finished && errorPause?.Pending != true,
+            keyTimings = compact ? latency.CurrentKey(IsExam ? null : next.ToString()) : latency.KeyTimings,
+            slowKeys = compact ? [] : latency.SlowKeys, slowPairs = compact ? [] : latency.SlowPairs,
+            running,
             waitingForInput, finished, correct = LastCorrect, weak = continuous?.Focus,
             inputOutcome = outcome?.Wire,
             errorPause = saved || finished ? null : errorPause?.Snapshot(),

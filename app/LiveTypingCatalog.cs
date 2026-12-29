@@ -66,7 +66,7 @@ namespace TouchTypingStudio
             StartSelection(mode, navigationLayout: TypingPracticeLayout());
         }
 
-        private void ApplyStudioTheme()
+        private void ApplyStudioTheme(bool refreshAppearance = true)
         {
             bool locked = active && !labActive && page == TypingPage;
             if (locked && state.S("expectedKind") == "command")
@@ -93,7 +93,7 @@ namespace TouchTypingStudio
                 else themeTransition.Cancel();
             }
             LivePalette.SetLight(light);
-            ApplyReferenceAppearance();
+            if (changed || refreshAppearance) ApplyReferenceAppearance();
             AutomationProperties.SetItemStatus(this, locked ? "Печать · " + language + (light ? " · светлая тема" : " · тёмная тема") : "");
             if (!changed) return;
             if (keyboard != null) keyboard.InvalidateVisual();

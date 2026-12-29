@@ -395,6 +395,8 @@ namespace TouchTypingStudio
                     if (String.Equals(fields[i] as string, "session", StringComparison.Ordinal)) { supplied = true; break; }
                 if (!supplied) fields = fields.Concat(new object[] { "session", selectionState.S("session") }).ToArray();
             }
+            if (command == "configure")
+                fields = fields.Concat(new object[] { "compactTyping", true }).ToArray();
             bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start" ||
                 command == "typing-key-review-start";
             bool shortcutStart = command == "shortcut-start" || command == "shortcut-review-start";
@@ -1180,6 +1182,10 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(keyboard, page == TypingPage ? "TypingKeyboard" : "ShortcutKeyboard");
             var typingAid = new Viewbox { Child = keyboard, Stretch = Stretch.Uniform, MaxHeight = 344,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch };
+            // Cache at the final viewbox size, so the surrounding effects can
+            // move without replaying every key face, caption and hand outline.
+            if (typing && !data.B("isExam") && (RenderCapability.Tier >> 16) >= 2 && !SystemParameters.HighContrast)
+                typingAid.CacheMode = new BitmapCache { SnapsToDevicePixels = true };
             sessionKeyboardAid = typingAid;
             if (!data.B("isExam"))
             {
@@ -1345,7 +1351,7 @@ namespace TouchTypingStudio
                 else if (incoming.I("errors") > state.I("errors")) lastMissedKey = inputKey.Length == 0 ? lastTypedKey : inputKey;
             }
             state = incoming;
-            ApplyStudioTheme();
+            ApplyStudioTheme(false);
             if (!paused && page == HotkeysPage && state.B("needsSystem") && state.S("inputMode") == "waiting")
             {
                 // System chords must be handled before the desktop consumes them.
@@ -1395,10 +1401,10 @@ namespace TouchTypingStudio
             practicePulse.TypingPalette = !hotkeys;
             UpdateTypingEffectAudio(done, mistakes, paused);
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
-            bool hit = practicePulse.Refresh(done, mistakes, fraction, command, hotkeys || coding || suppressEffects);
+            bool hit = practicePulse.Refresh(done, mistakes, fraction, command,
+                hotkeys || coding || suppressEffects || !TypingSideAnimationEnabled);
             if (practiceAlarm != null)
             {
-                ProtectTypingRibbon();
                 practiceAlarm.Refresh(done, mistakes, fraction, false, suppressEffects, state.S("trueTypeInput").Length > 0);
             }
             wallpaper.SetMotion(!paused && TypingSceneMotionEnabled && durationPicker == null && !InTypingRecovery);
@@ -1457,8 +1463,8 @@ namespace TouchTypingStudio
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
-            RefreshTypingPaint();
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshTypingPaint));
+            // LayoutUpdated owns the exclusion geometry once the controls have moved.
+            ConfigureTypingPaint();
             lessonProgress.Foreground = state.B("isReview") && tape != null ? tape.CursorFill : accent;
         }
 
@@ -1484,7 +1490,8 @@ namespace TouchTypingStudio
                 titleLabel.Text = "Цикл " + state.I("cycle") + "/" + state.I("cycles") + "  ·  " + titleLabel.Text;
             titleLabel.ToolTip = titleLabel.Text;
             string wanted = state.S("wantedLayout");
-            bool switchNeeded = wanted.Length > 0 && wanted != KnownNativeLessonLayout(KeyboardLayout(0));
+            paintedTypingLayout = KnownNativeLessonLayout(KeyboardLayout(0));
+            bool switchNeeded = wanted.Length > 0 && wanted != paintedTypingLayout;
             typingLayoutCue.Foreground = PracticeWhite;
             typingLayoutCue.Text = wanted.Length == 0 ? "" :
                 switchNeeded ? "Переключите раскладку: " + wanted : "Печатайте в раскладке " + wanted;
@@ -1567,6 +1574,7 @@ namespace TouchTypingStudio
             else { sceneLabel.Height = 24; sceneLabel.Visibility = Visibility.Collapsed; }
             keyHints.Text = "";
             feedback.ToolTip = feedback.Text;
+            if (!showKeys && keyboard.AidsHidden) return;
             if (targets.Count == 0 && (navigationView == null || navigation.I("stage") < 5))
             {
                 if (state.S("key").Length > 0) targets.Add(Target(state.S("key"), state.I("finger", -1)));

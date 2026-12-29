@@ -9,7 +9,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 
 namespace TouchTypingStudio
 {
@@ -47,8 +46,11 @@ namespace TouchTypingStudio
             { DeskSceneKind.ExamCatalog, ExamCatalogArt },
             { DeskSceneKind.Shortcuts, ExamCatalogArt }
         };
-        private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
+        // The photos and captions are retained by the parent. A moving lamp on one
+        // side must not invalidate the scaled artwork or the large empty centre.
+        private readonly DrawingVisual leftMotion = new DrawingVisual(), rightMotion = new DrawingVisual();
         private readonly Stopwatch ambientClock = new Stopwatch(), activityClock = new Stopwatch();
+        private long lastFrame;
         private const int MotionIdleMilliseconds = 6000;
         private DeskSceneKind scene;
         private bool lesson, motion;
@@ -124,12 +126,8 @@ namespace TouchTypingStudio
             IsHitTestVisible = false;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
             AutomationProperties.SetAutomationId(this, "TypingDesk");
-            timer.Interval = TimeSpan.FromMilliseconds(66);
-            timer.Tick += delegate
-            {
-                UpdateMotion();
-                if (timer.IsEnabled) InvalidateVisual();
-            };
+            AddVisualChild(leftMotion);
+            AddVisualChild(rightMotion);
             IsVisibleChanged += delegate { UpdateMotion(); };
             Loaded += delegate
             {
@@ -159,6 +157,14 @@ namespace TouchTypingStudio
                 artworkViewport = null;
                 StopMotion();
             };
+        }
+
+        protected override int VisualChildrenCount { get { return 2; } }
+        protected override Visual GetVisualChild(int index)
+        {
+            if (index == 0) return leftMotion;
+            if (index == 1) return rightMotion;
+            throw new ArgumentOutOfRangeException("index");
         }
 
         private void ParametersChanged(object sender, PropertyChangedEventArgs args)
@@ -193,16 +199,17 @@ namespace TouchTypingStudio
             if (!motion || scene == DeskSceneKind.None || !LiveArcadeStyle.AnimationEnabled ||
                 owner != null && (!owner.IsActive || owner.WindowState == WindowState.Minimized)) return;
             activityClock.Restart();
-            UpdateMotion();
+            if (!ambientClock.IsRunning) UpdateMotion();
         }
 
         private void StopMotion()
         {
             activityClock.Reset();
-            if (!timer.IsEnabled) return;
-            timer.Stop();
+            if (!ambientClock.IsRunning) return;
+            CompositionTarget.Rendering -= Animate;
             ambientClock.Reset();
-            InvalidateVisual();
+            using (leftMotion.RenderOpen()) { }
+            using (rightMotion.RenderOpen()) { }
         }
 
         private void UpdateMotion()
@@ -215,10 +222,29 @@ namespace TouchTypingStudio
                 StopMotion();
                 return;
             }
-            if (!timer.IsEnabled)
+            if (!ambientClock.IsRunning)
             {
                 ambientClock.Restart();
-                timer.Start();
+                lastFrame = 0;
+                CompositionTarget.Rendering += Animate;
+            }
+        }
+
+        private void Animate(object sender, EventArgs args)
+        {
+            if (!ambientClock.IsRunning) return;
+            if (activityClock.ElapsedMilliseconds >= MotionIdleMilliseconds)
+            {
+                StopMotion();
+                return;
+            }
+            if (!LiveArcadeStyle.FrameDue(args, ref lastFrame, ambient: true)) return;
+            var view = ArtworkViewport();
+            using (var left = leftMotion.RenderOpen())
+            using (var right = rightMotion.RenderOpen())
+            {
+                if (view.Width <= 0 || view.Height <= 0) return;
+                RenderScene(left, new Rect(view.Size), LivePalette.IsLight, right);
             }
         }
 
@@ -246,8 +272,6 @@ namespace TouchTypingStudio
             attackCaption = null;
             scene = kind;
             lesson = activeLesson;
-            timer.Interval = TimeSpan.FromMilliseconds(
-                kind == DeskSceneKind.TypingExam || kind == DeskSceneKind.TypingExamCatalog ? 100 : 66);
             RenderOptions.SetBitmapScalingMode(this,
                 Artwork.ContainsKey(scene) ? BitmapScalingMode.HighQuality : BitmapScalingMode.NearestNeighbor);
             RefreshVisibility();
@@ -309,6 +333,7 @@ namespace TouchTypingStudio
             base.OnRender(dc);
             var view = ArtworkViewport();
             if (view.Width <= 0 || view.Height <= 0) return;
+            leftMotion.Offset = rightMotion.Offset = (Vector)view.TopLeft;
             bool shifted = view.TopLeft != new Point();
             if (shifted) dc.PushTransform(new TranslateTransform(view.X, view.Y));
             RenderScene(dc, new Rect(view.Size), LivePalette.IsLight);
@@ -333,25 +358,26 @@ namespace TouchTypingStudio
             return view;
         }
 
-        private void RenderScene(DrawingContext dc, Rect view, bool day)
+        private void RenderScene(DrawingContext dc, Rect view, bool day, DrawingContext rightLayer = null)
         {
+            // A composition frame only records tiny animated details in the two child visuals.
             if (scene == DeskSceneKind.TypingExam || scene == DeskSceneKind.TypingExamCatalog)
             {
                 bool light = scene == DeskSceneKind.TypingExam;
-                DrawExamHorizon(dc, view, light);
-                if (timer.IsEnabled) DrawExamMotion(dc, view, light, ambientClock.Elapsed.TotalSeconds);
+                if (rightLayer == null) DrawExamHorizon(dc, view, light);
+                else DrawExamMotion(rightLayer, view, light, ambientClock.Elapsed.TotalSeconds);
                 return;
             }
             Lazy<PracticeArtwork> asset;
             if (Artwork.TryGetValue(scene, out asset) && asset.Value.Left != null)
             {
-                DrawArtwork(dc, view, asset.Value, day);
+                DrawArtwork(dc, view, asset.Value, day, rightLayer);
                 return;
             }
             if (!lesson) return;
 
             var background = day ? DayBackdrop : Brushes.Black;
-            dc.DrawRectangle(background, null, view);
+            if (rightLayer == null) dc.DrawRectangle(background, null, view);
             var desk = day ? DayDesk : NightDesk;
             if (desk.Left == null || desk.Rail == null || desk.Right == null) return;
 
@@ -362,19 +388,22 @@ namespace TouchTypingStudio
             var leftHeight = desk.Left.PixelHeight * scale;
             var rightHeight = desk.Right.PixelHeight * scale;
             var railHeight = desk.Rail.PixelHeight * scale;
-            dc.DrawImage(desk.Left, new Rect(0, view.Bottom - leftHeight, leftWidth, leftHeight));
-            dc.DrawImage(desk.Rail, new Rect(leftWidth, view.Bottom - railHeight, view.Width - leftWidth - rightWidth, railHeight));
-            dc.DrawImage(desk.Right, new Rect(view.Right - rightWidth, view.Bottom - rightHeight, rightWidth, rightHeight));
-            if (deskReference != null) DrawCaption(dc, day, view.Bottom - leftHeight, scale);
-            if (!timer.IsEnabled) return;
+            if (rightLayer == null)
+            {
+                dc.DrawImage(desk.Left, new Rect(0, view.Bottom - leftHeight, leftWidth, leftHeight));
+                dc.DrawImage(desk.Rail, new Rect(leftWidth, view.Bottom - railHeight, view.Width - leftWidth - rightWidth, railHeight));
+                dc.DrawImage(desk.Right, new Rect(view.Right - rightWidth, view.Bottom - rightHeight, rightWidth, rightHeight));
+                if (deskReference != null) DrawCaption(dc, day, view.Bottom - leftHeight, scale);
+                return;
+            }
             double phase = 2 * Math.PI * (ambientClock.Elapsed.TotalSeconds % 6) / 6;
             double wave = Math.Sin(phase);
-            DrawDetail(dc, desk.Steam, SteamArea, background, view.Right-rightWidth, view.Bottom-rightHeight, scale,
+            DrawDetail(rightLayer, desk.Steam, SteamArea, background, view.Right-rightWidth, view.Bottom-rightHeight, scale,
                 wave * 2, -1.5 + wave * 1.5, .76 + .18 * wave);
             double chirp = (.5 + .5 * Math.Cos(phase)) * (.5 + .5 * Math.Cos(phase));
             DrawDetail(dc, desk.Chirp, ChirpArea, background, 0, view.Bottom-leftHeight, scale,
                 chirp * 3, -chirp * 2, .75 + .25 * chirp);
-            DrawMotion(dc, day, view.Right - rightWidth, view.Bottom - leftHeight,
+            DrawMotion(dc, rightLayer, day, view.Right - rightWidth, view.Bottom - leftHeight,
                 view.Bottom - rightHeight, scale, phase);
         }
 
@@ -476,12 +505,17 @@ namespace TouchTypingStudio
             dc.DrawRectangle(ink(foreground, .75), null, new Rect(.8635*w, top+.655*h, .003*w, .035*h));
         }
 
-        private void DrawArtwork(DrawingContext dc, Rect view, PracticeArtwork art, bool day)
+        private void DrawArtwork(DrawingContext dc, Rect view, PracticeArtwork art, bool day, DrawingContext rightLayer)
         {
             // Match the footprint of the original 1280 × 145 desk scene.
             double height = 145 * Math.Min(view.Width / 1280, view.Height / 660);
             double top = view.Bottom - height;
             double scale = height / art.Left.PixelHeight, edge = scale * art.Left.PixelWidth;
+            if (rightLayer != null)
+            {
+                DrawArtworkMotion(dc, scene, view.Right - edge, top, scale, ambientClock.Elapsed.TotalSeconds, rightLayer);
+                return;
+            }
             dc.DrawImage(art.Left, new Rect(0, top, edge, height));
             dc.DrawImage(art.Right, new Rect(view.Right - edge, top, edge, height));
 
@@ -493,8 +527,6 @@ namespace TouchTypingStudio
                     72 * labelScale, 16 * labelScale);
                 DrawCaption(dc, day, top, labelScale, label);
             }
-            if (timer.IsEnabled)
-                DrawArtworkMotion(dc, scene, view.Right - edge, top, scale, ambientClock.Elapsed.TotalSeconds);
         }
 
         private void DrawAttackCaption(DrawingContext dc, double top, double scale)
@@ -518,37 +550,38 @@ namespace TouchTypingStudio
         }
 
         internal static void DrawArtworkMotion(DrawingContext dc, DeskSceneKind kind, double right, double top,
-            double scale, double seconds)
+            double scale, double seconds, DrawingContext rightLayer = null)
         {
+            if (rightLayer == null) rightLayer = dc;
             double phase = seconds * (2 * Math.PI / 3.8);
             double pulse = .5 + .5 * Math.Sin(phase), alternate = .5 + .5 * Math.Cos(phase * 2);
             switch (kind)
             {
                 case DeskSceneKind.Text:
                     LightDetail(dc, AmberGlow, .1 + .26 * alternate, 0, top, scale, 289, 180, 34, 20);
-                    LightDetail(dc, GreenGlow, .08 + .48 * pulse, right, top, scale, 171, 181, 30, 14);
+                    LightDetail(rightLayer, GreenGlow, .08 + .48 * pulse, right, top, scale, 171, 181, 30, 14);
                     break;
                 case DeskSceneKind.Code:
                     LightDetail(dc, GreenGlow, .11 + .38 * pulse, 0, top, scale, 161, 154, 34, 28);
-                    PaintDetail(dc, ScreenSweep, .11 + .12 * alternate, right, top, scale, 274, 105 + 30 * pulse, 39, 2);
+                    PaintDetail(rightLayer, ScreenSweep, .11 + .12 * alternate, right, top, scale, 274, 105 + 30 * pulse, 39, 2);
                     break;
                 case DeskSceneKind.Git:
                     LightDetail(dc, AmberGlow, .12 + .38 * alternate, 0, top, scale, 206, 103, 44, 27);
-                    LightDetail(dc, GreenGlow, .08 + .34 * pulse, right, top, scale, 274, 63, 39, 40);
+                    LightDetail(rightLayer, GreenGlow, .08 + .34 * pulse, right, top, scale, 274, 63, 39, 40);
                     break;
                 case DeskSceneKind.Exam:
                     LightDetail(dc, AmberGlow, .08 + .30 * alternate, 0, top, scale, 309, 193, 26, 34);
                     for (int i = 0; i < 3; i++)
                     {
                         double drift = (seconds * .46 + .25 * i) % 1;
-                        LightDetail(dc, SteamGlow, .44 * Math.Sin(Math.PI * drift), right, top, scale,
+                        LightDetail(rightLayer, SteamGlow, .44 * Math.Sin(Math.PI * drift), right, top, scale,
                             325 + 8 * Math.Sin(phase + i), 146 - 46 * drift, 18 + 10 * drift, 33);
                     }
                     break;
                 case DeskSceneKind.ExamCatalog:
                 case DeskSceneKind.Shortcuts:
                     PaintDetail(dc, ScreenSweep, .11 + .14 * alternate, 0, top, scale, 77, 66 + 84 * pulse, 145, 2);
-                    LightDetail(dc, AmberGlow, .08 + .34 * pulse, right, top, scale, 306, 68, 61, 35);
+                    LightDetail(rightLayer, AmberGlow, .08 + .34 * pulse, right, top, scale, 306, 68, 61, 35);
                     LightDetail(dc, PlumGlow, .10 + .14 * alternate, 0, top, scale, 155, 204, 31, 14);
                     break;
             }
@@ -587,16 +620,16 @@ namespace TouchTypingStudio
             dc.Pop();
         }
 
-        private static void DrawMotion(DrawingContext dc, bool day, double right, double leftTop, double rightTop,
+        private static void DrawMotion(DrawingContext dc, DrawingContext rightLayer, bool day, double right, double leftTop, double rightTop,
             double size, double phase)
         {
             var swell = .5 + .5 * Math.Sin(phase);
             var pulse = .5 + .5 * Math.Sin(phase * 2);
             if (day)
             {
-                PaintDetail(dc, Lamp, .28 + .36 * swell, right, rightTop, size, 214 + 7 * swell, 53, 7, 8);
-                PaintDetail(dc, Wake, .20 + .48 * pulse, right, rightTop, size, 99 + 4 * swell, 111, 7 + 3 * pulse, 2);
-                PaintDetail(dc, Ripple, .19 + .38 * swell, right, rightTop, size, 119 - 4 * swell, 123, 9, 2);
+                PaintDetail(rightLayer, Lamp, .28 + .36 * swell, right, rightTop, size, 214 + 7 * swell, 53, 7, 8);
+                PaintDetail(rightLayer, Wake, .20 + .48 * pulse, right, rightTop, size, 99 + 4 * swell, 111, 7 + 3 * pulse, 2);
+                PaintDetail(rightLayer, Ripple, .19 + .38 * swell, right, rightTop, size, 119 - 4 * swell, 123, 9, 2);
                 PaintDetail(dc, Glint, .16 + .58 * pulse, 0, leftTop, size, 182, 63, 4, 3);
             }
             else
@@ -604,7 +637,7 @@ namespace TouchTypingStudio
                 PaintDetail(dc, ScreenCursor, .15 + .53 * pulse, 0, leftTop, size, 62, 49, 6, 2);
                 PaintDetail(dc, Led, .17 + .67 * swell, 0, leftTop, size, 66, 94, 3, 2);
                 PaintDetail(dc, SecondLed, .13 + .60 * (1 - swell), 0, leftTop, size, 73, 94, 3, 2);
-                PaintDetail(dc, Leaf, .10 + .40 * pulse, right, rightTop, size, 273 - 3 * swell, 34, 4, 2);
+                PaintDetail(rightLayer, Leaf, .10 + .40 * pulse, right, rightTop, size, 273 - 3 * swell, 34, 4, 2);
             }
         }
 

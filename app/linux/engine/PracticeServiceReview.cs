@@ -113,7 +113,7 @@ internal sealed partial class PracticeService
         review.Run.SetGuide(profile.RightHandChord, rightAltMode, windows);
         typing = null;
         mixedTyping = null;
-        return review.State(language);
+        return review.State(language, compactTyping: compactTyping);
     }
 
     private bool TryReviewCommand(JsonElement m, out object response)
@@ -151,7 +151,7 @@ internal sealed partial class PracticeService
                 RequireReviewCapture(review.RequiresCapture, m);
                 review.Run.PhysicalHands = Flag(m, "physicalHands");
                 review.Run.Resume();
-                response = review.State(lang);
+                response = review.State(lang, compactTyping: compactTyping);
                 return true;
             }
             // Do not destroy a main/older review draft on a malformed or repeated request.
@@ -222,7 +222,7 @@ internal sealed partial class PracticeService
             case "typing-resume": RequireReviewCapture(review.RequiresCapture, m); review.Run.Resume(); break;
             default: return false;
         }
-        response = review.State(lang, inputOutcome);
+        response = review.State(lang, inputOutcome, compactTyping);
         if (freshAttempts && command == "typing-suspend") review = null;
         return true;
     }

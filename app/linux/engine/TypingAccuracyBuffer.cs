@@ -38,8 +38,10 @@ internal sealed class TypingAccuracyBuffer : IDisposable
             pending.TryGetValue(id, out var previous);
             pending[id] = new TypingAccuracyEntry(layout, key,
                 (previous?.Attempts ?? 0) + 1, (previous?.Correct ?? 0) + (correct ? 1 : 0), layer);
+            // The interval is measured from the first stroke, not restarted
+            // by later strokes. Only the batch limit can move that deadline.
             if (++events == BatchSize) due = Environment.TickCount64;
-            ScheduleLocked();
+            if (events is 1 or BatchSize) ScheduleLocked();
         }
     }
 
