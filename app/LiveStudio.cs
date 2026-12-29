@@ -867,6 +867,7 @@ namespace TouchTypingStudio
 
         private void StopSystemTypingCapture()
         {
+            if (navigationLayer != null) { navigationLayer.Dispose(); navigationLayer = null; }
             if (systemTypingCapture == null) return;
             systemTypingCapture.Dispose();
             systemTypingCapture = null;
@@ -1062,8 +1063,20 @@ namespace TouchTypingStudio
             topRows.Children.Add(toolbar);
             tape = null;
             codeTape = null;
+            navigationView = null;
             var tapeMargin = new Thickness(0, 3, 0, 6);
-            if (coding)
+            if (typing && data.S("mode") == "NavigationFlow")
+            {
+                var editor = new NavigationFlowView { Height = 210, Margin = tapeMargin };
+                navigationView = editor;
+                topRows.Children.Add(editor);
+                root.SizeChanged += delegate
+                {
+                    editor.Height = Math.Max(174, Math.Min(334, root.ActualHeight * .45));
+                };
+                StartNavigationLayer();
+            }
+            else if (coding)
             {
                 var viewport = new CodePracticeTape { Height = 205, Margin = tapeMargin };
                 codeTape = viewport;
@@ -1306,7 +1319,8 @@ namespace TouchTypingStudio
             int seconds = Math.Max(0, state.I(countdown ? "examRemainingSeconds" : "seconds"));
             timerLabel.Text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
             bool waiting = state.B("waitingForInput") && !paused;
-            timerWaitingHint.Text = state.B("namesOnly") ? "Нажмите сочетание клавиш" : WaitingForInputHint;
+            timerWaitingHint.Text = navigationView != null ? "00:00" :
+                state.B("namesOnly") ? "Нажмите сочетание клавиш" : WaitingForInputHint;
             timerWaitingHint.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
             timerLabel.ToolTip = waiting ? timerWaitingHint.Text : countdown ? "До конца экзамена" : "Активное время";
             AutomationProperties.SetHelpText(timerLabel, (string)timerLabel.ToolTip);
@@ -1520,7 +1534,26 @@ namespace TouchTypingStudio
             bool showKeys = library.B("showKeys", true), showHands = showKeys && library.B("showHands", true);
             feedback.Text = command ? state.S("expectedNote") : showKeys && !showHands ? state.S("handHint") : "";
             var navigation = state.D("navigation");
-            if (navigation.Exists)
+            if (navigationView != null)
+            {
+                feedback.Text = "";
+                sceneLabel.Visibility = Visibility.Collapsed;
+                typingLayoutCue.Text = recoveryReady ? "" : wanted;
+                typingLayoutCue.Foreground = switchNeeded ? LiveArcadeStyle.Amber : Dim;
+                typingRecoveryPrompt.Text = "";
+                navigationView.Update(state, showKeys, TypingVisualEffectsEnabled && !paused && !InTypingRecovery);
+                if (navigation.I("stage") >= 5 || command)
+                {
+                    targets.Clear();
+                    if (command && navigation.I("stage") < 5)
+                    {
+                        string letter = NavigationFlowView.Letter(state.S("expected"));
+                        targets.Add(Target("CapsLock", 0));
+                        targets.Add(Target(letter, "JU".Contains(letter) ? 4 : "KI".Contains(letter) ? 5 : 6));
+                    }
+                }
+            }
+            else if (navigation.Exists)
             {
                 string[] rows = { navigation.S("first"), navigation.S("second") };
                 int row = Math.Max(0, Math.Min(1, navigation.I("row")));
@@ -1534,7 +1567,7 @@ namespace TouchTypingStudio
             else { sceneLabel.Height = 24; sceneLabel.Visibility = Visibility.Collapsed; }
             keyHints.Text = "";
             feedback.ToolTip = feedback.Text;
-            if (targets.Count == 0)
+            if (targets.Count == 0 && (navigationView == null || navigation.I("stage") < 5))
             {
                 if (state.S("key").Length > 0) targets.Add(Target(state.S("key"), state.I("finger", -1)));
                 string modifier = state.S("modifier");
@@ -1740,6 +1773,7 @@ namespace TouchTypingStudio
         private void ResumePracticeView(Data next)
         {
             paused = false;
+            if (navigationLayer != null) navigationLayer.Resume();
             DismissPracticePause();
             RenderState(next);
             if (active && page == TypingPage && !InTypingRecovery && practiceBody != null) practiceBody.Focus();
@@ -1760,6 +1794,7 @@ namespace TouchTypingStudio
             if (!active || (paused && focusPauseSession == null)) return;
             focusPauseSession = null;
             paused = true;
+            if (navigationLayer != null) navigationLayer.Suspend();
             if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
             pressed.Clear();
             if (page == TypingPage)
@@ -1778,7 +1813,7 @@ namespace TouchTypingStudio
 
         private void FinishSession() { EndPracticeSession(true); }
 
-        private void FinishAndReturn() { EndPracticeSession(true, returnToOrigin: page == TypingPage); }
+        private void FinishAndReturn() { EndPracticeSession(true, returnToOrigin: page == TypingPage && navigationView == null); }
 
         private void ReturnToPracticeCatalog()
         {
@@ -1838,6 +1873,7 @@ namespace TouchTypingStudio
             DismissDurationPicker();
             practicePulse = practiceAlarm = null;
             codeTape = null;
+            navigationView = null;
             codeSplashControl = null;
             ResetWorkoutPaint();
             if (practiceBody != null) practiceBody.IsEnabled = false;

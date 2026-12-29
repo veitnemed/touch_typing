@@ -50,6 +50,7 @@ namespace TouchTypingStudio
             {
                 if (!active || paused || durationPicker != null) return;
                 if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
+                if (navigationLayer != null) navigationLayer.Suspend();
                 paused = true;
                 wallpaper.SetMotion(false);
                 RefreshTypingPaint();
@@ -191,7 +192,9 @@ namespace TouchTypingStudio
             recoveryStatus.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");
             AutomationProperties.SetLiveSetting(recoveryStatus, AutomationLiveSetting.Polite);
-            var title = ReferenceLabel("Пауза после ошибки", 25, ReferenceText, true);
+            bool mixup = navigationView != null && state.D("navigationStats").B("lastMixup");
+            var title = ReferenceLabel(mixup ? "Shift  ↔  Caps" : "Пауза после ошибки", 25,
+                mixup ? LiveArcadeStyle.ErrorRed : ReferenceText, true);
             title.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(title, "TypingRecoveryTitle");
             var ring = new Grid { Width = 92, Height = 92, Margin = new Thickness(0, 16, 0, 14),
@@ -206,7 +209,7 @@ namespace TouchTypingStudio
             var content = Stack();
             content.Children.Add(title);
             content.Children.Add(ring);
-            content.Children.Add(hint);
+            if (navigationView == null) content.Children.Add(hint);
             var panel = ReferenceLessonPanel(content, new Thickness(20), 15);
             panel.Width = 320;
             panel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -242,7 +245,8 @@ namespace TouchTypingStudio
             if (recoveryStatus.Text != caption)
             {
                 recoveryStatus.Text = caption;
-                AutomationProperties.SetName(recoveryStatus, "Осталось " + caption + " с. Затем введите правильный символ.");
+                AutomationProperties.SetName(recoveryStatus, "Осталось " + caption + " с." +
+                    (navigationView == null ? " Затем введите правильный символ." : ""));
                 var peer = UIElementAutomationPeer.FromElement(recoveryStatus);
                 if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }

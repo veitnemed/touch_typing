@@ -1158,6 +1158,224 @@ def rgba(value):
     return result
 
 
+class NavigationFlowView(Gtk.Widget):
+    """A two-to-four-line editor. Only the engine moves the caret or inserts text."""
+
+    # Physical QWERTY cap, movement, finger. Keep these labels even in a Russian lesson.
+    MOTIONS = {"Left": ("J", "←", 4), "Down": ("K", "↓", 5), "Right": ("L", "→", 6),
+               "Up": ("I", "↑", 5), "Home": ("U", "Home", 4), "End": ("O", "End", 6)}
+    STAGES = ("Ориентация", "Границы строк", "Переключение", "Shift и Caps", "Связный текст", "Экзамен")
+    TRAIL_US = 290_000
+    PURPLE, WHITE, SHIFT, MISS, GOOD = "#c5a5ff", "#faf8ff", "#ffb56d", "#ff687d", "#64e2b2"
+
+    def __init__(self):
+        super().__init__(accessible_role=Gtk.AccessibleRole.LABEL)
+        self.set_hexpand(True)
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.tick_id = 0
+        self.connect("unmap", lambda *_: self.stop_tick())
+        self.connect("map", lambda *_: self.sync_tick())
+        self.reset()
+
+    def reset(self):
+        self.stop_tick()
+        self.frame = self.trail = self.command = self.progress = None
+        self.miss = self.mixup = self.animated = self.show_hints = False
+        self.last_draw = self.accepted = 0
+        self.layout_hint = ""
+        self.layouts = {}
+
+    def do_measure(self, orientation, for_size):
+        return (300, 900, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (148, 218, -1, -1)
+
+    def stop_tick(self):
+        if self.tick_id:
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+
+    def sync_tick(self):
+        if self.get_mapped() and self.animated and (self.command or self.trail):
+            if not self.tick_id:
+                self.tick_id = self.add_tick_callback(self.animate)
+        else:
+            self.stop_tick()
+
+    def animate(self, widget, clock):
+        now = GLib.get_monotonic_time()
+        if now - self.last_draw >= 33_000:
+            self.last_draw = now
+            self.queue_draw()
+        if now - self.accepted >= self.TRAIL_US:
+            self.trail = None
+            if not self.command:
+                self.tick_id = 0
+                self.queue_draw()
+                return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def update(self, state, *, animated, show_keys, layout):
+        frame = state.get("navigation")
+        if not frame:
+            self.animated = False
+            self.stop_tick()
+            return
+        command = state["expected"] if not frame["fragment"] else None
+        retry = (state.get("errorPause") or {}).get("awaitingCorrect")
+        mixup = not retry and state["navigationStats"]["lastMixup"]
+        miss = not retry and (not state["correct"] or mixup)
+        progress = (state["progressDone"], state["errors"], miss, mixup)
+        hints = show_keys and frame["stage"] <= 4
+        layout_hint = state["wantedLayout"] if layout != state["wantedLayout"] else ""
+        # Polls, pause/resume and hint toggles must not restart success trails.
+        if (self.progress, self.frame, self.command, self.animated, self.show_hints, self.layout_hint) == (
+                progress, frame, command, animated, hints, layout_hint):
+            return
+        if self.progress and self.progress[0] < progress[0]:
+            self.accepted = GLib.get_monotonic_time()
+            same_scene = (self.frame["lines"] == frame["lines"] if self.command else
+                          self.frame["row"] == frame["row"] and self.frame["column"] + 1 == frame["column"])
+            self.trail = (self.frame["row"], self.frame["column"]) if same_scene else None
+        elif miss:
+            self.trail = None
+        self.miss, self.mixup = miss, mixup
+        self.animated, self.show_hints, self.layout_hint = animated, hints, layout_hint
+        self.progress, self.frame, self.command = progress, frame, command
+        self.layouts.clear()
+        lines = list(frame["lines"])
+        line, col = lines[frame["row"]], frame["column"]
+        lines[frame["row"]] = line[:col] + "│" + frame["fragment"].replace(" ", "·") + line[col:]
+        self.update_property([Gtk.AccessibleProperty.LABEL], [
+            "\n".join([self.STAGES[frame["stage"] - 1], " + ".join(self.caps()), *lines])])
+        self.sync_tick()
+        self.queue_draw()
+
+    def caps(self):
+        if not self.show_hints:
+            return ()
+        if self.command:
+            letter, symbol, _ = self.MOTIONS[self.command]
+            return ("Caps", letter + " " + symbol)
+        head = self.frame["fragment"][0]
+        return ("Shift", head) if head.isupper() else ()
+
+    def layout(self, value, size, face="DejaVu Sans Mono"):
+        key = (value, size, face)
+        if key not in self.layouts:
+            font = Pango.FontDescription.from_string(face)
+            font.set_absolute_size(size * Pango.SCALE)
+            layout = self.create_pango_layout(value)
+            layout.set_font_description(font)
+            self.layouts[key] = layout
+        return self.layouts[key]
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        frame = self.frame
+        if not frame or width <= 0 or height <= 0:
+            return
+
+        def rect(x, y, w, h, color, alpha=1, radius=0):
+            ink = rgba(color)
+            ink.alpha = alpha
+            bounds = Graphene.Rect().init(x, y, w, h)
+            if radius:
+                clip = Gsk.RoundedRect()
+                clip.init_from_rect(bounds, radius)
+                snapshot.push_rounded_clip(clip)
+            snapshot.append_color(ink, bounds)
+            if radius:
+                snapshot.pop()
+
+        def draw(value, x, center, size, color, alpha=1, face="DejaVu Sans Mono"):
+            if not value:
+                return
+            layout = self.layout(value, size, face)
+            ink = rgba(color)
+            ink.alpha = alpha
+            snapshot.save()
+            snapshot.translate(Graphene.Point().init(x, round(center - layout.get_pixel_size()[1] / 2)))
+            snapshot.append_layout(layout, ink)
+            snapshot.restore()
+
+        lines, row, col = frame["lines"], frame["row"], frame["column"]
+        fragment = frame["fragment"].replace(" ", "·")
+        shift = fragment and fragment[0].isupper()
+        accent = self.PURPLE if self.command else self.SHIFT if shift else self.WHITE
+        active = self.MISS if self.miss else accent
+        now = GLib.get_monotonic_time()
+        rect(0, 0, width, height, "#191621", radius=13)
+        rect(9, 44, width - 18, 1, "#3b334e")
+        # Six notches show the current stage without adding an instruction line.
+        for i in range(6):
+            color = self.GOOD if i + 1 < frame["stage"] else self.PURPLE if i + 1 == frame["stage"] else "#49405e"
+            rect(16 + i * 10, 19, 7, 6, color, radius=3)
+        if width >= 700:
+            draw(f'{frame["stage"]} / 6   {self.STAGES[frame["stage"] - 1]}', 84, 22, 14, "#c6bbd6", face="Sans")
+        if self.layout_hint:
+            draw(self.layout_hint, width - 42, 22, 15, self.SHIFT)
+        if self.mixup and width >= 520:
+            draw("Shift ↔ Caps", width - 166, 22, 15, self.MISS, face="Sans Bold")
+        elif self.miss:
+            draw("⇄" if self.mixup else "×", width - 68, 22, 22, self.SHIFT if self.mixup else self.MISS)
+        caps = self.caps()
+        if caps:
+            size = 14 if width >= 420 else 11
+            widths = [self.layout(label, size, "Sans Bold").get_pixel_size()[0] + 16 for label in caps]
+            x = round((width - sum(widths) - 22) / 2)
+            for i, (label, w) in enumerate(zip(caps, widths)):
+                if i:
+                    draw("+", x - 16, 22, 15, accent)
+                rect(x, 8, w, 28, accent, .16, 7)
+                rect(x, 33, w, 3, accent, .65, 1.5)
+                draw(label, x + 8, 21, size, accent, face="Sans Bold")
+                x += w + 22
+
+        origin = 54 if width >= 480 else 34
+        row_height = min(58, (height - 56) / len(lines))
+        top = 45 + (height - 45 - row_height * len(lines)) / 2
+        # Use the actual monospace advance including font hinting, so neither the
+        # end marker nor the suffix can be cut off at fractional display scales.
+        longest = max(len(line) + (len(fragment) if i == row else 0) for i, line in enumerate(lines))
+        size = min(28, int(row_height * .68))
+        while True:
+            cell = self.layout("M", size).get_size()[0] / Pango.SCALE
+            if cell * longest <= width - origin - 18 or size <= 7:
+                break
+            size -= 1
+        marker_height = min(row_height - 3, size * 1.34)
+        for i, line in enumerate(lines):
+            cy = top + row_height * (i + .5)
+            if i == row:
+                rect(8, cy - row_height / 2, width - 16, row_height, active, .085, 7)
+            draw(str(i + 1), origin / 3, cy, min(15, size), active if i == row else "#8d839f")
+            if row == i and fragment:
+                x = origin + col * cell
+                draw(line[:col], origin, cy, size, self.WHITE)
+                rect(x, cy - marker_height / 2, cell, marker_height, active, radius=3)
+                draw(fragment[0], x, cy, size, "#171320")
+                draw(fragment[1:], x + cell, cy, size, self.WHITE, .52)
+                draw(line[col:], x + len(fragment) * cell, cy, size, self.WHITE)
+            else:
+                draw(line, origin, cy, size, self.WHITE, .94 if row == i else .76)
+        if self.trail:
+            old_row, old_col = self.trail
+            fade = max(0, 1 - (now - self.accepted) / self.TRAIL_US) if self.animated else 1
+            x = origin + min(old_col, col) * cell
+            y = top + (old_row + .5) * row_height + marker_height / 2 - 1
+            if old_row == row:
+                rect(x, y, max(3, abs(col - old_col) * cell), 3, self.GOOD, fade, 1.5)
+            else:
+                rect(origin + old_col * cell - 1, y - marker_height, 3, marker_height, self.GOOD, fade, 1.5)
+        if self.command:
+            x, cy = origin + frame["targetColumn"] * cell, top + (frame["targetRow"] + .5) * row_height
+            pulse = .5 + .5 * math.sin(now / 185_000) if self.animated else .65
+            rect(x - 6, cy - marker_height / 2, 12, marker_height, self.PURPLE, .15 + pulse * .24, 5)
+            rect(x - 1.5, cy - marker_height / 2, 3, marker_height, self.PURPLE, .65 + .35 * pulse, 1.5)
+            rect(x - 4, cy - marker_height / 2, 8, 3, self.PURPLE, radius=1.5)
+        rect(origin + col * cell - 2, top + (row + .5) * row_height - marker_height / 2,
+             2, marker_height, self.MISS if self.miss else self.WHITE)
+
+
 class CodePracticeView(Gtk.Widget):
     """Draw four fixed rows, with paint and movement confined to the terminal."""
 

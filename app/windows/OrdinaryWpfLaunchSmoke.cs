@@ -1648,7 +1648,7 @@ internal static partial class LiveUiSmoke
         throw new InvalidOperationException("The count call failed to generate a matching closer.");
     }
 
-    private static void CheckNavigationCards()
+    private static void CheckNavigationCards(bool flow)
     {
         RevealTypingCatalogItem("TypingNavigation-EN", true);
         Check(Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана",
@@ -1657,7 +1657,8 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Find("TypingPractice-RU").Current.ItemStatus == "Выбрана"; },
             "navigation selector also changes the reading language");
         double width = 0, height = 0;
-        foreach (var mode in new[] { "ShortsArrows", "ShortsNavigation", "navigation-text", "navigation-switch" })
+        if (flow) Check(!Exists("TypingRow-ShortsNavigation"), "the old correction ribbon is retired");
+        foreach (var mode in new[] { "ShortsArrows", flow ? "NavigationFlow" : "ShortsNavigation", "navigation-text", "navigation-switch" })
         {
             string id = "TypingRow-" + mode;
             RevealTypingCatalogItem(id, true);
@@ -1672,13 +1673,32 @@ internal static partial class LiveUiSmoke
             Check(Math.Abs(bounds.Width - width) <= 3 && Math.Abs(bounds.Height - height) <= 3,
                 "navigation cards have equal size within pixel rounding: " + mode);
         }
+        if (flow)
+        {
+            OpenTypingCatalogRow("TypingRow-NavigationFlow");
+            Until(delegate { return Visible("NavigationFlowStage"); }, "document practice starts");
+            bool hidden = !Name("NavigationFlowHint").Contains("Caps");
+            if (hidden) Invoke("TypingToggleKeyboard");
+            Until(delegate { return Name("NavigationFlowHint").Contains("Caps"); }, "Caps key hint");
+            Check(!Exists("TypingTape"), "document without the old ribbon");
+            string start = Name("TypingCount");
+            var caps = new Stroke(0x3a, false);
+            var arrow = Parse(Name("NavigationFlowHint").Contains("L") ? "L" : "J").Single();
+            Send(new[] { caps.Down(), arrow.Down(), arrow.Up(), caps.Up() });
+            Until(delegate { return Name("TypingCount") != start; }, "Caps moves the document caret");
+            if (hidden) Invoke("TypingToggleKeyboard");
+            Invoke("PracticeStop");
+            Until(delegate { return Exists("NavigationFlowAccuracy"); }, "navigation has its own accuracy");
+            Invoke("TypingChoose");
+            Until(delegate { return Exists("TypingRow-NavigationFlow"); }, "back to navigation");
+        }
         RevealTypingCatalogItem("TypingPractice-EN", true);
         Invoke("TypingPractice-EN");
         Until(delegate { return Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана"; },
             "top language selector restores English for navigation");
     }
 
-    private static void CheckCuratedPractice(bool hasLongWordPractice, bool hasNavigationCards)
+    private static void CheckCuratedPractice(bool hasLongWordPractice, bool hasNavigationCards, bool flow)
     {
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course language selector is ready");
@@ -1697,7 +1717,7 @@ internal static partial class LiveUiSmoke
         if (hasLongWordPractice)
             Check(Exists("TypingRow-lesson:reading-en-longwords") && Exists("TypingTrueType-lesson:reading-en-longwords") &&
                 !Exists("TypingRow-lesson:reading-ru-longwords"), "English Practice offers its connected long-word text and True Type");
-        if (hasNavigationCards) CheckNavigationCards();
+        if (hasNavigationCards) CheckNavigationCards(flow);
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course restores its language selector");
         Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
@@ -3277,7 +3297,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 7, 3))
                 CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
             if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9),
-                applicationVersion >= new Version(3, 5, 9));
+                applicationVersion >= new Version(3, 5, 9), applicationVersion >= new Version(3, 5, 10));
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

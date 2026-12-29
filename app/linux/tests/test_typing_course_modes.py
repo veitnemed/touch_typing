@@ -125,6 +125,173 @@ class CourseModes(unittest.TestCase):
                 finally:
                     self.engine.close()
 
+    def test_navigation_flow_six_stages_preserve_the_live_document(self):
+        motions = {"Left", "Right", "Up", "Down", "Home", "End"}
+        for self.platform, self.layout, level in (("windows", "RU", 0), ("linux", "EN", 2)):
+            temp, env = self.temp_profile()
+            with self.subTest(layout=self.layout), temp, env:
+                self.open_engine()
+                try:
+                    state = self.start("NavigationFlow", level=level, cycles=2, trueType=True, examMode=True)
+                    self.assertFalse(state["examMode"])
+                    self.assertTrue(all(350 <= n <= 550 for n in state["cycleLengths"]))
+                    stages, commands, names, routes = [], set(), 0, set()
+                    route = []
+                    for done in range(state["progressTotal"]):
+                        frame = state["navigation"]
+                        self.assertTrue(state["logicalNavigation"])
+                        self.assertEqual(state["wantedLayout"], self.layout)
+                        stage = frame["stage"]
+                        if not stages or stages[-1] != stage:
+                            stages.append(stage)
+                        lines = list(frame["lines"])
+                        row, col = frame["row"], frame["column"]
+                        fragment = frame["fragment"]
+                        self.assertTrue(2 <= len(lines) <= 4 and all(len(line) <= 42 for line in lines))
+                        self.assertTrue(0 <= row < len(lines) and 0 <= col <= len(lines[row]))
+                        if stage >= 5:
+                            for field in ("expectedKeys", "expectedTargets", "expectedNote", "key", "modifier", "handHint"):
+                                self.assertFalse(state[field], field)
+                        if state["expectedKind"] == "command":
+                            key = state["expected"]
+                            self.assertIn(key, motions)
+                            self.assertEqual(fragment, "")
+                            if stage == 1:
+                                self.assertNotIn(key, ("Home", "End"))
+                            if stage == 6:
+                                route.append(key)
+                            if stage >= 5:
+                                self.assertEqual((state["expectedDisplay"], state["before"], state["after"]), ("", "", ""))
+                            else:
+                                self.assertIn(key, state["expectedKeys"])
+                            commands.add(key)
+                            end = len(lines[row])
+                            choices = {"Left": (row, col-1), "Right": (row, col+1),
+                                       "Home": (row, 0), "End": (row, end)}
+                            for name, other in (("Up", row-1), ("Down", row+1)):
+                                if 0 <= other < len(lines):
+                                    choices[name] = (other, min(col, len(lines[other])))
+                            dest = frame["targetRow"], frame["targetColumn"]
+                            self.assertEqual(choices[key], dest)
+                            self.assertNotEqual((row, col), dest)
+                            if stage >= 5:
+                                self.assertEqual(list(choices.values()).count(dest), 1)
+                            row, col = dest
+                        else:
+                            self.assertGreaterEqual(stage, 3)
+                            self.assertTrue(fragment)
+                            letter = fragment[0]
+                            self.assertEqual(state["expected"], "·" if letter == " " else letter)
+                            if letter.isalpha():
+                                self.assertEqual(letter.isascii(), self.layout == "EN")
+                            if stage == 4 and letter.isupper():
+                                names += 1
+                            lines[row] = lines[row][:col] + letter + lines[row][col:]
+                            col += 1
+                        state = self.advance(state)
+                        self.assertEqual((state["progressDone"], state["errors"]), (done + 1, 0))
+                        after = state["navigation"]
+                        if after and after["lines"] == lines:
+                            self.assertEqual((after["row"], after["column"]), (row, col))
+                            if len(fragment) > 1:
+                                self.assertEqual(after["fragment"], fragment[1:])
+                        elif stage >= 3:
+                            # A new scene may open only after the old passage is complete.
+                            self.assertEqual(len(fragment), 1)
+                            for line in lines:
+                                self.assertTrue(line[0].isupper() and line.endswith(".") and "  " not in line, lines)
+                            if stage == 6:
+                                routes.add(tuple(route))
+                                route = []
+                    self.assertTrue(state["finished"])
+                    self.assertEqual(stages, [1, 2, 3, 4, 5, 6] * 2)
+                    self.assertEqual(commands, motions)
+                    self.assertGreaterEqual(names, 16)
+                    self.assertGreaterEqual(len(routes), 3)
+                    stats = state["navigationStats"]
+                    self.assertEqual(stats["accuracy"], 100)
+                    self.assertTrue(stats["toMotionCount"] and stats["toTextCount"])
+                finally:
+                    self.engine.close()
+
+    def test_navigation_flow_shift_confusions_and_adaptive_checkpoint(self):
+        self.platform, self.layout = "windows", "RU"
+        temp, env = self.temp_profile()
+        with temp, env:
+            self.open_engine()
+            try:
+                def physical(key, pressed):
+                    return self.engine.call("typing-physical", key=key, layout=self.layout, pressed=pressed)
+                state = self.start("NavigationFlow", cycles=5)
+                physical("Left", True)
+                ignored = physical("Left", False)
+                self.assertEqual((ignored["waitingForInput"], ignored["errors"]), (True, 0))
+                state = self.advance(state)
+                wanted = state["expected"]
+                physical("LShift", True)
+                for _ in range(3):
+                    state = physical("K", True)
+                physical("K", False)
+                state = physical("LShift", False)
+                self.assertEqual((state["progressDone"], state["errors"], state["navigationStats"]["mixups"]), (1, 1, 1))
+                self.assertTrue(state["navigationStats"]["lastMixup"])
+                self.assertEqual(state["navigationStats"]["weakest"], wanted)
+                state = self.advance(state)
+                self.assertFalse(state["navigationStats"]["lastMixup"])
+                while not (state["expectedKind"] == "text" and state["expected"].isupper()):
+                    state = self.advance(state)
+                before = state["progressDone"]
+                physical("Right", True)
+                state = physical("Right", False)
+                self.assertEqual((state["progressDone"], state["errors"], state["navigationStats"]["mixups"]), (before, 2, 2))
+                self.assertTrue(state["navigationStats"]["adaptive"])
+                while state["navigation"]["stage"] < 4:
+                    state = self.advance(state)
+                state = self.advance(state)  # Home reaches the first missing capital
+                self.assertEqual(len(state["navigation"]["fragment"]), 1)
+                state = self.advance(state)
+                self.assertEqual(state["expected"], "Right")
+                self.engine.call("typing-suspend")
+                self.engine.close()
+                reopened = self.open_engine()
+                self.assertEqual(reopened["typing"]["draft"]["id"], state["id"])
+                resumed = self.engine.call("typing-continue", id=state["id"], layout=self.layout)
+                for field in ("id", "navigation", "navigationStats", "progressDone", "progressTotal", "errors"):
+                    self.assertEqual(resumed[field], state[field], field)
+                self.assertEqual(self.advance(resumed)["progressDone"], resumed["progressDone"] + 1)
+            finally:
+                self.engine.close()
+
+    def test_navigation_flow_single_exam_penalty_and_next_infinite_cycle(self):
+        self.platform, self.layout = "windows", "EN"
+        temp, env = self.temp_profile()
+        with temp, env:
+            self.open_engine()
+            try:
+                state = self.start("NavigationFlow", infinite=True)
+                missed = set()
+                for _ in range(551):
+                    if state["cycle"] == 2:
+                        break
+                    kind = state["expectedKind"]
+                    if state["navigation"]["stage"] == 6 and kind not in missed:
+                        position = state["progressDone"]
+                        for _ in range(3):
+                            if kind == "command":
+                                wrong = "Right" if state["expected"] != "Right" else "Left"
+                                state = transitions("typing-physical", wrong, self.engine.call)
+                            else:
+                                state = self.engine.call("typing-key", text="~", layout=self.layout)
+                            self.assertEqual((state["progressDone"], state["errors"]), (position, len(missed)+1))
+                        missed.add(kind)
+                    state = self.advance(state)
+                self.assertEqual(missed, {"text", "command"})
+                self.assertEqual((state["cycle"], state["navigation"]["stage"], state["errors"]), (2, 1, 2))
+                self.assertFalse(state["finished"])
+                self.assertEqual(sum(r["errors"] for r in state["navigationStats"]["directions"]), 1)
+            finally:
+                self.engine.close()
+
     def test_bilingual_practice_requires_switches_and_tracks_a_whole_attempt(self):
         mode = "Bilingual"
         for self.platform, self.layout, other in (("linux", "EN", "RU"), ("windows", "RU", "EN")):

@@ -16,7 +16,8 @@ internal sealed record NavigationCue(string First, string Second, int Row, int C
 internal static class NavigationPractice
 {
     internal const string WordsMode = "ShortsArrows", EditMode = "ShortsNavigation";
-    internal static bool IsMode(string mode) => mode is WordsMode or EditMode;
+    internal const string FlowMode = "NavigationFlow", FlowTitle = "Навигация в тексте";
+    internal static bool IsMode(string mode) => mode is WordsMode or EditMode or FlowMode;
     private static readonly string[] Motions = ["Left", "Down", "Up", "Right", "Home", "End"];
 
     internal static bool IsMotion(string key) => Array.IndexOf(Motions, key) >= 0;

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
@@ -13,10 +12,13 @@ internal sealed partial class PracticeService
         string mode = Text(m, "mode");
         if (!MixedTypingRun.Modes.ContainsKey(mode)) return false;
         if (Flag(m, "trueType") && !Flag(m, "examMode") && MixedTypingRun.IsTextMode(mode)) return false;
-        mixedTyping = MixedTypingRun.Create(mode, Text(m, "layout") is "RU" or "EN" ? Text(m, "layout") : layout,
+        string startLayout = Text(m, "layout") is "RU" or "EN" ? Text(m, "layout") : layout;
+        var (previous, trend) = mode == NavigationPractice.FlowMode ? NavigationHistory.Baseline(profile, startLayout) : (null, []);
+        mixedTyping = MixedTypingRun.Create(mode, startLayout,
             Number(m, "level"), Number(m, "seconds"), Number(m, "cycles", 1), Flag(m, "infinite"),
             verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows,
-            Flag(m, "examMode"), ErrorPauseSetting(m));
+            Flag(m, "examMode"), ErrorPauseSetting(m), previousNavigation: previous);
+        mixedTyping.NavigationHistory = trend;
         mixedTyping.PhysicalHands = Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
@@ -30,6 +32,8 @@ internal sealed partial class PracticeService
         var restored = MixedTypingRun.Restore(profile.ClassicTypingDraft, ErrorPauseSetting(m));
         if (restored == null) return false;
         mixedTyping = restored;
+        if (restored.Mode == NavigationPractice.FlowMode)
+            restored.NavigationHistory = NavigationHistory.Baseline(profile, restored.StartLayout).Trend;
         mixedTyping.PhysicalHands = Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
@@ -57,6 +61,8 @@ internal sealed partial class PracticeService
         {
             var item = t.MakeResult(DateTime.Now);
             item.TimingEvidence = t.Latency.SaveEvidence();
+            if (t.Mode == NavigationPractice.FlowMode)
+                NavigationHistory.Record(p, t.StartLayout, t.AttemptId, t.NavigationStats);
             TypingModeRecords.PreserveHistory(p);
             TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
             if (!item.IsExam)

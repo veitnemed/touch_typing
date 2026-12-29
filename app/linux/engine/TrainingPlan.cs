@@ -17,6 +17,12 @@ internal sealed partial class PracticeService
         foreach (var pin in p.TrainingPlan)
         {
             pin.TrueType = false;
+            if (pin.Kind == "typing" && pin.Mode == NavigationPractice.EditMode)
+            {
+                pin.Mode = NavigationPractice.FlowMode;
+                pin.Title = NavigationPractice.FlowTitle;
+                pin.Exam = false;
+            }
             // Older language-less navigation pins had an English opening. Give them a stable default.
             if (pin.Kind == "navigation") pin.Layout = NavigationTextProject.LayoutOrEnglish(pin.Layout);
             pin.Key = CardKey(pin);
@@ -77,11 +83,8 @@ internal sealed partial class PracticeService
                 }
                 else pin.Volume = ValidPresetLength(p.ShortcutPresetSessionLength)
                     ? p.ShortcutPresetSessionLength : DefaultPresetLength;
+                (p.TrainingPlan ??= []).Add(pin);
                 NormalizeCards(p);
-                pin.TrueType = false;
-                pin.Key = CardKey(pin);
-                var list = p.TrainingPlan ??= [];
-                if (!list.Exists(x => x.Key == pin.Key)) list.Add(pin);
             });
         }
         else if (action is "up" or "down" or "remove" or "level")

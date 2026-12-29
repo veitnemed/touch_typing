@@ -20,6 +20,8 @@ namespace TouchTypingStudio
         private readonly uint layoutThread;
         private readonly Action<int, int, bool, bool, bool, string, IntPtr> receive;
         private readonly bool editorNavigation;
+        private readonly Action<string> navigationTap;
+        private bool capsDown;
         private readonly Hook callback;
         private readonly byte[] keys = new byte[256];
         private readonly HashSet<int> held = new HashSet<int>();
@@ -33,12 +35,13 @@ namespace TouchTypingStudio
         private volatile int generation;
 
         internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive,
-            bool editorNavigation = false)
+            bool editorNavigation = false, Action<string> navigationTap = null)
         {
             this.window = window;
             this.dispatcher = dispatcher;
             this.receive = receive;
             this.editorNavigation = editorNavigation;
+            this.navigationTap = navigationTap;
             callback = Capture;
             layoutThread = GetCurrentThreadId();
             if (editorNavigation)
@@ -105,6 +108,8 @@ namespace TouchTypingStudio
                 return CallNextHookEx(handle, code, message, pointer);
             bool down = kind == 0x100 || kind == 0x104;
             bool passive = suspended || GetForegroundWindow() != window;
+            if (navigationTap != null)
+                return NavigationOnly(code, message, pointer, down, passive);
             if (passive && down && !suppressCarriedRepeats) return CallNextHookEx(handle, code, message, pointer);
             var stroke = (Stroke)Marshal.PtrToStructure(pointer, typeof(Stroke));
             int vk = (int)stroke.VirtualKey;
@@ -142,7 +147,7 @@ namespace TouchTypingStudio
             // Home and End events then follow the ordinary editor input path.
             if (!extended && (vk == 0x14 || scan == 0x3a ||
                 scan == 0x24 || scan == 0x25 || scan == 0x26 ||
-                scan == 0x17 || scan == 0x16 || scan == 0x19))
+                scan == 0x17 || scan == 0x16 || scan == 0x18))
             {
                 IntPtr mapped = CallNextHookEx(handle, code, message, pointer);
                 if (mapped != IntPtr.Zero) return mapped;
@@ -172,6 +177,46 @@ namespace TouchTypingStudio
             return lockKey ? CallNextHookEx(handle, code, message, pointer) : new IntPtr(1);
         }
 
+        // In the document exercise letters still go through normal text composition.
+        // Only handle Caps and its six positions, and only in our foreground window.
+        private IntPtr NavigationOnly(int code, IntPtr message, IntPtr pointer, bool down, bool passive)
+        {
+            if (passive)
+            {
+                capsDown = false;
+                held.Clear();
+                return CallNextHookEx(handle, code, message, pointer);
+            }
+            int scan = Marshal.ReadInt32(pointer, 4);
+            if (scan == 0x3a || Marshal.ReadInt32(pointer) == 0x14)
+            {
+                // Respect an existing system remapper. Its arrows arrive via WPF.
+                IntPtr mapped = CallNextHookEx(handle, code, message, pointer);
+                capsDown = down && mapped == IntPtr.Zero;
+                return new IntPtr(1);
+            }
+            if ((capsDown || held.Count != 0) && (Marshal.ReadInt32(pointer, 8) & 1) == 0)
+            {
+                string key = scan == 0x24 ? "Left" : scan == 0x25 ? "Down" : scan == 0x26 ? "Right" :
+                    scan == 0x17 ? "Up" : scan == 0x16 ? "Home" : scan == 0x18 ? "End" : null;
+                if (key != null && (held.Contains(scan) || (capsDown && down)))
+                {
+                    if (!down) held.Remove(scan);
+                    else if (held.Add(scan))
+                    {
+                        int current = generation;
+                        dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
+                        {
+                            if (!disposed && !suspended && current == generation && GetForegroundWindow() == window)
+                                navigationTap(key);
+                        }));
+                    }
+                    return new IntPtr(1);
+                }
+            }
+            return CallNextHookEx(handle, code, message, pointer);
+        }
+
         internal void Suspend(bool suppressRepeats = false)
         {
             if (suspended || disposed) return;
@@ -181,6 +226,7 @@ namespace TouchTypingStudio
                 return;
             }
             suspended = true;
+            capsDown = false;
             suppressCarriedRepeats = suppressRepeats;
             generation++;
             carried.UnionWith(held);

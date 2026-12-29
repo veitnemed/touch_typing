@@ -9,6 +9,10 @@ namespace TouchTypingStudio;
 // Layout only describes what to draw on the keycaps and which text the exercise asks for.
 internal sealed record TypingAtom(string Kind, string Value, string Layout, NavigationCue Navigation = null)
 {
+    // Only the scene opening is saved. Rebuild transient caret snapshots from it on resume.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NavigationScene Scene { get; init; }
+    internal NavigationFrame Frame { get; init; }
     internal bool Command => Kind == "command";
     internal string DisplayFor(bool windows) => Command ? "⟦" + LabelFor(windows) + "⟧" : Value;
     internal string LabelFor(bool windows)
@@ -31,6 +35,7 @@ internal sealed partial class MixedTypingRun
     internal const string SystemMode = "SystemHotkeys";
     internal static bool IsRetiredCommandMode(string mode) =>
         mode is "Hotkeys" or "WordsDigitsHotkeys" or SystemMode;
+    internal static bool IsListed(string mode) => !IsRetiredCommandMode(mode) && mode != NavigationPractice.EditMode;
 
     internal const string CommandModeNotice = "Тренируйте сочетания в разделе «Горячие клавиши».";
     private static readonly string[] SystemCommon = ["Super+Left", "Super+Right", "Super+Up",
@@ -43,7 +48,8 @@ internal sealed partial class MixedTypingRun
         ["Hotkeys"] = "Горячие клавиши", [SystemMode] = "Win/Super и Alt · с захватом клавиш", ["WordsDigits"] = "Слова и цифры",
         ["WordsDigitsHotkeys"] = "Слова, цифры и горячие клавиши",
         [NavigationPractice.WordsMode] = "Shorts Word + стрелки",
-        [NavigationPractice.EditMode] = "Shorts Word · редактирование"
+        [NavigationPractice.EditMode] = "Shorts Word · редактирование",
+        [NavigationPractice.FlowMode] = NavigationPractice.FlowTitle
     };
     // These run inside a normal unprivileged foreground window. System-reserved chords
     // (e.g. Alt+Tab) match by the same mechanism if delivered, but are not made a
@@ -151,7 +157,8 @@ internal sealed partial class MixedTypingRun
     }
 
     internal static MixedTypingRun Create(string mode, string layout, int level, int seconds, int cycles, bool infinite, Random random,
-        string rightAltMode = "alt", bool windows = false, bool examMode = false, Func<int> errorPauseSeconds = null)
+        string rightAltMode = "alt", bool windows = false, bool examMode = false, Func<int> errorPauseSeconds = null,
+        NavigationFlowStats previousNavigation = null)
     {
         if (!Modes.TryGetValue(mode, out string title)) throw new ArgumentException("Выберите режим практики.");
         layout = layout == "RU" ? "RU" : "EN"; level = Math.Clamp(level, 0, 2);
@@ -164,11 +171,13 @@ internal sealed partial class MixedTypingRun
         }
         if (NavigationPractice.IsMode(mode)) examMode = false;
         if (examMode) infinite = false;
+        bool adaptive = previousNavigation?.Mixups >= 2;
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
-            .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode)).ToArray();
+            .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode, adaptive)).ToArray();
         return new(mode, title, layout, level, seconds, infinite, plans, random,
             errorPause: examMode || errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds))
-            { Exam = examMode ? new ExamHintBudget() : null };
+            { Exam = examMode ? new ExamHintBudget() : null,
+              NavigationStats = mode == NavigationPractice.FlowMode ? NewNavigationStats(adaptive) : null };
     }
 
     internal static MixedTypingRun FromPlan(string mode, string title, IReadOnlyList<TypingAtom> units,
@@ -185,8 +194,10 @@ internal sealed partial class MixedTypingRun
         return string.Concat(Generate(mode, layout, level, random, "alt").Select(atom => atom.Value)).TrimEnd();
     }
 
-    private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode)
+    private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode,
+        bool adaptive = false)
     {
+        if (mode == NavigationPractice.FlowMode) return NavigationScene.Cycle(firstLayout, level, random, adaptive);
         int goal = random.Next(350, 551);
         if (NavigationPractice.IsMode(mode)) return NavigationPractice.Generate(mode, firstLayout, level, goal, random);
         var atoms = new List<TypingAtom>(goal);
@@ -294,7 +305,7 @@ internal sealed partial class MixedTypingRun
         var preferred = target.Layout == "RU" ? Layout.Russian : Layout.English;
         var expected = TypingKeyboard.Hint(target.Value[0], preferred);
         return new TypingInputOutcome(correct ? TypingInputKind.Correct : TypingInputKind.Miss,
-            physicalKey, Exam == null ? expected?.PhysicalName : null,
+            physicalKey, Exam == null && target.Frame?.Stage is not (5 or 6) ? expected?.PhysicalName : null,
             ErrorPauseStarted: !recovering && errorPause?.Pending == true,
             ScoreKey: text[0] == '\b' ? null : TypingKeyboard.AccuracyHint(target.Value[0], preferred, correct ? physicalKey : null));
     }
@@ -302,7 +313,7 @@ internal sealed partial class MixedTypingRun
     internal TypingInputOutcome PhysicalInput(string key, bool pressed)
     {
         var target = Expected;
-        string expected = Exam != null || target == null ? null : target.Command ? target.Chord.Trigger :
+        string expected = Exam != null || target == null || target.Frame?.Stage is 5 or 6 ? null : target.Command ? target.Chord.Trigger :
             TypingKeyboard.Hint(target.Value[0], target.Layout == "RU" ? Layout.Russian : Layout.English)?.PhysicalName;
         var (position, errors, recovering) = (Position, Errors, errorPause?.Pending == true);
         Physical(key, pressed);
@@ -355,7 +366,8 @@ internal sealed partial class MixedTypingRun
             if (matches && !unavailable) Advance();
             else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
             {
-                Miss();
+                Miss(NavigationStats != null && key is ("J" or "K" or "L" or "I" or "U" or "O") &&
+                    !blockedText && (held.Contains("LShift") || held.Contains("RShift")));
                 if (PhysicalHands && chord.Modifiers.Length > 0 && (targetPressed || key == chord.Trigger))
                     handHint = ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, rightAltMode == "alt", paired: paired));
             }
@@ -367,17 +379,27 @@ internal sealed partial class MixedTypingRun
             // Navigation keys have no text event; count a wrong arrow over a word exactly once.
             consumedTriggers.Add(key);
             ConsumePhysical = true;
-            Miss();
+            Miss(NavigationStats != null && char.IsUpper(Expected.Value[0]));
         }
         else if (blockedText && !modifier) Miss(); // Ctrl+V over a text unit is not text input
         return ConsumePhysical;
     }
 
-    private bool Miss()
+    private bool Miss(bool mixup = false)
     {
         // Shortcut attempts still count for feedback. Text practice starts on the first matching character.
-        if (errorPause?.Pending == true || (WaitingForInput && (!Expected.Command || NavigationPractice.IsMode(Mode)))) return false;
+        if (errorPause?.Pending == true) return false;
+        if (WaitingForInput && (!Expected.Command || NavigationPractice.IsMode(Mode)))
+        {
+            if (NavigationStats != null) NavigationStats.LastMixup = mixup;
+            return false;
+        }
         var atom = Expected;
+        if (atom.Frame?.Stage == 6 && mistakeAtCurrent)
+        {
+            NavigationStats.LastMixup = mixup;
+            return false;
+        }
         if (Exam != null && !atom.Command)
         {
             if (mistakeAtCurrent)
@@ -387,13 +409,15 @@ internal sealed partial class MixedTypingRun
             }
         }
         handHint = "";
+        NavigationAttempt(false, mixup);
+        if (atom.Frame != null) atom = atom with { Scene = null, Frame = null };
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Latency.MissKey(atom.Value, atom.Layout,
             !atom.Command && previousLayout == atom.Layout ? previousTextKey : null);
         mistakeAtCurrent = true;
         Errors++; LastCorrect = false;
         Exam?.Reject();
-        if (!Finished && (Mode == "mistake-review" || !atom.Command) && errorPause?.TryStart() == true)
+        if (!Finished && (Mode == "mistake-review" || !atom.Command || NavigationStats != null) && errorPause?.TryStart() == true)
         {
             watch.Stop();
             held.Clear();
@@ -410,6 +434,7 @@ internal sealed partial class MixedTypingRun
         var accepted = Expected;
         if (includesText && !accepted.Command) typedTextCount++;
         double activeMs = Seconds * 1000;
+        NavigationAttempt(true, false, activeMs);
         if (!first && !mistakeAtCurrent && !skipNextInterval)
             Latency.ObserveKey(accepted.Value, accepted.Layout,
                 (int)Math.Round(activeMs - lastAcceptedActiveMs),
@@ -427,7 +452,7 @@ internal sealed partial class MixedTypingRun
         {
             carry = string.Concat(plan.TakeLast(9).Select(a=>a.DisplayFor(WindowsLabels)));
             absoluteOffset += plan.Count; cycleIndex++;
-            plan.Clear(); plan.AddRange(Generate(Mode, StartLayout, Level, random, rightAltMode));
+            plan.Clear(); plan.AddRange(Generate(Mode, StartLayout, Level, random, rightAltMode, NavigationStats?.Adaptive == true));
         }
         else if (!IsInfinite && Position == cycleStart + lengths[cycleIndex]) cycleStart += lengths[cycleIndex++];
     }
@@ -435,7 +460,7 @@ internal sealed partial class MixedTypingRun
     internal object State(string nativeLayout, TypingInputOutcome? outcome = null)
     {
         var atom = Expected;
-        bool showGuide = Exam == null || Exam.Revealed;
+        bool showGuide = (Exam == null || Exam.Revealed) && atom?.Frame?.Stage is not (5 or 6);
         var preferred = atom?.Layout == "RU" ? Layout.Russian : Layout.English;
         KeyHint hint = atom != null && !atom.Command ? TypingKeyboard.Hint(atom.Value[0], preferred) : null;
         string key = atom == null ? "" : atom.Command ? atom.Chord.Trigger ?? "" : hint == null ? "" : ShortcutCatalog.KeyName(hint.Cap);
@@ -464,12 +489,14 @@ internal sealed partial class MixedTypingRun
         if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&
             (rightAltMode == "alt" || !atom.Chord.Modifiers.Contains("RAlt")))
             expectedNote = (expectedNote + " " + ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(atom.Chord, rightAltMode == "alt", paired: paired))).Trim();
-        string Display(TypingAtom item, bool isCurrent) => NavigationPractice.IsMode(Mode) && item.Command
+        string Display(TypingAtom item, bool isCurrent) => item.Command && item.Frame?.Stage is 5 or 6 ? "" :
+            NavigationPractice.IsMode(Mode) && item.Command
             ? "⟦" + (item.Value switch { "Left" => "←", "Right" => "→", "Up" => "↑", "Down" => "↓", "Backspace" => "⌫", _ => item.Value }) + "⟧"
             : Exam != null && item.Command && !(isCurrent && showGuide) ? "⟦Действие⟧" : item.DisplayFor(WindowsLabels);
         int visibleIndex = Position - absoluteOffset;
-        string before = (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => Display(a, false)));
-        string after = string.Concat(plan.Skip(visibleIndex).Take(75).Select((a, i) => Display(a, i == 0)));
+        string before = NavigationStats != null ? "" : (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => Display(a, false)));
+        string after = atom?.Frame?.Stage is 5 or 6 ? atom.Frame.Fragment :
+            string.Concat(plan.Skip(visibleIndex).Take(75).Select((a, i) => Display(a, i == 0)));
         var errors = Mistakes.Where(kv => Exam == null || !kv.Key.Command).GroupBy(kv => kv.Key.LabelFor(WindowsLabels))
             .Select(g => new { key = g.Key, count = g.Sum(kv => kv.Value) }).OrderByDescending(a => a.count).ThenBy(a => a.key).ToArray();
         double elapsed = Seconds;
@@ -481,9 +508,10 @@ internal sealed partial class MixedTypingRun
             id = AttemptId, infinite = IsInfinite, completedPlan = Completed, title = Title, source = "", mode = Mode, typedActions = true, requiresSystemCapture = Mode == SystemMode, expectedKind = atom?.Kind ?? "",
             expectedKeys = showGuide ? targets.Select(k => k.Key).ToArray() : [],
             expectedTargets = (showGuide ? targets : []).Select(k => new { key = k.Key, finger = k.Finger }).ToArray(),
-            expectedNote = showGuide ? expectedNote : "", handHint = showGuide ? handHint : "",
-            expected = atom == null ? "" : atom.Command ? showGuide ? atom.Value : ExamCommand(atom.Value) : CodeText.Display(atom.Value[0]),
-            navigation = atom?.Navigation, logicalNavigation = NavigationPractice.IsMode(Mode),
+            expectedNote = showGuide && NavigationStats == null ? expectedNote : "", handHint = showGuide ? handHint : "",
+            expected = atom == null ? "" : atom.Command ? showGuide || atom.Frame != null ? atom.Value : ExamCommand(atom.Value) : CodeText.Display(atom.Value[0]),
+            navigation = (object)atom?.Frame ?? atom?.Navigation, logicalNavigation = NavigationPractice.IsMode(Mode),
+            navigationStats = NavigationStats?.WithHistory(NavigationHistory),
             examMode = Exam != null, isExam = Exam != null, examPassed = ExamPassed, requiredAccuracy = ExamThreshold,
             examFailed = Exam != null && Finished && !ExamPassed, examAction = Exam != null && atom?.Command == true ? ExamCommand(atom.Value) : "",
             examHint = Exam?.Revealed == true, examStepErrors = Exam?.StepErrors ?? 0, examHintsUsed = Exam?.HintsUsed ?? 0,

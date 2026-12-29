@@ -160,8 +160,9 @@ namespace TouchTypingStudio
         public LearningJourneyProgress Journey;
         public List<TrainingPin> TrainingPlan = new List<TrainingPin>();
         public List<PracticeModeOptions> ModeOptions = new List<PracticeModeOptions>();
-        // Versioned payload owned by the packaged practice engine; older XML profiles simply lack it.
+        // Versioned payloads owned by the packaged practice engine; older XML profiles simply lack them.
         public string ClassicTypingDraft;
+        public string NavigationFlowHistory;
         public int TypingCourse;
         public double CardX = double.NaN;
         public double CardY = double.NaN;

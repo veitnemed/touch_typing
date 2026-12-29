@@ -18,12 +18,15 @@ internal static class NavigationBindings
         ("select-left", "Выделить слово слева", "Ctrl + Shift + ←", "Ctrl+Shift+Left"),
         ("select-right", "Выделить слово справа", "Ctrl + Shift + →", "Ctrl+Shift+Right"),
         ("home", "Начало строки", "Caps + U", "Home"),
-        ("end", "Конец строки", "Caps + P", "End")
+        ("end", "Конец строки", "Caps + O", "End")
     ];
 
     internal static NavigationBinding[] Read(StudioProfile p) => Defaults.Select(d =>
     {
         var saved = p.NavigationBindings?.FirstOrDefault(b => b != null && b.Id == d.Id);
+        // Saving any one command in older releases also persisted all the defaults.
+        if (d.Id == "end" && saved is { Label: "Caps + P", Event: "End" } && saved.Name == d.Name)
+            saved = null;
         return new NavigationBinding { Id = d.Id, Name = saved?.Name ?? d.Name,
             Label = saved?.Label ?? d.Label, Event = saved?.Event ?? d.Event };
     }).ToArray();

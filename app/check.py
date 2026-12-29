@@ -17,7 +17,7 @@ ENGINE_SUITES = (
     "test_typing_session", "test_typing_geometry", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_settings_commit", "test_paint_settings", "test_learning_journey", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes", "test_dataclasses_course",
-    "test_typing_input_outcome", "test_first_correct_input",
+    "test_typing_input_outcome", "test_first_correct_input", "test_navigation_history",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
     "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_night_express",

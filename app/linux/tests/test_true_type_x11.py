@@ -238,39 +238,78 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.navigation_language_buttons["EN"])
-        for mode in ("ShortsArrows", "ShortsNavigation"):
+        for mode in ("ShortsArrows", "NavigationFlow"):
             yield from self.choose(mode, layout="EN")
             assert self.state.get("logicalNavigation")
-            editing = mode == "ShortsNavigation"
-            assert self.navigation_editor.get_mapped() == editing
+            editing = mode == "NavigationFlow"
+            editor = self.navigation_editor
+            assert editor.get_mapped() == editing
+            assert self.typing_tape_frame.get_mapped() != editing
+            if editing:
+                assert not self.typing_status_area.get_mapped()
+                assert not self.typing_detail.get_label() and not self.guide.label.get_label()
+                assert editor.frame["stage"] == 1
+                assert editor.frame["fragment"] == ""
+                if self.library["showKeys"]:
+                    assert editor.caps() == ("Caps", "L →")
+                    yield from self.chord("F4")
+                    assert not editor.caps()
+                    yield from self.chord("F4")
+                    assert editor.caps() == ("Caps", "L →")
             yield from self.landmark("navigation-" + mode + "-start")
             missing = {"Left", "Right", "Up", "Down", "Home", "End"}
-            captured_arrow = captured_edit = False
+            captured_arrow = captured_text = False
+            seen = set()
             for _ in range(55):
                 old = self.state
-                key = old["expected"] if old["expectedKind"] == "command" else old["key"]
+                command = old["expectedKind"] == "command"
+                key = old["expected"] if command else old["key"]
+                if editing:
+                    frame = old["navigation"]
+                    assert frame == editor.frame
+                    assert 2 <= len(frame["lines"]) <= 4 and bool(frame["fragment"]) != command
+                    assert key != "Backspace"
+                    if command:
+                        if self.library["showKeys"]:
+                            letter, symbol, _ = editor.MOTIONS[key]
+                            assert editor.caps() == ("Caps", letter + " " + symbol)
+                    elif not captured_text and frame["fragment"][0].isupper():
+                        if self.library["showKeys"]:
+                            assert editor.caps() == ("Shift", frame["fragment"][0])
+                        yield from self.landmark("navigation-text-insertion")
+                        captured_text = True
                 if key in ("Left", "Right", "Up", "Down") and not captured_arrow:
                     yield from self.landmark("navigation-" + mode + "-arrow")
                     captured_arrow = True
-                yield from self.chord(key)
+                if command:
+                    yield from self.chord(key)
+                else:
+                    yield from self.type_guided_character()
                 assert self.state["progressDone"] == old["progressDone"] + 1
                 missing.discard(key)
-                if editing and key in ("Home", "End"):
-                    cue = self.state["navigation"]
-                    line = cue["first" if cue["row"] == 0 else "second"]
-                    assert cue["column"] == (0 if key == "Home" else len(line))
-                if editing and key == "Backspace":
-                    assert "│" in self.navigation_buffer.get_label()
-                    if not captured_edit:
-                        yield from self.landmark("navigation-edit-backspace")
-                        captured_edit = True
-                if not missing and (not editing or captured_edit):
+                if editing:
+                    following = self.state["navigation"]
+                    if command and following["lines"] == frame["lines"]:
+                        assert (following["row"], following["column"]) == (frame["targetRow"], frame["targetColumn"])
+                        seen.add(key)
+                    if not command:
+                        r, c = frame["row"], frame["column"]
+                        line = frame["lines"][r]
+                        assert following["lines"][r] == line[:c] + frame["fragment"][0] + line[c:]
+                if not missing and (not editing or captured_text and self.state["navigationStats"]["toMotionCount"]):
                     break
-            assert not missing and (not editing or captured_edit), (mode, missing, captured_edit)
+            assert not missing and (not editing or captured_text), (mode, missing, captured_text)
+            if editing:
+                assert seen == set(editor.MOTIONS)
+                stats = self.state["navigationStats"]
+                assert stats["accuracy"] == 100 and stats["toTextCount"] and stats["toMotionCount"]
             yield from self.chord("F10")
             assert self.result_kind == "typing"
+            if editing:
+                assert not editor.tick_id
+                yield from self.landmark("navigation-flow-result")
             yield from self.chord("Alt+2")
-        print("PASS GTK short words, arrows, Home/End and real navigation editing", flush=True)
+        print("PASS GTK short words, all six movements and inline typing in the navigation editor", flush=True)
 
     def native_navigation_editor(self):
         yield from self.chord("Alt+2")
@@ -481,7 +520,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
         for _ in range(8): yield
         self.header_layout()
-        modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist", "ShortsArrows", "ShortsNavigation"}
+        modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist", "ShortsArrows", "NavigationFlow"}
         assert modes == set(self.true_type_buttons)
         yield from self.landmark("263-course")
         yield from self.activate_button(self.typing_catalog_tabs["free"])

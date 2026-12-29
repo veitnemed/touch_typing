@@ -136,6 +136,8 @@ namespace TouchTypingStudio
                 metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), "действий/мин"));
             metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? (score.I("count") > 0 ? Format(score.N("accuracy")) + "%" : "—") : score.S("accuracyLabel"), ""));
             card.Children.Add(metrics);
+            if (!shortcuts && score.D("navigationStats").Exists)
+                card.Children.Add(NavigationReport(score.D("navigationStats")));
             if (shortcuts)
             {
                 var shortcutMistakes = examState.Items("shortcutMistakes").Take(3).ToArray();
@@ -282,7 +284,8 @@ namespace TouchTypingStudio
                 };
             }
             var choose = ReferenceResultAction(practiceCatalog == PlanPage ? "К плану" : catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
-                practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" : "К урокам",
+                practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" :
+                score.S("mode") == "NavigationFlow" ? "К практике" : "К урокам",
                 chooseAction, prefix + "Choose", corrective == null && !retryExam && !shortcuts ? 2 : 0, true);
             actions.Children.Add(choose);
             Button repeat = null;

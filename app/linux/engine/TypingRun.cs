@@ -98,7 +98,7 @@ internal sealed partial class TypingRun
         ("Russian", "Русские фразы"), ("English", "Английские фразы"),
         ("WordsRU", "Русские слова"), ("WordsEN", "Английские слова"), (BilingualPractice.Mode, BilingualPractice.Title),
         (BilingualPractice.DigitsMode, BilingualPractice.DigitsTitle), (BilingualPractice.SymbolsMode, BilingualPractice.SymbolsTitle),
-        .. MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
+        .. MixedTypingRun.Modes.Where(item => MixedTypingRun.IsListed(item.Key))
             .Select(item => (item.Key, item.Value)),
         ("Project", "Python · примеры кода"), (CodeAssist.Mode, CodeAssist.Title), (PythonTypingMaterial.MixedMode, PythonTypingMaterial.MixedTitle),
         (GitTypingMaterial.BasicsMode, GitTypingMaterial.BasicsTitle), (GitTypingMaterial.AdvancedMode, GitTypingMaterial.AdvancedTitle),
@@ -122,7 +122,7 @@ internal sealed partial class TypingRun
             modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
             practiceGroups = TypingCatalogRules.PracticeGroups,
             accuracyBands = TypingCatalogRules.AccuracyBands,
-            actionModes = MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
+            actionModes = MixedTypingRun.Modes.Where(item => MixedTypingRun.IsListed(item.Key))
                 .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
             exams = TypingExams.Catalog(profile), practicalExams = TypingExams.Catalog(profile, true),
             lessons = Lessons.All.Select(item => LessonCard(profile, item)).Concat(

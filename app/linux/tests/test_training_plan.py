@@ -8,6 +8,30 @@ from platform_linux import Engine, EngineError
 
 
 class PlanTest(unittest.TestCase):
+    def test_navigation_flow_migrates_old_pins_without_losing_layout_or_length(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
+            e = Engine(False)
+            try:
+                e.call("configure", platform="windows", layout="RU")
+                for mode in ("ShortsNavigation", "NavigationFlow"):
+                    e.call("mode-options", scope="typing", mode=mode, level=2, length=3, timer=1)
+                    for layout in ("EN", "RU"):
+                        pins = e.call("training-plan", action="pin", kind="typing", mode=mode,
+                                      layout=layout, title="Навигация в тексте", exam=True, trueType=True)["pins"]
+                self.assertEqual([p["layout"] for p in pins], ["EN", "RU"])
+                for pin in pins:
+                    self.assertEqual((pin["mode"], pin["title"], pin["level"], pin["volume"], pin["seconds"]),
+                                     ("NavigationFlow", "Навигация в тексте", 2, 3, 60))
+                    self.assertFalse(pin["exam"] or pin["trueType"])
+            finally:
+                e.close()
+            e = Engine(False)
+            try:
+                self.assertEqual(e.call("training-plan")["pins"], pins)
+                self.assertEqual(e.call("training-plan", action="remove", key=pins[0]["key"])["pins"], pins[1:])
+            finally:
+                e.close()
+
     def test_half_minute_keeps_all_legacy_timer_indices(self):
         with TemporaryDirectory() as root, patch.dict(os.environ, NABIRASHKA_DEV_PROFILE=root):
             e = Engine(False)

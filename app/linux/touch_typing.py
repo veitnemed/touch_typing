@@ -40,7 +40,7 @@ from studio_widgets import add, bind_name, box, button, catalog_heading, clear, 
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
 from typing_session import TypedKey, TypingSession
 from ui_scale import PERCENTAGES, UiScale, scale_status
-from visuals import (arcade_phase, ArcadeMeter, CatalogKeyTitle, CodePracticeView, PracticeLine,
+from visuals import (arcade_phase, ArcadeMeter, CatalogKeyTitle, CodePracticeView, NavigationFlowView, PracticeLine,
                      arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
 
@@ -108,7 +108,7 @@ MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 NAVIGATION_TYPING_HELP = {
     "ShortsArrows": "Печатайте слова и нажимайте стрелки, Home и End.",
-    "ShortsNavigation": "Перемещайте курсор между строками и исправляйте буквы.",
+    "NavigationFlow": "Caps + J K L I U O  ·  Shift  ·  6 этапов в редакторе",
 }
 NAVIGATION_TYPING_MODES = frozenset(NAVIGATION_TYPING_HELP)
 NAVIGATION_COURSES = {
@@ -171,16 +171,16 @@ class TypingRecoveryView(Gtk.Box):
         self.panel.set_halign(Gtk.Align.CENTER)
         self.panel.set_valign(Gtk.Align.CENTER)
         self.panel.set_vexpand(True)
-        title = text("Пауза после ошибки", "pause-title")
-        title.set_xalign(.5)
-        hint = text("Затем введите правильный символ", "pause-hint")
-        hint.set_xalign(.5)
-        add(self.panel, title, ring, hint)
+        self.title = text("Пауза после ошибки", "pause-title")
+        self.title.set_xalign(.5)
+        self.hint = text("Затем введите правильный символ", "pause-hint")
+        self.hint.set_xalign(.5)
+        add(self.panel, self.title, ring, self.hint)
         self.append(self.panel)
         self.until = self.timer = self.duration = 0
         self.set_visible(False)
 
-    def sync(self, snapshot):
+    def sync(self, snapshot, navigation_stats=None):
         if snapshot is None:
             if self.timer:
                 GLib.source_remove(self.timer)
@@ -195,6 +195,15 @@ class TypingRecoveryView(Gtk.Box):
         else:
             self.until = reported
             self.duration = max(1, snapshot.get("durationMs", snapshot["remainingMs"]))
+            self.status.set_label("")
+            self.hint.set_visible(navigation_stats is None)
+            if navigation_stats and navigation_stats["lastMixup"]:
+                self.title.set_markup(f'<span foreground="{NavigationFlowView.SHIFT}">Shift</span>  ↔  '
+                                      f'<span foreground="{NavigationFlowView.PURPLE}">Caps</span>')
+            elif navigation_stats:
+                self.title.set_markup(f'<span foreground="{NavigationFlowView.MISS}">×</span>')
+            else:
+                self.title.set_text("Пауза после ошибки")
         self.set_visible(True)
         if self.refresh_countdown() and not self.timer:
             self.timer = GLib.timeout_add(100, self.tick)
@@ -206,7 +215,8 @@ class TypingRecoveryView(Gtk.Box):
         status = str(seconds)
         if self.status.get_label() != status:
             self.status.set_label(status)
-            bind_name(self, f"Пауза после ошибки. Осталось {seconds} с. Затем введите правильный символ.")
+            prompt = " " + self.hint.get_text() + "." if self.hint.get_visible() else ""
+            bind_name(self, f"{self.title.get_text()}. Осталось {seconds} с.{prompt}")
         return remaining > 0
 
     def tick(self):
@@ -305,6 +315,50 @@ def typing_timing_text(item, field="key"):
     median = item.get("medianMs")
     duration = f"{round(median)} мс" if isinstance(median, (int, float)) and median > 0 else "нет замера"
     return f'{symbol} · {duration} · замеров: {item.get("count", 0)} · ошибок: {item.get("errors", 0)}'
+
+
+def navigation_report(stats):
+    report = box(gap=6)
+    current, previous = stats.get("accuracy"), stats.get("previousAccuracy")
+    title = "Точность навигации  ·  " + (f"{current:.1f}%".replace(".", ",") if current is not None else "—")
+    if current is not None and previous is not None:
+        title += f"  ({current - previous:+.1f}".replace(".", ",") + " п. п.)"
+    if stats["adaptive"]:
+        title += "  ·  Адаптивный цикл"
+    report.append(text(title, "result-error-heading"))
+
+    def timing(prefix):
+        return f'{stats[prefix + "Ms"]} мс' if stats[prefix + "Count"] else "—"
+
+    metrics = Gtk.Grid(column_homogeneous=True, column_spacing=7)
+    metrics.add_css_class("stamina-metrics")
+    for i, (name, value, tone) in enumerate((
+            ("Текст → курсор", timing("toMotion"), "time"),
+            ("Курсор → текст", timing("toText"), "time"),
+            ("Caps ⇄ Shift", stats["mixups"], "count"))):
+        metrics.attach(result_stat(name, value, tone), i, 0, 1, 1)
+    report.append(metrics)
+    directions = Gtk.Grid(column_homogeneous=True, column_spacing=5)
+    for i, item in enumerate(stats["directions"]):
+        key, correct = item["key"], item["correct"]
+        total = correct + item["errors"]
+        label = NavigationFlowView.MOTIONS[key][1]
+        score = text(label + "  " + (f"{correct}/{total}" if total else "—"),
+                     "result-error-heading" if key == stats.get("weakest") else "muted")
+        score.set_xalign(.5)
+        directions.attach(score, i, 0, 1, 1)
+    legend = "Верно / всего"
+    if stats.get("weakest"):
+        legend += "  ·  Слабое направление  " + NavigationFlowView.MOTIONS[stats["weakest"]][1]
+    add(report, text(legend, "muted"), directions)
+    values = list(stats.get("trend", []))
+    if current is not None:
+        values.append(current)
+    if len(values) > 1:
+        report.append(series_chart([(i, value, False) for i, value in enumerate(values, 1)],
+                                   "Точность навигации, %", lambda n: f"Попыток: {n}",
+                                   "Динамика точности перемещений для выбранной раскладки"))
+    return report
 
 
 def stamina_modal(title, subtitle, metrics):
@@ -808,7 +862,7 @@ class Studio(Gtk.Application):
 
     # Shortcut numbers are stable across navigation layouts.
     NAV_SHORTCUTS = SECTION_SHORTCUTS
-    RETIRED_TYPING_MODES = {"Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys"}
+    RETIRED_TYPING_MODES = {"Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys", "ShortsNavigation"}
     def build_header(self):
         handle = Gtk.WindowHandle()
         bar = row(4, "reference-header")
@@ -3890,7 +3944,7 @@ class Studio(Gtk.Application):
         was_paused = self.practice_pause_layer.get_visible()
         if self.workout == "typing" and view is not None:
             if recovery or was_recovering:
-                view.sync(recovery)
+                view.sync(recovery, self.state.get("navigationStats"))
         self.practice_content.set_sensitive(not paused and recovery is None)
         if self.workout == "typing":
             self.typing_arcade.pause_paint(paused)
@@ -5112,14 +5166,7 @@ class Studio(Gtk.Application):
         self.typing_status_area.add_overlay(self.typing_recovery_prompt)
         self.typing_tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
         self.typing_tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
-        self.navigation_editor = box(gap=5)
-        self.navigation_editor.add_css_class("navigation-editor")
-        self.navigation_goal = text("", "navigation-goal", wrap=True)
-        self.navigation_buffer = Gtk.Label(xalign=0, yalign=.5, use_markup=True)
-        self.navigation_buffer.add_css_class("navigation-buffer")
-        bind_name(self.navigation_buffer, "Редактируемый текст")
-        self.navigation_editor.append(self.navigation_goal)
-        self.navigation_editor.append(self.navigation_buffer)
+        self.navigation_editor = NavigationFlowView()
         self.navigation_editor.set_visible(False)
         self.typing_progress.set_visible(False)
         self.guide = LessonGuide(self.library["keyboard"], function_row=False, fit_viewport=True)
@@ -5284,7 +5331,7 @@ class Studio(Gtk.Application):
         self.selection_module = "code"
         self.live_practice_seconds = 0
         self.navigation_practice_layout = layout if layout in ("EN", "RU") else self.practice_layout()
-        self.typing_choice = "ShortsNavigation"
+        self.typing_choice = "NavigationFlow"
         self.typing_section = "free"
         self.navigate("selection-live", selection_id=lesson_id)
 
@@ -5565,7 +5612,7 @@ class Studio(Gtk.Application):
         cards = []
         reading = group == "reading"
         specimens = {"Project": ".py", "CodeAssist": "( )", "CodeMixed": "AЯ",
-                     "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑", "ShortsNavigation": "a│bc"}
+                     "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑", "NavigationFlow": "a│→"}
         if group and items:
             language = self.typing_lessons[items[0][0]]["language"].lower()
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
@@ -6185,8 +6232,11 @@ class Studio(Gtk.Application):
         self.code_heading.set_label("› Практика Git_" if terminal else "› Практика кода_")
         bind_name(self.code_heading, "Практика Git" if terminal else "Практика кода")
         self.code_view.set_visible(code)
-        self.typing_tape_frame.set_visible(not code)
-        self.navigation_editor.set_visible(bool(state.get("navigation")))
+        flow = state["mode"] == "NavigationFlow"
+        self.typing_tape_frame.set_visible(not code and not flow)
+        self.navigation_editor.reset()
+        self.navigation_editor.set_visible(flow)
+        self.typing_status_area.set_visible(not flow)
         self.typing_paint_toggle.set_visible(True)
         self.code_splash_toggle.set_visible(code)
         self.code_view.reset()
@@ -6211,7 +6261,7 @@ class Studio(Gtk.Application):
         self.typing_paint_toggle.set_active(self.library.get("typingPaint", False))
         self.typing_arcade.set_paint(self.typing_paint_toggle.get_active())
         self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
-        self.typing_arcade.paint_guards = (self.typing_text, self.code_view, self.code_heading,
+        self.typing_arcade.paint_guards = (self.typing_text, self.code_view, self.code_heading, self.navigation_editor,
                                            self.typing_actions, self.typing_hints,
                                            self.typing_tag, self.typing_layout_hint, self.typing_detail,
                                            self.typing_progress, self.guide.label)
@@ -6227,7 +6277,7 @@ class Studio(Gtk.Application):
         elif self.typing_section == "free" and not state.get("isReview"):
             self.typing_hero.add_css_class("practice-theme")
         self.guide.set_visible(True)
-        self.guide.set_functions(bool(state.get("typedActions")))
+        self.guide.set_functions(bool(state.get("typedActions")) and not flow)
         self.pressed.clear()
         self.typing_recovery_keys.clear()
         self.page.add_css_class("engaged")
@@ -6317,7 +6367,9 @@ class Studio(Gtk.Application):
         self.typing_progress.set_visible(finite or timed)
         done = state["progressDone"]
         now = GLib.get_monotonic_time()
-        self.typing_recovery_prompt.set_visible(not self.paused and bool((state.get("errorPause") or {}).get("awaitingCorrect")))
+        flow = state["mode"] == "NavigationFlow"
+        awaiting = bool((state.get("errorPause") or {}).get("awaitingCorrect"))
+        self.typing_recovery_prompt.set_visible(not flow and not self.paused and awaiting)
         if (self.paused or state.get("errorPause") or not self.library.get("showMistakeKey", True)
                 or not self.library["showKeys"] or exam):
             self.typing_miss_key = None
@@ -6347,7 +6399,7 @@ class Studio(Gtk.Application):
             self.typing_arcade.light = self.window.has_css_class("reference-light")
         self.typing_counter.set_label(f'{done}/{state["progressTotal"]}' if finite else f"Набрано: {done}")
         self.typing_counter.set_visible(True)
-        current_timing = None if exam else next((item for item in state.get("keyTimings", ())
+        current_timing = None if exam or flow else next((item for item in state.get("keyTimings", ())
                                                    if item.get("key") == state.get("expected")), None)
         self.typing_counter.set_tooltip_text("Текущая клавиша · " + typing_timing_text(current_timing)
                                              if current_timing else None)
@@ -6370,6 +6422,12 @@ class Studio(Gtk.Application):
                                   moving=not self.paused and self.code_splash_toggle.get_active(),
                                   pair_motion=not self.paused and self.library.get("typingVisualEffects", True),
                                   active=not self.paused)
+        elif flow:
+            self.navigation_editor.update(
+                state, animated=(self.side_animation_enabled() and not self.paused
+                                 and (awaiting or not state.get("errorPause"))
+                                 and self.navigation_editor.get_settings().get_property("gtk-enable-animations")),
+                show_keys=self.library["showKeys"], layout=self.layout)
         else:
             phase = arcade_phase(fraction)
             if self.typing_text.phase != phase:
@@ -6392,7 +6450,7 @@ class Studio(Gtk.Application):
         self.typing_timer.set_tooltip_text("Отсчёт начнётся с первого правильного символа" if state.get("waitingForInput")
                                            else "Время до конца экзамена" if exam_timed else "Активное время")
         wanted = state["wantedLayout"]
-        show_layout_hint = bilingual or state.get("isReview", False)
+        show_layout_hint = not flow and (bilingual or state.get("isReview", False))
         self.typing_layout_hint.set_visible(show_layout_hint)
         if show_layout_hint:
             current = self.bilingual_input_layout if bilingual else self.layout
@@ -6450,28 +6508,15 @@ class Studio(Gtk.Application):
             detail = code["help"]
         if state.get("trueTypeBlocked"):
             detail = "Исправьте ошибку клавишей Backspace, чтобы продолжить"
-        navigation = state.get("navigation")
-        self.navigation_editor.set_visible(bool(navigation))
-        if navigation:
-            self.navigation_goal.set_label("Исправьте текст:  " + navigation["goalFirst"] + "  /  " + navigation["goalSecond"])
-            lines = [navigation["first"], navigation["second"]]
-            row_index, column = navigation["row"], navigation["column"]
-            # This cursor is derived from the accepted engine action, never from an optimistic local edit.
-            rendered = []
-            for i, line in enumerate(lines):
-                if i == row_index:
-                    rendered.append(GLib.markup_escape_text(line[:column]) + '<span foreground="#f6a8d0" weight="bold">│</span>' + GLib.markup_escape_text(line[column:]))
-                else:
-                    rendered.append(GLib.markup_escape_text(line))
-            self.navigation_buffer.set_markup("\n".join(rendered))
-            detail = navigation["instruction"]
+        if flow:
+            detail = ""
         self.typing_detail.set_label(detail)
         self.typing_detail.set_tooltip_text(detail or None)
         if switch:
             self.typing_detail.add_css_class("switch-needed")
         else:
             self.typing_detail.remove_css_class("switch-needed")
-        self.typing_detail.set_visible(exam or bool(detail) or (not bilingual and not command))
+        self.typing_detail.set_visible(not flow and (exam or bool(detail) or (not bilingual and not command)))
         self.pause_button.set_label("Продолжить" if self.paused else "Пауза")
         self.pause_button.set_tooltip_text("Продолжить · Пробел" if self.paused else
                                            "Пауза · " + ("F8" if command and "Esc" in state.get("expectedKeys", ()) else "Esc"))
@@ -6487,6 +6532,12 @@ class Studio(Gtk.Application):
             targets[state["key"]] = state["finger"]
         if state["modifier"]:
             targets[state["modifier"]] = 0 if state["modifier"] == "LShift" else 7
+        if flow:
+            if not self.navigation_editor.show_hints:
+                targets.clear()
+            elif command:
+                letter, _, finger = NavigationFlowView.MOTIONS[state["expected"]]
+                targets = {"CapsLock": 0, letter: finger}
         for key, finger in targets.items():
             if 0 <= finger < len(FINGERS):
                 hints.append(f"{key_label(key)} — {FINGERS[finger]}")
@@ -6495,7 +6546,7 @@ class Studio(Gtk.Application):
         else:
             self.guide.paint({**self.library, "showHands": show_keys and self.library["showHands"]},
                              state["wantedLayout"], targets, state.get("held", ()), miss=self.typing_miss_key,
-                             notes="  ·  ".join(hints), chosen=targets.values())
+                             notes="" if flow else "  ·  ".join(hints), chosen=targets.values())
         self.fit_typing_aids(self.body.get_height() or self.window.get_height())
         # A compact deck omits the number pad and function row. Its fixed
         # status area can show the actual key without reflowing the keyboard.
@@ -7093,6 +7144,8 @@ class Studio(Gtk.Application):
             feedback = text(state["examFeedback"], "stamina-summary", wrap=True)
             feedback.set_xalign(.5)
             panel.append(feedback)
+        if kind == "typing" and state.get("navigationStats"):
+            panel.append(navigation_report(state["navigationStats"]))
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
             if state.get("focusSummary"):

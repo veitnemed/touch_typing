@@ -77,6 +77,32 @@ class ErrorPauseWindow(NativeMixed):
         assert self.window.get_focus() is self.typing_hero
         print("PASS GTK: countdown circle, fixed ribbon, held and modified input, and only the expected key opens the gate.", flush=True)
 
+        yield from self.chord("F10")
+        yield from self.chord("Alt+2")
+        self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Enter")
+        self.navigation_language_buttons["EN"].grab_focus()
+        yield from self.chord("Enter")
+        yield from self.choose("NavigationFlow", layout="EN")
+        editor = self.navigation_editor
+        yield from self.chord(self.state["expected"])
+        frame, hint = editor.frame, editor.caps()
+        move = self.state["expected"]
+        yield from self.chord("LShift+" + editor.MOTIONS[move][0])
+        recovery = self.typing_recovery_view
+        assert self.state["navigationStats"]["lastMixup"]
+        assert recovery.get_mapped() and not recovery.hint.get_visible()
+        assert "Shift" in recovery.title.get_text() and "Caps" in recovery.title.get_text()
+        assert editor.mixup and editor.miss
+        yield from self.wait_for_error_recovery(resume=False)
+        assert self.state["errorPause"]["awaitingCorrect"]
+        assert not self.typing_recovery_prompt.get_visible()
+        assert editor.frame == frame and editor.caps() == hint
+        assert not editor.mixup and not editor.miss
+        yield from self.chord(move)
+        assert self.state["progressDone"] == 2 and not self.state["errorPause"]
+        print("PASS GTK navigation: Shift/Caps mixup and visual-only retry.", flush=True)
+
 
 if __name__ == "__main__":
     subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)

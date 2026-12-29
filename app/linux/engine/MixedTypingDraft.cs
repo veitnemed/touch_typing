@@ -11,12 +11,14 @@ internal sealed partial class MixedTypingRun
     private sealed record Stored(string Format, string Id, string Mode, string Title, string Layout, int Level,
         int TimeLimit, int Cycle, int Cycles, int Done, int? Total, int Offset, string Carry,
         int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes,
-        long ErrorPauseUntil = 0, string TimingEvidence = null, string ConfusionEvidence = null, int? TypedTextCount = null);
+        long ErrorPauseUntil = 0, string TimingEvidence = null, string ConfusionEvidence = null, int? TypedTextCount = null,
+        NavigationFlowStats NavigationStats = null, bool NavigationRetry = false);
     internal string Draft() => JsonSerializer.Serialize(new Stored("mixed-v1", AttemptId, Mode, Title, StartLayout,
         Level, TimeLimit, cycleIndex + 1, Cycles, Position, PlannedUnits, absoluteOffset, carry,
         Errors, Seconds, IsInfinite ? [plan.Count] : lengths, plan.ToArray(),
         mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray(),
-        ErrorPauseUntil, Latency.SaveEvidence(), Confusions.Save(), typedTextCount), Program.Json);
+        ErrorPauseUntil, Latency.SaveEvidence(), Confusions.Save(), typedTextCount, NavigationStats,
+        NavigationStats != null && mistakeAtCurrent), Program.Json);
 
     private static Stored ReadDraft(string json)
     {
@@ -41,9 +43,19 @@ internal sealed partial class MixedTypingRun
                 d.Mistakes.Select(m => m.Atom).Distinct().Count() != d.Mistakes.Length ||
                 d.Mistakes.Sum(m => (long)m.Count) != d.Errors ||
                 (d.Cycles == 0 ? d.Total != null : d.Offset != 0 || d.Cycle > d.Cycles || d.Total != d.Units.Length)) return null;
+            if (d.Mode == NavigationPractice.FlowMode)
+            {
+                var stats = d.NavigationStats;
+                if (!TouchTypingStudio.NavigationHistory.Measured(stats) || stats.Directions.Length != 6 ||
+                    stats.ToMotionCount > d.Done || stats.ToTextCount > d.Done || stats.Mixups > d.Errors ||
+                    stats.Directions.Sum(m => (long)m.Correct) > d.Done ||
+                    stats.Directions.Sum(m => (long)m.Errors) > d.Errors ||
+                    !NavigationScene.Restore(d.Units, d.Layout)) return null;
+            }
             return d;
         }
         catch (JsonException) { return null; }
+        catch (ArgumentException) { return null; }
     }
 
     internal static bool NeedsSystemCapture(string json) => ReadDraft(json)?.Mode == SystemMode;
@@ -70,6 +82,14 @@ internal sealed partial class MixedTypingRun
             errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil));
         run.Latency.RestoreEvidence(d.TimingEvidence);
         run.Confusions.Restore(d.ConfusionEvidence);
+        if (d.Mode == NavigationPractice.FlowMode)
+        {
+            run.NavigationStats = d.NavigationStats;
+            run.mistakeAtCurrent = d.NavigationRetry;
+            run.LastCorrect = !d.NavigationRetry;
+            run.toMotionTotal = (double)d.NavigationStats.ToMotionMs * d.NavigationStats.ToMotionCount;
+            run.toTextTotal = (double)d.NavigationStats.ToTextMs * d.NavigationStats.ToTextCount;
+        }
         if (run.IsInfinite)
         {
             run.cycleIndex = d.Cycle - 1; run.absoluteOffset = d.Offset; run.Position = d.Done;

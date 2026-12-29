@@ -268,6 +268,8 @@ internal static class TypingReviewLedger
             ? row.Seconds > 0 ? 60d * textCount.Value / row.Seconds : 0
             : null;
         return new { state = new { title = row.Lesson, mode = row.Task, sourceMode,
+            navigationStats = !isReview && row.Task == NavigationPractice.FlowMode
+                ? NavigationHistory.Historical(p, row.Language, id) : null,
             count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
             isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed,
             requiredAccuracy = examTimed ? 0 : exam?.RequiredAccuracy ?? row.ExamRequiredAccuracy,

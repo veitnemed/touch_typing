@@ -330,7 +330,7 @@ class SelectionTests(EditorCase):
                     else:
                         self.assertIn("вправо", s["task"])
                         self.assertIn("Конец строки", s["hint"])
-                        self.assertIn("Caps + P", s["hint"])
+                        self.assertIn("Caps + O", s["hint"])
                         self.assertGreater(a, at)
                         self.assertEqual(a, document.index("\n", at))
                         self.assertEqual((file["focusStart"], file["focusEnd"]), (a - 1, a))
@@ -585,6 +585,7 @@ class SelectionTests(EditorCase):
     def test_navigation_bindings_are_local_and_remembered(self):
         initial = self.engine.call("navigation-settings")["bindings"]
         self.assertEqual(len(initial), 10)
+        self.assertEqual(next(row["label"] for row in initial if row["id"] == "end"), "Caps + O")
         result = self.engine.call("navigation-settings", action="save", id="right",
                                   name="Моё вправо", label="Caps + L", event="Ctrl+D")
         self.assertEqual(next(row for row in result["bindings"] if row["id"] == "right")["event"], "Ctrl+D")
