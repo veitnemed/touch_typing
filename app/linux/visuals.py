@@ -1165,7 +1165,8 @@ class NavigationFlowView(Gtk.Widget):
     MOTIONS = {"Left": ("J", "←", 4), "Down": ("K", "↓", 5), "Right": ("L", "→", 6),
                "Up": ("I", "↑", 5), "Home": ("U", "Home", 4), "End": ("O", "End", 6)}
     STAGES = ("Ориентация", "Границы строк", "Переключение", "Shift и Caps", "Связный текст", "Экзамен")
-    TRAIL_US = 290_000
+    SELECTION_STAGES = ("Вправо", "Влево", "Границы строки", "По строкам", "Уточнение", "Без подсказок")
+    FLASH_US = 240_000
     PURPLE, WHITE, SHIFT, MISS, GOOD = "#c5a5ff", "#faf8ff", "#ffb56d", "#ff687d", "#64e2b2"
 
     def __init__(self):
@@ -1179,7 +1180,8 @@ class NavigationFlowView(Gtk.Widget):
 
     def reset(self):
         self.stop_tick()
-        self.frame = self.trail = self.command = self.progress = None
+        self.frame = self.command = self.progress = None
+        self.selecting = False
         self.miss = self.mixup = self.animated = self.show_hints = False
         self.last_draw = self.accepted = 0
         self.layout_hint = ""
@@ -1194,7 +1196,7 @@ class NavigationFlowView(Gtk.Widget):
             self.tick_id = 0
 
     def sync_tick(self):
-        if self.get_mapped() and self.animated and (self.command or self.trail):
+        if self.get_mapped() and self.animated and (self.accepted or self.command and not self.selecting):
             if not self.tick_id:
                 self.tick_id = self.add_tick_callback(self.animate)
         else:
@@ -1205,9 +1207,9 @@ class NavigationFlowView(Gtk.Widget):
         if now - self.last_draw >= 33_000:
             self.last_draw = now
             self.queue_draw()
-        if now - self.accepted >= self.TRAIL_US:
-            self.trail = None
-            if not self.command:
+        if now - self.accepted >= self.FLASH_US:
+            self.accepted = 0
+            if self.selecting or not self.command:
                 self.tick_id = 0
                 self.queue_draw()
                 return GLib.SOURCE_REMOVE
@@ -1219,24 +1221,22 @@ class NavigationFlowView(Gtk.Widget):
             self.animated = False
             self.stop_tick()
             return
-        command = state["expected"] if not frame["fragment"] else None
+        self.selecting = state["mode"] == "NavigationSelection"
+        command = state["expected"].removeprefix("Shift+") if not frame["fragment"] else None
         retry = (state.get("errorPause") or {}).get("awaitingCorrect")
         mixup = not retry and state["navigationStats"]["lastMixup"]
         miss = not retry and (not state["correct"] or mixup)
         progress = (state["progressDone"], state["errors"], miss, mixup)
         hints = show_keys and frame["stage"] <= 4
-        layout_hint = state["wantedLayout"] if layout != state["wantedLayout"] else ""
-        # Polls, pause/resume and hint toggles must not restart success trails.
+        layout_hint = state["wantedLayout"] if not self.selecting and layout != state["wantedLayout"] else ""
+        # Polls, pause/resume and hint toggles must not restart the success flash.
         if (self.progress, self.frame, self.command, self.animated, self.show_hints, self.layout_hint) == (
                 progress, frame, command, animated, hints, layout_hint):
             return
-        if self.progress and self.progress[0] < progress[0]:
+        if not animated or miss:
+            self.accepted = 0
+        elif self.progress and self.progress[0] < progress[0]:
             self.accepted = GLib.get_monotonic_time()
-            same_scene = (self.frame["lines"] == frame["lines"] if self.command else
-                          self.frame["row"] == frame["row"] and self.frame["column"] + 1 == frame["column"])
-            self.trail = (self.frame["row"], self.frame["column"]) if same_scene else None
-        elif miss:
-            self.trail = None
         self.miss, self.mixup = miss, mixup
         self.animated, self.show_hints, self.layout_hint = animated, hints, layout_hint
         self.progress, self.frame, self.command = progress, frame, command
@@ -1244,17 +1244,24 @@ class NavigationFlowView(Gtk.Widget):
         lines = list(frame["lines"])
         line, col = lines[frame["row"]], frame["column"]
         lines[frame["row"]] = line[:col] + "│" + frame["fragment"].replace(" ", "·") + line[col:]
-        self.update_property([Gtk.AccessibleProperty.LABEL], [
-            "\n".join([self.STAGES[frame["stage"] - 1], " + ".join(self.caps()), *lines])])
+        description = [self.stage_name(), " + ".join(self.caps())]
+        if self.selecting:
+            description.append(f'Начало выделения: строка {frame["anchorRow"] + 1}, позиция {frame["anchorColumn"] + 1}. '
+                               f'Цель: строка {frame["targetRow"] + 1}, позиция {frame["targetColumn"] + 1}.')
+        self.update_property([Gtk.AccessibleProperty.LABEL], ["\n".join([*description, *lines])])
         self.sync_tick()
         self.queue_draw()
+
+    def stage_name(self):
+        stages = self.SELECTION_STAGES if self.selecting else self.STAGES
+        return stages[self.frame["stage"] - 1]
 
     def caps(self):
         if not self.show_hints:
             return ()
         if self.command:
             letter, symbol, _ = self.MOTIONS[self.command]
-            return ("Caps", letter + " " + symbol)
+            return ("Shift", symbol) if self.selecting else ("Caps", letter + " " + symbol)
         head = self.frame["fragment"][0]
         return ("Shift", head) if head.isupper() else ()
 
@@ -1303,31 +1310,40 @@ class NavigationFlowView(Gtk.Widget):
         accent = self.PURPLE if self.command else self.SHIFT if shift else self.WHITE
         active = self.MISS if self.miss else accent
         now = GLib.get_monotonic_time()
+        flash = max(0, 1 - (now - self.accepted) / self.FLASH_US) ** 2 if self.accepted else 0
         rect(0, 0, width, height, "#191621", radius=13)
         rect(9, 44, width - 18, 1, "#3b334e")
+        if self.selecting and frame.get("sceneStart") and flash:
+            # Confirm the previous selection without painting it over the new passage.
+            rect(15, 40, width - 30, 4, self.PURPLE, .65 * flash, 2)
+            flash = 0
         # Six notches show the current stage without adding an instruction line.
         for i in range(6):
             color = self.GOOD if i + 1 < frame["stage"] else self.PURPLE if i + 1 == frame["stage"] else "#49405e"
             rect(16 + i * 10, 19, 7, 6, color, radius=3)
         if width >= 700:
-            draw(f'{frame["stage"]} / 6   {self.STAGES[frame["stage"] - 1]}', 84, 22, 14, "#c6bbd6", face="Sans")
+            draw(f'{frame["stage"]} / 6   {self.stage_name()}', 84, 22, 14, "#c6bbd6", face="Sans")
         if self.layout_hint:
             draw(self.layout_hint, width - 42, 22, 15, self.SHIFT)
-        if self.mixup and width >= 520:
-            draw("Shift ↔ Caps", width - 166, 22, 15, self.MISS, face="Sans Bold")
+        if self.mixup and width >= 520 and (not self.selecting or self.show_hints):
+            draw("Нужен Shift" if self.selecting else "Shift ↔ Caps", width - 166, 22, 15, self.MISS, face="Sans Bold")
         elif self.miss:
-            draw("⇄" if self.mixup else "×", width - 68, 22, 22, self.SHIFT if self.mixup else self.MISS)
+            draw("×", width - 68, 22, 22, self.MISS)
+        elif self.selecting and self.show_hints and width >= 700:
+            draw("Выделите подчёркнутое", width - 201, 22, 14, self.PURPLE, face="Sans")
         caps = self.caps()
         if caps:
             size = 14 if width >= 420 else 11
-            widths = [self.layout(label, size, "Sans Bold").get_pixel_size()[0] + 16 for label in caps]
+            sizes = [20 if self.selecting and len(label) == 1 else size for label in caps]
+            widths = [self.layout(label, sz, "Sans Bold").get_pixel_size()[0] + 16 for label, sz in zip(caps, sizes)]
             x = round((width - sum(widths) - 22) / 2)
             for i, (label, w) in enumerate(zip(caps, widths)):
                 if i:
                     draw("+", x - 16, 22, 15, accent)
-                rect(x, 8, w, 28, accent, .16, 7)
-                rect(x, 33, w, 3, accent, .65, 1.5)
-                draw(label, x + 8, 21, size, accent, face="Sans Bold")
+                tint = self.SHIFT if label == "Shift" else accent
+                rect(x, 8, w, 28, tint, .16, 7)
+                rect(x, 33, w, 3, tint, .65, 1.5)
+                draw(label, x + 8, 21, sizes[i], tint, face="Sans Bold")
                 x += w + 22
 
         origin = 54 if width >= 480 else 34
@@ -1343,10 +1359,34 @@ class NavigationFlowView(Gtk.Widget):
                 break
             size -= 1
         marker_height = min(row_height - 3, size * 1.34)
+        if self.selecting:
+            anchor = frame["anchorRow"], frame["anchorColumn"]
+            target = frame["targetRow"], frame["targetColumn"]
+
+        def span(i, end):
+            # A half-cell after the last glyph represents the selected line break.
+            (first, start), (last, stop) = sorted((anchor, end))
+            if first <= i <= last:
+                left = start if i == first else 0
+                right = stop if i == last else len(lines[i]) + .5
+                if right > left:
+                    return origin + left * cell, (right - left) * cell
+            return None
+
         for i, line in enumerate(lines):
             cy = top + row_height * (i + .5)
             if i == row:
-                rect(8, cy - row_height / 2, width - 16, row_height, active, .085, 7)
+                rect(8, cy - row_height / 2, width - 16, row_height, active, .085 + .06 * flash, 7)
+            if self.selecting:
+                if selected := span(i, (row, col)):
+                    x, w = selected
+                    rect(x, cy - marker_height / 2, w, marker_height, "#8b92ff", .46 + .27 * flash, 3)
+                y = cy + marker_height / 2
+                if goal := span(i, target):
+                    x, w = goal
+                    rect(x, y - 2, w, 2, self.PURPLE, radius=1)
+                if i == target[0]:
+                    rect(origin + target[1] * cell - 3, y - 4, 6, 6, self.PURPLE, radius=3)
             draw(str(i + 1), origin / 3, cy, min(15, size), active if i == row else "#8d839f")
             if row == i and fragment:
                 x = origin + col * cell
@@ -1356,17 +1396,8 @@ class NavigationFlowView(Gtk.Widget):
                 draw(fragment[1:], x + cell, cy, size, self.WHITE, .52)
                 draw(line[col:], x + len(fragment) * cell, cy, size, self.WHITE)
             else:
-                draw(line, origin, cy, size, self.WHITE, .94 if row == i else .76)
-        if self.trail:
-            old_row, old_col = self.trail
-            fade = max(0, 1 - (now - self.accepted) / self.TRAIL_US) if self.animated else 1
-            x = origin + min(old_col, col) * cell
-            y = top + (old_row + .5) * row_height + marker_height / 2 - 1
-            if old_row == row:
-                rect(x, y, max(3, abs(col - old_col) * cell), 3, self.GOOD, fade, 1.5)
-            else:
-                rect(origin + old_col * cell - 1, y - marker_height, 3, marker_height, self.GOOD, fade, 1.5)
-        if self.command:
+                draw(line, origin, cy, size, self.WHITE, .94 if row == i or self.selecting else .76)
+        if self.command and not self.selecting:
             x, cy = origin + frame["targetColumn"] * cell, top + (frame["targetRow"] + .5) * row_height
             pulse = .5 + .5 * math.sin(now / 185_000) if self.animated else .65
             rect(x - 6, cy - marker_height / 2, 12, marker_height, self.PURPLE, .15 + pulse * .24, 5)

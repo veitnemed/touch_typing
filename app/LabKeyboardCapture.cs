@@ -20,7 +20,7 @@ namespace TouchTypingStudio
         private readonly uint layoutThread;
         private readonly Action<int, int, bool, bool, bool, string, IntPtr> receive;
         private readonly bool editorNavigation;
-        private readonly Action<string> navigationTap;
+        private readonly Action<string, string> navigationTap;
         private bool capsDown;
         private readonly Hook callback;
         private readonly byte[] keys = new byte[256];
@@ -35,7 +35,7 @@ namespace TouchTypingStudio
         private volatile int generation;
 
         internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive,
-            bool editorNavigation = false, Action<string> navigationTap = null)
+            bool editorNavigation = false, Action<string, string> navigationTap = null)
         {
             this.window = window;
             this.dispatcher = dispatcher;
@@ -205,10 +205,13 @@ namespace TouchTypingStudio
                     else if (held.Add(scan))
                     {
                         int current = generation;
+                        // A fast Shift release can reach WPF before this queued Caps tap.
+                        string shift = (GetAsyncKeyState(0xa0) & 0x8000) != 0 ? "LShift" :
+                            (GetAsyncKeyState(0xa1) & 0x8000) != 0 ? "RShift" : null;
                         dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
                         {
                             if (!disposed && !suspended && current == generation && GetForegroundWindow() == window)
-                                navigationTap(key);
+                                navigationTap(key, shift);
                         }));
                     }
                     return new IntPtr(1);

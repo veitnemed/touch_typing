@@ -12,6 +12,8 @@ internal sealed record TypingAtom(string Kind, string Value, string Layout, Navi
     // Only the scene opening is saved. Rebuild transient caret snapshots from it on resume.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NavigationScene Scene { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SelectionScene Selection { get; init; }
     internal NavigationFrame Frame { get; init; }
     internal bool Command => Kind == "command";
     internal string DisplayFor(bool windows) => Command ? "⟦" + LabelFor(windows) + "⟧" : Value;
@@ -49,7 +51,8 @@ internal sealed partial class MixedTypingRun
         ["WordsDigitsHotkeys"] = "Слова, цифры и горячие клавиши",
         [NavigationPractice.WordsMode] = "Shorts Word + стрелки",
         [NavigationPractice.EditMode] = "Shorts Word · редактирование",
-        [NavigationPractice.FlowMode] = NavigationPractice.FlowTitle
+        [NavigationPractice.FlowMode] = NavigationPractice.FlowTitle,
+        [NavigationPractice.SelectionMode] = "Выделение с Shift"
     };
     // These run inside a normal unprivileged foreground window. System-reserved chords
     // (e.g. Alt+Tab) match by the same mechanism if delivered, but are not made a
@@ -171,13 +174,13 @@ internal sealed partial class MixedTypingRun
         }
         if (NavigationPractice.IsMode(mode)) examMode = false;
         if (examMode) infinite = false;
-        bool adaptive = previousNavigation?.Mixups >= 2;
+        bool adaptive = mode == NavigationPractice.FlowMode && previousNavigation?.Mixups >= 2;
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
             .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode, adaptive)).ToArray();
         return new(mode, title, layout, level, seconds, infinite, plans, random,
             errorPause: examMode || errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds))
             { Exam = examMode ? new ExamHintBudget() : null,
-              NavigationStats = mode == NavigationPractice.FlowMode ? NewNavigationStats(adaptive) : null };
+              NavigationStats = NavigationPractice.IsDocument(mode) ? NewNavigationStats(adaptive) : null };
     }
 
     internal static MixedTypingRun FromPlan(string mode, string title, IReadOnlyList<TypingAtom> units,
@@ -197,6 +200,7 @@ internal sealed partial class MixedTypingRun
     private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode,
         bool adaptive = false)
     {
+        if (mode == NavigationPractice.SelectionMode) return SelectionScene.Cycle(firstLayout, level, random);
         if (mode == NavigationPractice.FlowMode) return NavigationScene.Cycle(firstLayout, level, random, adaptive);
         int goal = random.Next(350, 551);
         if (NavigationPractice.IsMode(mode)) return NavigationPractice.Generate(mode, firstLayout, level, goal, random);
@@ -366,8 +370,10 @@ internal sealed partial class MixedTypingRun
             if (matches && !unavailable) Advance();
             else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
             {
-                Miss(NavigationStats != null && key is ("J" or "K" or "L" or "I" or "U" or "O") &&
-                    !blockedText && (held.Contains("LShift") || held.Contains("RShift")));
+                bool shifted = held.Any(k => KeyChord.Family(k) == "Shift");
+                Miss(!blockedText && (Mode == NavigationPractice.SelectionMode
+                    ? !shifted && NavigationPractice.IsMotion(key)
+                    : NavigationStats != null && shifted && key is ("J" or "K" or "L" or "I" or "U" or "O")));
                 if (PhysicalHands && chord.Modifiers.Length > 0 && (targetPressed || key == chord.Trigger))
                     handHint = ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, rightAltMode == "alt", paired: paired));
             }
@@ -392,6 +398,7 @@ internal sealed partial class MixedTypingRun
         if (WaitingForInput && (!Expected.Command || NavigationPractice.IsMode(Mode)))
         {
             if (NavigationStats != null) NavigationStats.LastMixup = mixup;
+            if (Mode == NavigationPractice.SelectionMode) LastCorrect = false;
             return false;
         }
         var atom = Expected;
@@ -410,7 +417,7 @@ internal sealed partial class MixedTypingRun
         }
         handHint = "";
         NavigationAttempt(false, mixup);
-        if (atom.Frame != null) atom = atom with { Scene = null, Frame = null };
+        if (atom.Frame != null) atom = atom with { Scene = null, Selection = null, Frame = null };
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Latency.MissKey(atom.Value, atom.Layout,
             !atom.Command && previousLayout == atom.Layout ? previousTextKey : null);

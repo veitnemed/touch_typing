@@ -17,10 +17,13 @@ internal static class NavigationPractice
 {
     internal const string WordsMode = "ShortsArrows", EditMode = "ShortsNavigation";
     internal const string FlowMode = "NavigationFlow", FlowTitle = "Навигация в тексте";
-    internal static bool IsMode(string mode) => mode is WordsMode or EditMode or FlowMode;
+    internal const string SelectionMode = "NavigationSelection";
+    internal static bool IsDocument(string mode) => mode is FlowMode or SelectionMode;
+    internal static bool IsMode(string mode) => mode is WordsMode or EditMode || IsDocument(mode);
     private static readonly string[] Motions = ["Left", "Down", "Up", "Right", "Home", "End"];
-    private static readonly Dictionary<string, KeyChord> Chords = Motions.ToDictionary(
-        key => key, key => new KeyChord([], key), StringComparer.Ordinal);
+    private static readonly Dictionary<string, KeyChord> Chords = Motions
+        .SelectMany(key => new[] { new KeyChord([], key), new KeyChord(["Shift"], key) })
+        .ToDictionary(chord => chord.Label, StringComparer.Ordinal);
 
     internal static bool IsMotion(string key) => Array.IndexOf(Motions, key) >= 0;
     internal static KeyChord MotionChord(string key) => key == null ? null : Chords.GetValueOrDefault(key);

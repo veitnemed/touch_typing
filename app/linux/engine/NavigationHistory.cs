@@ -68,9 +68,10 @@ internal static class NavigationHistory
         rows?.Where(e => Guid.TryParseExact(e?.Id, "N", out _) && Measured(e.Stats))
             .TakeLast(Limit + 1).ToArray() ?? [];
 
-    private static Archive Read(StudioProfile profile)
+    private static Archive Read(StudioProfile profile, string mode)
     {
-        if (profile.NavigationFlowHistory is { Length: > 0 and <= 65536 } raw)
+        var data = mode == NavigationPractice.SelectionMode ? profile.NavigationSelectionHistory : profile.NavigationFlowHistory;
+        if (data is { Length: > 0 and <= 65536 } raw)
         {
             try
             {
@@ -83,28 +84,30 @@ internal static class NavigationHistory
         return new(1, [], []);
     }
 
-    internal static (NavigationFlowStats Previous, double[] Trend) Baseline(StudioProfile profile, string layout)
+    internal static (NavigationFlowStats Previous, double[] Trend) Baseline(StudioProfile profile, string mode, string layout)
     {
-        var rows = Read(profile)?.For(layout) ?? [];
+        var rows = Read(profile, mode)?.For(layout) ?? [];
         return (rows.LastOrDefault()?.Stats, rows.TakeLast(Limit).Select(e => e.Stats.Accuracy.Value).ToArray());
     }
 
-    internal static object Historical(StudioProfile profile, string layout, string id)
+    internal static object Historical(StudioProfile profile, string mode, string layout, string id)
     {
-        var rows = Read(profile)?.For(layout) ?? [];
+        var rows = Read(profile, mode)?.For(layout) ?? [];
         int index = Array.FindIndex(rows, entry => entry.Id == id);
         return index < 0 ? null : rows[index].Stats.WithHistory(rows.Take(index).Select(e => e.Stats.Accuracy.Value).ToArray());
     }
 
     // Called inside the same profile transaction as the typing result. Only aggregate
     // measurements are retained, independently of the main 500-result rotation.
-    internal static void Record(StudioProfile profile, string layout, string id, NavigationFlowStats stats)
+    internal static void Record(StudioProfile profile, string mode, string layout, string id, NavigationFlowStats stats)
     {
         if (!Measured(stats)) return;
-        var archive = Read(profile);
+        var archive = Read(profile, mode);
         if (archive == null || archive.For(layout).Any(e => e.Id == id)) return;
         var updated = Recent([.. archive.For(layout), new Entry(id, stats)]);
         archive = layout == "RU" ? archive with { Ru = updated } : archive with { En = updated };
-        profile.NavigationFlowHistory = JsonSerializer.Serialize(archive, Program.Json);
+        string saved = JsonSerializer.Serialize(archive, Program.Json);
+        if (mode == NavigationPractice.SelectionMode) profile.NavigationSelectionHistory = saved;
+        else profile.NavigationFlowHistory = saved;
     }
 }

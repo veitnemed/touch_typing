@@ -5,7 +5,7 @@ using System.Linq;
 namespace TouchTypingStudio;
 
 internal sealed record NavigationFrame(string[] Lines, int Row, int Column, int TargetRow,
-    int TargetColumn, string Fragment, int Stage);
+    int TargetColumn, string Fragment, int Stage, int? AnchorRow = null, int? AnchorColumn = null, bool SceneStart = false);
 
 // Each scene is a complete short passage. Only insertions are needed to turn its
 // opening into the finished text. Rows are never replaced during the exercise.
@@ -62,13 +62,15 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
         ["Luis brings a ball.", "Ivan guards the goal.", "Kate takes a shot.", "Joan gets the rebound."]
     ];
 
+    internal static string[][] Passages(string layout) => (string[][])(layout == "RU" ? Ru : En).Clone();
+
     internal static List<TypingAtom> Cycle(string layout, int level, Random random, bool adaptive)
     {
         bool ru = layout == "RU";
         string[][] warmup = ru
             ? [["Море шумит.", "Пена летит.", "Яхта плывёт."], ["День угас.", "Ночь близка.", "Луна взошла."]]
             : [["Fire glows.", "Logs crackle.", "Snow falls."], ["Rain falls.", "Wind blows.", "Owls hide."]];
-        var stories = (string[][])(ru ? Ru : En).Clone();
+        var stories = Passages(layout);
         var names = (string[][])(ru ? RuNames : EnNames).Clone();
         random.Shuffle(stories);
         random.Shuffle(names);
@@ -274,14 +276,15 @@ internal sealed partial class MixedTypingRun
         if (stats == null) return;
         var target = Expected;
         stats.LastMixup = mixup;
-        if (mixup && ++stats.Mixups >= 2 && !stats.Adaptive)
+        if (mixup) stats.Mixups++;
+        if (Mode == NavigationPractice.FlowMode && stats.Mixups >= 2 && !stats.Adaptive)
         {
             stats.Adaptive = true;
             NavigationScene.Adapt(plan, Position - absoluteOffset);
         }
         if (target.Command)
         {
-            var direction = stats.Directions.First(d => d.Key == target.Value);
+            var direction = stats.Directions.First(d => d.Key == target.Chord.Trigger);
             if (correct) direction.Correct++; else direction.Errors++;
             stats.Weakest = stats.Directions.Where(d => d.Errors != 0)
                 .OrderByDescending(d => (double)d.Errors / (d.Correct + d.Errors)).ThenByDescending(d => d.Errors)

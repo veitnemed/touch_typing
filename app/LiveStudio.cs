@@ -703,7 +703,7 @@ namespace TouchTypingStudio
                 grid.Children.Add(WithPlanControls(tile, option));
                 typingRows.Add(entry);
             }
-            ArrangeTypingCards(grid, true, maximum: python ? 3 : 4, responsive: true);
+            ArrangeTypingCards(grid, true, maximum: python || grid.Children.Count == 5 ? 3 : 4, responsive: true);
             return grid;
         }
 
@@ -1067,7 +1067,7 @@ namespace TouchTypingStudio
             codeTape = null;
             navigationView = null;
             var tapeMargin = new Thickness(0, 3, 0, 6);
-            if (typing && data.S("mode") == "NavigationFlow")
+            if (typing && IsNavigationEditor(data.S("mode")))
             {
                 var editor = new NavigationFlowView { Height = 210, Margin = tapeMargin };
                 navigationView = editor;
@@ -1554,9 +1554,17 @@ namespace TouchTypingStudio
                     targets.Clear();
                     if (command && navigation.I("stage") < 5)
                     {
-                        string letter = NavigationFlowView.Letter(state.S("expected"));
-                        targets.Add(Target("CapsLock", 0));
-                        targets.Add(Target(letter, "JU".Contains(letter) ? 4 : "KI".Contains(letter) ? 5 : 6));
+                        if (state.S("mode") == "NavigationSelection")
+                        {
+                            targets.Add(Target("LShift", 0));
+                            targets.Add(Target(NavigationFlowView.Direction(state.S("expected")), 7));
+                        }
+                        else
+                        {
+                            string letter = NavigationFlowView.Letter(state.S("expected"));
+                            targets.Add(Target("CapsLock", 0));
+                            targets.Add(Target(letter, "JU".Contains(letter) ? 4 : "KI".Contains(letter) ? 5 : 6));
+                        }
                     }
                 }
             }

@@ -10,7 +10,7 @@ internal static class TypingCatalogRules
         new("code", "Код", ["Project", CodeAssist.Mode, PythonTypingMaterial.MixedMode]),
         new("terminal", "Терминал", [GitTypingMaterial.BasicsMode, GitTypingMaterial.AdvancedMode]),
         new("combining", "Комбинирование", [BilingualPractice.Mode, BilingualPractice.DigitsMode, BilingualPractice.SymbolsMode]),
-        new("navigation", "Печать и навигация", [NavigationPractice.WordsMode, NavigationPractice.FlowMode])
+        new("navigation", "Печать и навигация", [NavigationPractice.WordsMode, NavigationPractice.FlowMode, NavigationPractice.SelectionMode])
     ];
 
     internal static readonly Band[] AccuracyBands =

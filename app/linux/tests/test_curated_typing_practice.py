@@ -42,11 +42,12 @@ class CuratedTypingPractice(unittest.TestCase):
         catalog = self.engine.call("library")["typing"]
         groups = catalog["practiceGroups"]
         self.assertEqual([group["id"] for group in groups], ["code", "terminal", "combining", "navigation"])
-        self.assertEqual(groups[-1]["modes"], ["ShortsArrows", "NavigationFlow"])
+        self.assertEqual(groups[-1]["modes"], ["ShortsArrows", "NavigationFlow", "NavigationSelection"])
         for key in ("modes", "actionModes"):
             visible = {item["id"]: item["title"] for item in catalog[key]}
             self.assertNotIn("ShortsNavigation", visible)
             self.assertEqual(visible["NavigationFlow"], "Навигация в тексте")
+            self.assertEqual(visible["NavigationSelection"], "Выделение с Shift")
         modes = [mode for group in groups for mode in group["modes"]]
         self.assertEqual(len(modes), len(set(modes)))
         self.assertLessEqual(set(modes), {row["id"] for row in catalog["modes"]})

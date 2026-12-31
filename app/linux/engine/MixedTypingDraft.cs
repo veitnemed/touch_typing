@@ -43,14 +43,16 @@ internal sealed partial class MixedTypingRun
                 d.Mistakes.Select(m => m.Atom).Distinct().Count() != d.Mistakes.Length ||
                 d.Mistakes.Sum(m => (long)m.Count) != d.Errors ||
                 (d.Cycles == 0 ? d.Total != null : d.Offset != 0 || d.Cycle > d.Cycles || d.Total != d.Units.Length)) return null;
-            if (d.Mode == NavigationPractice.FlowMode)
+            if (NavigationPractice.IsDocument(d.Mode))
             {
                 var stats = d.NavigationStats;
                 if (!TouchTypingStudio.NavigationHistory.Measured(stats) || stats.Directions.Length != 6 ||
                     stats.ToMotionCount > d.Done || stats.ToTextCount > d.Done || stats.Mixups > d.Errors ||
                     stats.Directions.Sum(m => (long)m.Correct) > d.Done ||
                     stats.Directions.Sum(m => (long)m.Errors) > d.Errors ||
-                    !NavigationScene.Restore(d.Units, d.Layout)) return null;
+                    !(d.Mode == NavigationPractice.SelectionMode
+                        ? SelectionScene.Restore(d.Units, d.Layout)
+                        : NavigationScene.Restore(d.Units, d.Layout))) return null;
             }
             return d;
         }
@@ -82,7 +84,7 @@ internal sealed partial class MixedTypingRun
             errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil));
         run.Latency.RestoreEvidence(d.TimingEvidence);
         run.Confusions.Restore(d.ConfusionEvidence);
-        if (d.Mode == NavigationPractice.FlowMode)
+        if (NavigationPractice.IsDocument(d.Mode))
         {
             run.NavigationStats = d.NavigationStats;
             run.mistakeAtCurrent = d.NavigationRetry;

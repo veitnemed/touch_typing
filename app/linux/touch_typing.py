@@ -109,6 +109,7 @@ PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 NAVIGATION_TYPING_HELP = {
     "ShortsArrows": "Печатайте слова и нажимайте стрелки, Home и End.",
     "NavigationFlow": "Caps + J K L I U O  ·  Shift  ·  6 этапов в редакторе",
+    "NavigationSelection": "Удерживайте Shift и выделяйте подчёркнутый текст стрелками, Home и End.",
 }
 NAVIGATION_TYPING_MODES = frozenset(NAVIGATION_TYPING_HELP)
 NAVIGATION_COURSES = {
@@ -180,7 +181,7 @@ class TypingRecoveryView(Gtk.Box):
         self.until = self.timer = self.duration = 0
         self.set_visible(False)
 
-    def sync(self, snapshot, navigation_stats=None):
+    def sync(self, snapshot, editor=None):
         if snapshot is None:
             if self.timer:
                 GLib.source_remove(self.timer)
@@ -196,11 +197,13 @@ class TypingRecoveryView(Gtk.Box):
             self.until = reported
             self.duration = max(1, snapshot.get("durationMs", snapshot["remainingMs"]))
             self.status.set_label("")
-            self.hint.set_visible(navigation_stats is None)
-            if navigation_stats and navigation_stats["lastMixup"]:
+            self.hint.set_visible(editor is None)
+            if editor and editor.mixup and editor.selecting and editor.show_hints:
+                self.title.set_markup(f'Нужен <span foreground="{NavigationFlowView.SHIFT}">Shift</span>')
+            elif editor and editor.mixup and not editor.selecting:
                 self.title.set_markup(f'<span foreground="{NavigationFlowView.SHIFT}">Shift</span>  ↔  '
                                       f'<span foreground="{NavigationFlowView.PURPLE}">Caps</span>')
-            elif navigation_stats:
+            elif editor:
                 self.title.set_markup(f'<span foreground="{NavigationFlowView.MISS}">×</span>')
             else:
                 self.title.set_text("Пауза после ошибки")
@@ -317,27 +320,34 @@ def typing_timing_text(item, field="key"):
     return f'{symbol} · {duration} · замеров: {item.get("count", 0)} · ошибок: {item.get("errors", 0)}'
 
 
-def navigation_report(stats):
+def navigation_report(stats, *, selecting=False):
     report = box(gap=6)
     current, previous = stats.get("accuracy"), stats.get("previousAccuracy")
-    title = "Точность навигации  ·  " + (f"{current:.1f}%".replace(".", ",") if current is not None else "—")
+    heading = "Точность выделения" if selecting else "Точность навигации"
+    title = heading + "  ·  " + (f"{current:.1f}%".replace(".", ",") if current is not None else "—")
+    if selecting:
+        title = "По направлениям"
+        if stats["mixups"]:
+            title += f'  ·  Без Shift: {stats["mixups"]}'
     if current is not None and previous is not None:
-        title += f"  ({current - previous:+.1f}".replace(".", ",") + " п. п.)"
-    if stats["adaptive"]:
+        change = f"{current - previous:+.1f}".replace(".", ",") + " п. п."
+        title += ("  ·  Точность " + change) if selecting else ("  (" + change + ")")
+    if not selecting and stats["adaptive"]:
         title += "  ·  Адаптивный цикл"
     report.append(text(title, "result-error-heading"))
 
     def timing(prefix):
         return f'{stats[prefix + "Ms"]} мс' if stats[prefix + "Count"] else "—"
 
-    metrics = Gtk.Grid(column_homogeneous=True, column_spacing=7)
-    metrics.add_css_class("stamina-metrics")
-    for i, (name, value, tone) in enumerate((
-            ("Текст → курсор", timing("toMotion"), "time"),
-            ("Курсор → текст", timing("toText"), "time"),
-            ("Caps ⇄ Shift", stats["mixups"], "count"))):
-        metrics.attach(result_stat(name, value, tone), i, 0, 1, 1)
-    report.append(metrics)
+    if not selecting:
+        metrics = Gtk.Grid(column_homogeneous=True, column_spacing=7)
+        metrics.add_css_class("stamina-metrics")
+        for i, (name, value, tone) in enumerate((
+                ("Текст → курсор", timing("toMotion"), "time"),
+                ("Курсор → текст", timing("toText"), "time"),
+                ("Caps ⇄ Shift", stats["mixups"], "count"))):
+            metrics.attach(result_stat(name, value, tone), i, 0, 1, 1)
+        report.append(metrics)
     directions = Gtk.Grid(column_homogeneous=True, column_spacing=5)
     for i, item in enumerate(stats["directions"]):
         key, correct = item["key"], item["correct"]
@@ -356,7 +366,7 @@ def navigation_report(stats):
         values.append(current)
     if len(values) > 1:
         report.append(series_chart([(i, value, False) for i, value in enumerate(values, 1)],
-                                   "Точность навигации, %", lambda n: f"Попыток: {n}",
+                                   heading + ", %", lambda n: f"Попыток: {n}",
                                    "Динамика точности перемещений для выбранной раскладки"))
     return report
 
@@ -3944,7 +3954,7 @@ class Studio(Gtk.Application):
         was_paused = self.practice_pause_layer.get_visible()
         if self.workout == "typing" and view is not None:
             if recovery or was_recovering:
-                view.sync(recovery, self.state.get("navigationStats"))
+                view.sync(recovery, self.navigation_editor if self.state.get("navigationStats") else None)
         self.practice_content.set_sensitive(not paused and recovery is None)
         if self.workout == "typing":
             self.typing_arcade.pause_paint(paused)
@@ -5315,6 +5325,7 @@ class Studio(Gtk.Application):
                 section = add(box(gap=7), text(group["title"], "typing-section-title"))
                 if group["id"] == "code":
                     section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
+                columns = len(items)
                 if group["id"] == "navigation":
                     section.remove(section.get_first_child())
                     settings = self.navigation_settings_button = button("Настроить сочетания", self.navigation_settings_dialog, "reference-quiet")
@@ -5325,7 +5336,7 @@ class Studio(Gtk.Application):
                     nav_languages.set_halign(Gtk.Align.START)
                     section.append(add(row(8), text("Язык текста", "muted"), nav_languages))
                     items += [(mode, data[0]) for mode, data in NAVIGATION_COURSES.items()]
-                content.append(add(section, self.typing_card_grid(items, len(items))))
+                content.append(add(section, self.typing_card_grid(items, columns)))
 
     def open_navigation_text(self, lesson_id="navigation-text", *, layout=None):
         self.selection_module = "code"
@@ -5612,7 +5623,8 @@ class Studio(Gtk.Application):
         cards = []
         reading = group == "reading"
         specimens = {"Project": ".py", "CodeAssist": "( )", "CodeMixed": "AЯ",
-                     "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑", "NavigationFlow": "a│→"}
+                     "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑",
+                     "NavigationFlow": "a│→", "NavigationSelection": "⇧ →"}
         if group and items:
             language = self.typing_lessons[items[0][0]]["language"].lower()
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
@@ -6232,7 +6244,7 @@ class Studio(Gtk.Application):
         self.code_heading.set_label("› Практика Git_" if terminal else "› Практика кода_")
         bind_name(self.code_heading, "Практика Git" if terminal else "Практика кода")
         self.code_view.set_visible(code)
-        flow = state["mode"] == "NavigationFlow"
+        flow = state["mode"] in ("NavigationFlow", "NavigationSelection")
         self.typing_tape_frame.set_visible(not code and not flow)
         self.navigation_editor.reset()
         self.navigation_editor.set_visible(flow)
@@ -6277,7 +6289,7 @@ class Studio(Gtk.Application):
         elif self.typing_section == "free" and not state.get("isReview"):
             self.typing_hero.add_css_class("practice-theme")
         self.guide.set_visible(True)
-        self.guide.set_functions(bool(state.get("typedActions")) and not flow)
+        self.guide.set_functions(bool(state.get("typedActions")) and state["mode"] != "NavigationFlow")
         self.pressed.clear()
         self.typing_recovery_keys.clear()
         self.page.add_css_class("engaged")
@@ -6334,6 +6346,8 @@ class Studio(Gtk.Application):
         if state["rounds"]:
             heading += f'  ·  подход {state["round"]}/{state["rounds"]}'
         language = "Русская раскладка" if state["wantedLayout"] == "RU" else "Английская раскладка"
+        if state["mode"] == "NavigationSelection":
+            language = "Русский текст" if state["wantedLayout"] == "RU" else "Английский текст"
         review_stage = max(1, state.get("reviewStage", 1)) if state.get("isReview") else 0
         review_total = max(review_stage, state.get("reviewTotalStages", 3)) if review_stage else 0
         if review_stage:
@@ -6367,7 +6381,7 @@ class Studio(Gtk.Application):
         self.typing_progress.set_visible(finite or timed)
         done = state["progressDone"]
         now = GLib.get_monotonic_time()
-        flow = state["mode"] == "NavigationFlow"
+        flow = state["mode"] in ("NavigationFlow", "NavigationSelection")
         awaiting = bool((state.get("errorPause") or {}).get("awaitingCorrect"))
         self.typing_recovery_prompt.set_visible(not flow and not self.paused and awaiting)
         if (self.paused or state.get("errorPause") or not self.library.get("showMistakeKey", True)
@@ -6535,6 +6549,10 @@ class Studio(Gtk.Application):
         if flow:
             if not self.navigation_editor.show_hints:
                 targets.clear()
+            elif self.navigation_editor.selecting:
+                if "RShift" in state.get("held", ()) and "LShift" in targets:
+                    del targets["LShift"]
+                    targets["RShift"] = 7
             elif command:
                 letter, _, finger = NavigationFlowView.MOTIONS[state["expected"]]
                 targets = {"CapsLock": 0, letter: finger}
@@ -7145,7 +7163,7 @@ class Studio(Gtk.Application):
             feedback.set_xalign(.5)
             panel.append(feedback)
         if kind == "typing" and state.get("navigationStats"):
-            panel.append(navigation_report(state["navigationStats"]))
+            panel.append(navigation_report(state["navigationStats"], selecting=state["mode"] == "NavigationSelection"))
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
             if state.get("focusSummary"):
@@ -7237,6 +7255,8 @@ class Studio(Gtk.Application):
             destination = "К прогрессу"
         elif origin in ("editor", "editor-true-type"):
             destination = "В редактор"
+        elif self.result_typing_mode in ("NavigationFlow", "NavigationSelection"):
+            destination = "К практике"
         else:
             destination = "К урокам"
         if staged_exam and review:

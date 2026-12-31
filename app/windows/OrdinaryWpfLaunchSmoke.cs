@@ -1648,7 +1648,7 @@ internal static partial class LiveUiSmoke
         throw new InvalidOperationException("The count call failed to generate a matching closer.");
     }
 
-    private static void CheckNavigationCards(bool flow)
+    private static void CheckNavigationCards(bool flow, bool selection)
     {
         RevealTypingCatalogItem("TypingNavigation-EN", true);
         Check(Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана",
@@ -1658,7 +1658,9 @@ internal static partial class LiveUiSmoke
             "navigation selector also changes the reading language");
         double width = 0, height = 0;
         if (flow) Check(!Exists("TypingRow-ShortsNavigation"), "the old correction ribbon is retired");
-        foreach (var mode in new[] { "ShortsArrows", flow ? "NavigationFlow" : "ShortsNavigation", "navigation-text", "navigation-switch" })
+        var modes = new List<string> { "ShortsArrows", flow ? "NavigationFlow" : "ShortsNavigation", "navigation-text", "navigation-switch" };
+        if (selection) modes.Insert(2, "NavigationSelection");
+        foreach (var mode in modes)
         {
             string id = "TypingRow-" + mode;
             RevealTypingCatalogItem(id, true);
@@ -1692,13 +1694,40 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             Until(delegate { return Exists("TypingRow-NavigationFlow"); }, "back to navigation");
         }
+        if (selection)
+        {
+            OpenTypingCatalogRow("TypingRow-NavigationSelection");
+            Until(delegate { return Visible("NavigationFlowStage") && Name("NavigationFlowStage").Contains("Вправо"); }, "Shift selection starts to the right");
+            bool hidden = !Name("NavigationFlowHint").Contains("Shift");
+            if (hidden) Invoke("TypingToggleKeyboard");
+            Until(delegate { return Find("NavigationFlowEditor").Current.AcceleratorKey == "Shift+Right"; }, "first Shift gesture");
+            string initial = Find("NavigationFlowEditor").Current.ItemStatus;
+            Check(initial.Contains(" – ") && initial.Contains(" → "), "anchor, caret and goal are available to UI Automation");
+            Chord("Shift+Right");
+            Until(delegate { return Find("NavigationFlowEditor").Current.ItemStatus != initial; }, "Shift+Right grows selection");
+            var after = Find("NavigationFlowEditor").Current.ItemStatus;
+            Check(after.Split('–')[0] == initial.Split('–')[0] && after.Split('→')[1] == initial.Split('→')[1],
+                "first selection step keeps the anchor and the destination fixed");
+            string start = Name("TypingCount");
+            var shift = Parse("RShift").Single();
+            var caps = new Stroke(0x3a, false);
+            var letter = Parse("L").Single();
+            Send(new[] { shift.Down(), caps.Down(), letter.Down(), letter.Up(), caps.Up(), shift.Up() });
+            Until(delegate { return Name("TypingCount") != start; }, "right Shift + Caps + L grows selection");
+            if (hidden) Invoke("TypingToggleKeyboard");
+            Invoke("PracticeStop");
+            Until(delegate { return Exists("NavigationFlowAccuracy") && Name("NavigationFlowAccuracy").Contains("Выделение с Shift") &&
+                Name("NavigationFlowAccuracy").Contains("100%"); }, "both input paths count toward selection accuracy");
+            Invoke("TypingChoose");
+            Until(delegate { return Exists("TypingRow-NavigationSelection"); }, "back to selection practice");
+        }
         RevealTypingCatalogItem("TypingPractice-EN", true);
         Invoke("TypingPractice-EN");
         Until(delegate { return Find("TypingNavigation-EN").Current.ItemStatus == "Выбрана"; },
             "top language selector restores English for navigation");
     }
 
-    private static void CheckCuratedPractice(bool hasLongWordPractice, bool hasNavigationCards, bool flow)
+    private static void CheckCuratedPractice(bool hasLongWordPractice, bool hasNavigationCards, bool flow, bool selection)
     {
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course language selector is ready");
@@ -1717,7 +1746,7 @@ internal static partial class LiveUiSmoke
         if (hasLongWordPractice)
             Check(Exists("TypingRow-lesson:reading-en-longwords") && Exists("TypingTrueType-lesson:reading-en-longwords") &&
                 !Exists("TypingRow-lesson:reading-ru-longwords"), "English Practice offers its connected long-word text and True Type");
-        if (hasNavigationCards) CheckNavigationCards(flow);
+        if (hasNavigationCards) CheckNavigationCards(flow, selection);
         Invoke("TypingCatalog-lessons");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course restores its language selector");
         Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
@@ -3297,7 +3326,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 7, 3))
                 CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
             if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9),
-                applicationVersion >= new Version(3, 5, 9), applicationVersion >= new Version(3, 5, 10));
+                applicationVersion >= new Version(3, 5, 9), applicationVersion >= new Version(3, 5, 10), applicationVersion >= new Version(3, 5, 12));
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

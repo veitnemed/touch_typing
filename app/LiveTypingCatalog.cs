@@ -39,7 +39,10 @@ namespace TouchTypingStudio
         }
 
         private static bool IsNavigationShorts(string mode)
-        { return mode == "ShortsArrows" || mode == "NavigationFlow"; }
+        { return mode == "ShortsArrows" || IsNavigationEditor(mode); }
+
+        private static bool IsNavigationEditor(string mode)
+        { return mode == "NavigationFlow" || mode == "NavigationSelection"; }
 
         private static bool IsNavigationCourse(string mode)
         { return mode == "navigation-text" || mode == "navigation-switch"; }
@@ -50,6 +53,7 @@ namespace TouchTypingStudio
             {
                 case "ShortsArrows": return "Печатайте слова и нажимайте стрелки, Home и End.";
                 case "NavigationFlow": return "Caps + J K L I U O  ·  Shift  ·  6 этапов в редакторе";
+                case "NavigationSelection": return "Удерживайте Shift и выделяйте подчёркнутый текст стрелками, Home и End.";
                 case "navigation-text": return "Перемещайте курсор, выделяйте и правьте текст.";
                 case "navigation-switch": return "Чередуйте правки, перемещения и выделение в одном документе.";
                 default: return "";

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -21,11 +22,15 @@ namespace TouchTypingStudio
             try
             {
                 navigationLayer = new LabKeyboardCapture(nativeWindow.Handle, Dispatcher, null,
-                    navigationTap: key =>
+                    navigationTap: (key, shift) =>
                     {
                         if (navigationView == null || !active || paused || InTypingRecovery || typingSession.Ending) return;
+                        bool restoreShift = shift != null && state.S("mode") == "NavigationSelection" &&
+                            !pressed.Contains("LShift") && !pressed.Contains("RShift");
+                        if (restoreShift) SendTypingPhysical(shift, true);
                         SendTypingPhysical(key, true);
                         SendTypingPhysical(key, false);
+                        if (restoreShift) SendTypingPhysical(shift, false);
                     });
             }
             catch (System.ComponentModel.Win32Exception)
@@ -40,14 +45,16 @@ namespace TouchTypingStudio
             return stats.N(key) > 0 ? Math.Round(stats.N(key)) + " мс" : "—";
         }
 
-        private static FrameworkElement NavigationReport(Data stats)
+        private static FrameworkElement NavigationReport(Data stats, bool selection)
         {
             var report = Stack();
             AutomationProperties.SetAutomationId(report, "NavigationFlowReport");
             string accuracy = stats.D("accuracy").Exists ? stats.N("accuracy").ToString("0.#") + "%" : "—";
             string change = stats.D("accuracy").Exists && stats.D("previousAccuracy").Exists ?
                 "   " + (stats.N("accuracy") - stats.N("previousAccuracy")).ToString("+0.#;-0.#;0") + " п. п." : "";
-            var caption = ReferenceLabel("Навигация   " + accuracy + change, 17, Ink, true);
+            var caption = ReferenceLabel(selection ? "По направлениям" + (change.Length > 0 ? "   ·   Точность" + change : "") :
+                "Навигация   " + accuracy + change, 17, Ink, true);
+            if (selection) AutomationProperties.SetName(caption, "Выделение с Shift   " + accuracy + change);
             AutomationProperties.SetAutomationId(caption, "NavigationFlowAccuracy");
             report.Children.Add(caption);
             var keys = new UniformGrid { Columns = 6, Margin = new Thickness(0, 9, -5, 8) };
@@ -57,7 +64,7 @@ namespace TouchTypingStudio
                 string key = direction.S("key");
                 bool weak = key == stats.S("weakest") && direction.I("errors") > 0;
                 var cell = Stack();
-                var label = ReferenceLabel(NavigationFlowView.Letter(key) + " " + NavigationFlowView.Symbol(key),
+                var label = ReferenceLabel(selection ? NavigationFlowView.KeyLabel(key) : NavigationFlowView.Letter(key) + " " + NavigationFlowView.Symbol(key),
                     15, weak ? LiveArcadeStyle.ErrorRed : LiveArcadeStyle.Violet, true);
                 label.HorizontalAlignment = HorizontalAlignment.Center;
                 cell.Children.Add(label);
@@ -70,13 +77,16 @@ namespace TouchTypingStudio
                 keys.Children.Add(tile);
             }
             report.Children.Add(keys);
-            var summary = ReferenceLabel("Текст → курсор   " + TransitionTime(stats, "toMotionMs") +
+            var summary = ReferenceLabel(selection ? "Пропуски Shift   " + stats.I("mixups") : "Текст → курсор   " + TransitionTime(stats, "toMotionMs") +
                 "      Курсор → текст   " + TransitionTime(stats, "toTextMs") + "      Shift ↔ Caps   " + stats.I("mixups"),
                 14, Dim, false);
             summary.TextWrapping = TextWrapping.Wrap;
-            report.Children.Add(summary);
+            if (!selection || stats.I("mixups") > 0) report.Children.Add(summary);
             string weakest = NavigationFlowView.Letter(stats.S("weakest"));
-            if (weakest.Length > 0 || stats.B("adaptive"))
+            if (selection && weakest.Length > 0)
+                report.Children.Add(ReferenceLabel("Сложнее всего   Shift + " + NavigationFlowView.KeyLabel(stats.S("weakest")),
+                    13, LiveArcadeStyle.Amber, false));
+            else if (!selection && (weakest.Length > 0 || stats.B("adaptive")))
                 report.Children.Add(ReferenceLabel((weakest.Length == 0 ? "" : "Сложнее всего   Caps + " + weakest + "     ") +
                     (stats.B("adaptive") ? "Усилена тренировка Shift ↔ Caps" : ""), 13, LiveArcadeStyle.Amber, false));
             var trend = stats.Items("trend").Select(x => x.Number().ToString("0") + "%").ToArray();
@@ -99,6 +109,8 @@ namespace TouchTypingStudio
     {
         private static readonly string[] Stages = { "Ориентация", "Границы строк", "Переключение",
             "Shift и Caps", "Связный текст", "Экзамен" };
+        private static readonly string[] SelectionStages = { "Вправо", "Влево", "Границы строки",
+            "По строкам", "Уточнение", "Без подсказок" };
         private static readonly Brush Violet = LiveArcadeStyle.Violet, Ink = LiveArcadeStyle.Ink,
             Muted = LiveArcadeStyle.Muted, Shift = SystemParameters.HighContrast ? Ink : LivePalette.Paint("#FFB462", "#A44C00"),
             Error = SystemParameters.HighContrast ? Ink : LiveArcadeStyle.ErrorRed,
@@ -108,6 +120,16 @@ namespace TouchTypingStudio
         private readonly FlowDocumentSurface document = new FlowDocumentSurface();
         private int lastPosition = -1, lastErrors = -1;
         private bool moving, hintsVisible;
+
+        internal static string Direction(string key)
+        {
+            return key.StartsWith("Shift+", StringComparison.Ordinal) ? key.Substring(6) : key;
+        }
+
+        internal static string KeyLabel(string key)
+        {
+            return key == "Home" || key == "End" ? key : Symbol(key);
+        }
 
         internal static string Letter(string key)
         {
@@ -135,6 +157,11 @@ namespace TouchTypingStudio
                 case "End": return "⇥";
                 default: return "";
             }
+        }
+
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return new FrameworkElementAutomationPeer(this);
         }
 
         internal NavigationFlowView()
@@ -187,37 +214,47 @@ namespace TouchTypingStudio
             moving = animate;
             hintsVisible = showKeys;
             string fragment = cue.S("fragment"), action = state.S("expected");
+            bool selection = state.S("mode") == "NavigationSelection";
             bool motion = state.S("expectedKind") == "command";
             bool shift = !motion && fragment.Length > 0 && char.IsUpper(fragment[0]);
             Brush accent = wrong || mixup ? Error : motion ? Violet : shift ? Shift : Ink;
-            stageText.Text = stage + " / 6    " + Stages[stage - 1];
+            stageText.Text = stage + " / 6    " + (selection ? SelectionStages : Stages)[stage - 1];
             for (int i = 0; i < steps.Length; i++)
                 steps[i].Background = i < stage - 1 ? Success : i == stage - 1 ? Violet : LiveArcadeStyle.Outline;
             keys.Foreground = accent;
-            keys.Text = (mixup ? "Shift  ↔  Caps       " : "") + (stage >= 5 || !showKeys ? "" :
-                motion ? "Caps   +   " + Letter(action) + "      " + Symbol(action) : shift ? "Shift   +   " + fragment[0] :
-                fragment.StartsWith(" ", StringComparison.Ordinal) ? "␣" : "");
+            string direction = Direction(action);
+            if (selection)
+                keys.Text = stage >= 5 || !showKeys ? "" :
+                    "Shift + " + KeyLabel(direction) + "    или    Shift + Caps + " + Letter(direction);
+            else
+                keys.Text = (mixup ? "Shift  ↔  Caps       " : "") + (stage >= 5 || !showKeys ? "" :
+                    motion ? "Caps   +   " + Letter(action) + "      " + Symbol(action) : shift ? "Shift   +   " + fragment[0] :
+                    fragment.StartsWith(" ", StringComparison.Ordinal) ? "␣" : "");
             AutomationProperties.SetName(this, stageText.Text + "  " + keys.Text);
-            AutomationProperties.SetItemStatus(this, (cue.I("row") + 1) + "," + (cue.I("column") + 1) +
+            AutomationProperties.SetAcceleratorKey(this, selection && stage < 5 && showKeys ? action : "");
+            AutomationProperties.SetItemStatus(this,
+                (selection ? (cue.I("anchorRow") + 1) + "," + (cue.I("anchorColumn") + 1) + " – " : "") + (cue.I("row") + 1) + "," + (cue.I("column") + 1) +
                 (motion ? " → " + (cue.I("targetRow") + 1) + "," + (cue.I("targetColumn") + 1) : " " + fragment));
-            document.Show(cue, accent, motion, wrong, mixup, accepted, animate);
+            document.Show(cue, accent, motion, selection, wrong, mixup, accepted, animate);
         }
-        // WPF can composite the three small overlays without rebuilding the text
-        // or the rest of the lesson on every frame.
+        // The caret is the only moving bar. Selection feedback belongs to the text range.
         private sealed class FlowDocumentSurface : Canvas
         {
             private static readonly Typeface Face = new Typeface(LiveArcadeStyle.Mono, FontStyles.Normal,
                 FontWeights.Normal, FontStretches.Normal);
             private static readonly Brush Ghost = SystemParameters.HighContrast ? Muted : LivePalette.Paint("#A39CAF", "#667189");
-            private readonly Border caret = Bar(), goal = Bar(), ripple = Bar();
+            private static readonly Brush SelectionFill = SystemParameters.HighContrast ? SystemColors.HighlightBrush :
+                LivePalette.Paint("#9294FF", "#737AEB");
+            private readonly Border caret = Bar(), goal = Bar();
+            private AnimationClock highlight, mistake;
             private readonly TranslateTransform offset = new TranslateTransform();
             private string[] lines = new string[0];
             private readonly FormattedText[] inactiveLines = new FormattedText[4];
             private readonly FormattedText[] lineNumbers = new FormattedText[4];
             private double pixelsPerDip, unit;
             private string fragment = "";
-            private int row, col, toRow, toCol;
-            private bool motion, animated;
+            private int row, col, toRow, toCol, anchorRow, anchorCol;
+            private bool motion, animated, selecting;
             private double em, cell, pitch, x, y;
             private Brush accent;
             internal bool Wrong { get; private set; }
@@ -226,9 +263,7 @@ namespace TouchTypingStudio
             internal FlowDocumentSurface()
             {
                 ClipToBounds = true;
-                ripple.Background = Success;
                 caret.RenderTransform = offset;
-                Children.Add(ripple);
                 Children.Add(goal);
                 Children.Add(caret);
                 SizeChanged += delegate { Layout(false, false); };
@@ -239,7 +274,7 @@ namespace TouchTypingStudio
                 return new Border { CornerRadius = new CornerRadius(3), IsHitTestVisible = false };
             }
 
-            internal void Show(Data cue, Brush tone, bool command, bool wrong, bool mixup, bool accepted, bool animate)
+            internal void Show(Data cue, Brush tone, bool command, bool selection, bool wrong, bool mixup, bool accepted, bool animate)
             {
                 var next = cue.Items("lines").Select(l => l.Value()).Take(4).ToArray();
                 if (next.Length == 0) return;
@@ -247,18 +282,21 @@ namespace TouchTypingStudio
                 int nextCol = Math.Max(0, Math.Min(next[nextRow].Length, cue.I("column")));
                 // Typing must place the caret on the next glyph immediately.
                 // Reserve travel for a completed navigation command.
-                bool follows = accepted && motion && toRow == nextRow && toCol == nextCol;
+                bool follows = !selection && accepted && motion && toRow == nextRow && toCol == nextCol;
                 lines = next;
                 row = nextRow; col = nextCol;
                 toRow = Math.Max(0, Math.Min(lines.Length - 1, cue.I("targetRow")));
                 toCol = Math.Max(0, Math.Min(lines[toRow].Length, cue.I("targetColumn")));
+                selecting = selection;
+                anchorRow = Math.Max(0, Math.Min(lines.Length - 1, cue.I("anchorRow")));
+                anchorCol = Math.Max(0, Math.Min(lines[anchorRow].Length, cue.I("anchorColumn")));
                 motion = command;
                 accent = tone;
                 fragment = command ? "" : cue.S("fragment");
                 animated = animate;
                 Wrong = wrong;
                 Mixup = mixup;
-                Layout(follows, accepted);
+                Layout(follows, accepted && !cue.B("sceneStart"));
             }
 
             private FormattedText Text(string text, double size, Brush color)
@@ -284,7 +322,7 @@ namespace TouchTypingStudio
             private void StopMotion()
             {
                 goal.BeginAnimation(OpacityProperty, null);
-                ripple.BeginAnimation(OpacityProperty, null);
+                highlight = mistake = null;
                 offset.BeginAnimation(TranslateTransform.XProperty, null);
                 offset.BeginAnimation(TranslateTransform.YProperty, null);
             }
@@ -316,35 +354,51 @@ namespace TouchTypingStudio
                 double cx = x + col * cell, cy = y + row * pitch;
                 Place(caret, cx, cy, 2.5, em * 1.17);
                 caret.Background = motion && !Wrong && !Mixup ? Ink : accent;
-                goal.Visibility = motion ? Visibility.Visible : Visibility.Collapsed;
+                goal.Visibility = motion && !selecting ? Visibility.Visible : Visibility.Collapsed;
                 goal.Background = accent;
                 Place(goal, x + toCol * cell, y + toRow * pitch, 4, em * 1.2);
-                if (motion && animated)
+                if (motion && !selecting && animated)
                 {
                     var pulse = new DoubleAnimation(1, .48, TimeSpan.FromMilliseconds(650))
                         { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
                     goal.BeginAnimation(OpacityProperty, pulse);
                 }
-                ripple.Opacity = 0;
-                if (animated && accepted)
+                if (animated && follows && !double.IsNaN(fromX) && !double.IsNaN(fromY))
                 {
-                    if (follows && !double.IsNaN(fromX) && !double.IsNaN(fromY))
-                    {
-                        var slide = new DoubleAnimation(fromX - cx, 0, TimeSpan.FromMilliseconds(75))
-                            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
-                        offset.BeginAnimation(TranslateTransform.XProperty, slide);
-                        slide = slide.Clone();
-                        slide.From = fromY - cy;
-                        offset.BeginAnimation(TranslateTransform.YProperty, slide);
-                    }
-                    else { fromX = cx; fromY = cy; }
-                    bool vertical = Math.Abs(fromY - cy) > 1;
-                    Place(ripple, (fromX + cx) / 2, (fromY + cy) / 2,
-                        vertical ? 6 : Math.Max(7, Math.Abs(cx - fromX)), vertical ? Math.Abs(cy - fromY) + em : em * 1.2);
-                    ripple.BeginAnimation(OpacityProperty, new DoubleAnimation(.44, 0, TimeSpan.FromMilliseconds(235))
-                        { FillBehavior = FillBehavior.Stop });
+                    var slide = new DoubleAnimation(fromX - cx, 0, TimeSpan.FromMilliseconds(75))
+                        { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+                    offset.BeginAnimation(TranslateTransform.XProperty, slide);
+                    slide = slide.Clone();
+                    slide.From = fromY - cy;
+                    offset.BeginAnimation(TranslateTransform.YProperty, slide);
+                }
+                if (animated && selecting)
+                {
+                    if (Wrong || Mixup)
+                        mistake = new DoubleAnimation(.21, 0, TimeSpan.FromMilliseconds(230)).CreateClock();
+                    else if (accepted)
+                        highlight = new DoubleAnimation(.51, .32, TimeSpan.FromMilliseconds(180)).CreateClock();
                 }
                 InvalidateVisual();
+            }
+
+            // Include a half-cell for each selected line break, even on empty lines.
+            private void DrawRange(DrawingContext dc, int line, double cy, int endRow, int endCol, bool target)
+            {
+                if (line < Math.Min(anchorRow, endRow) || line > Math.Max(anchorRow, endRow)) return;
+                bool forward = endRow > anchorRow || endRow == anchorRow && endCol >= anchorCol;
+                double start = line == Math.Min(anchorRow, endRow) ? (forward ? anchorCol : endCol) : 0;
+                double end = line == Math.Max(anchorRow, endRow) ? (forward ? endCol : anchorCol) : lines[line].Length + .5;
+                if (end <= start) return;
+                double left = x + start * cell, width = (end - start) * cell;
+                if (target)
+                    dc.DrawRoundedRectangle(Violet, null, new Rect(left, cy + em * .59, width, 2), 1, 1);
+                else
+                {
+                    dc.PushOpacity(.32, highlight);
+                    dc.DrawRoundedRectangle(SelectionFill, null, new Rect(left, cy - em * .56, width, em * 1.12), 3, 3);
+                    dc.Pop();
+                }
             }
 
             protected override void OnRender(DrawingContext dc)
@@ -358,9 +412,14 @@ namespace TouchTypingStudio
                     bool here = i == row;
                     if (here)
                     {
-                        dc.PushOpacity(.08);
+                        dc.PushOpacity(.08, mistake);
                         dc.DrawRoundedRectangle(accent, null, new Rect(8, cy - pitch * .46, ActualWidth - 16, pitch * .92), 6, 6);
                         dc.Pop();
+                    }
+                    if (selecting)
+                    {
+                        DrawRange(dc, i, cy, row, col, false);
+                        DrawRange(dc, i, cy, toRow, toCol, true);
                     }
                     var number = here ? null : lineNumbers[i];
                     if (number == null)
@@ -393,6 +452,11 @@ namespace TouchTypingStudio
                 }
                 if (!motion) return;
                 double tx = x + toCol * cell, ty = y + toRow * pitch;
+                if (selecting)
+                {
+                    dc.DrawEllipse(Violet, null, new Point(tx, ty + em * .59 + 1), 4, 4);
+                    return;
+                }
                 dc.PushOpacity(.20);
                 dc.DrawRoundedRectangle(accent, null, new Rect(tx - 5, ty - em * .65, 10, em * 1.3), 5, 5);
                 dc.Pop();

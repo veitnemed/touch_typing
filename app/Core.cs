@@ -163,6 +163,7 @@ namespace TouchTypingStudio
         // Versioned payloads owned by the packaged practice engine; older XML profiles simply lack them.
         public string ClassicTypingDraft;
         public string NavigationFlowHistory;
+        public string NavigationSelectionHistory;
         public int TypingCourse;
         public double CardX = double.NaN;
         public double CardY = double.NaN;
