@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from platform_linux import Engine
 from test_live_route_policy import advance as advance_live
+from test_registered_keyboard import transitions
 
 
 class TypingVariety(unittest.TestCase):
@@ -21,6 +22,26 @@ class TypingVariety(unittest.TestCase):
     def draw(self, mode, level=0, **settings):
         return [self.engine.call("typing-start", mode=mode, level=level, seed=seed, **settings)["after"].strip()
                 for seed in range(10, 20)]
+
+    def selection_opening(self, layout, level, seed):
+        # The ribbon flattens word boundaries into runs of identical arrows.
+        # Compare the passages and the actual distances between selection stops.
+        state = self.engine.call("typing-start", mode="NavigationSelection", layout=layout,
+                                 level=level, seed=seed, systemCapture=True)
+        passages, distances = [], []
+        for _ in range(5):
+            frame = state["navigation"]
+            self.assertTrue(frame["sceneStart"])
+            line = frame["lines"][frame["row"]]
+            start, end = frame["column"], frame["targetColumn"]
+            self.assertTrue(0 <= start < end <= len(line))
+            passages.append(line)
+            distances.append(end - start)
+            for _ in range(end - start):
+                state = transitions("typing-physical", "Shift+Right", self.engine.call)
+            self.assertEqual(state["progressDone"], sum(distances))
+            self.assertEqual(state["errors"], 0)
+        return tuple(passages), tuple(distances)
 
     def test_course_keycaps_keep_groups_and_leave_named_lessons_as_titles(self):
         lessons = self.engine.call("library")["typing"]["lessons"]
@@ -117,7 +138,14 @@ class TypingVariety(unittest.TestCase):
         for entry in self.catalog["modes"]:
             mode = entry["id"]
             for level in range(1 if mode == "SystemHotkeys" else 3):
-                if mode in ("Project", "CodeAssist", "CodeMixed"):
+                if mode == "NavigationSelection":
+                    for layout in ("RU", "EN"):
+                        with self.subTest(mode=mode, layout=layout, level=level):
+                            openings = [self.selection_opening(layout, level, seed) for seed in range(10, 20)]
+                            passages, distances = zip(*openings)
+                            self.assertEqual(len(set(passages)), 10)
+                            self.assertEqual(len(set(distances)), 10)
+                elif mode in ("Project", "CodeAssist", "CodeMixed"):
                     # The normal launcher uses a rotating deck. Independent test seeds
                     # can legitimately choose the same fixed program.
                     groups[mode, level] = [self.engine.call("typing-start", mode=mode, level=level)["after"]
