@@ -46,6 +46,18 @@ class ShortcutReviewTest(unittest.TestCase):
                 row, = self.engine.call("shortcut-result")["shortcutMistakes"]
                 self.assertFalse(row.get("sideHint"), "the new run inherited the previous side correction")
 
+    def test_review_uses_current_keyboard_and_preserves_the_opposite_hand_guide(self):
+        self.engine.call("shortcut-start", ids=["edit-copy"], physicalHands=True)
+        self.assertEqual(self.chord(["LCtrl", "C"])["solved"], 0)
+        result = self.engine.call("shortcut-result")
+        review = self.engine.call("shortcut-review-start", session=result["session"],
+                                  physicalHands=True, mergedCtrl=True)
+        self.assertEqual(review["guide"]["steps"][0][0]["key"], "RCtrl")
+        self.assertEqual(self.chord(["LCtrl", "C"])["solved"], 1)
+        self.assertEqual(self.chord(["LCtrl", "V"])["solved"], 1)
+        row, = self.engine.call("shortcut-result")["shortcutMistakes"]
+        self.assertFalse(row.get("sideHint"))
+
     def test_different_errors_do_not_invent_a_side_miss(self):
         for keys in (["LCtrl", "J"], ["C"], ["LAlt", "C"], ["LCtrl", "LShift", "C"]):
             with self.subTest(keys=keys):

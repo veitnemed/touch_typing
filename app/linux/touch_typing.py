@@ -27,6 +27,7 @@ from paint import command_paint_action, typing_paint_action
 from platform_linux import (
     APP_ID, ROOT, Engine, EngineError, FINGERS, FocusedX11Keyboard, InputSources, MODIFIERS, PhysicalKeyboard,
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event, refresh_library,
+    practice_label,
 )
 from lab_page import LabPage
 from exam_art import ExamArt
@@ -2255,6 +2256,9 @@ class Studio(Gtk.Application):
             payload["pauseOnError"] = True
         if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-continue", "typing-review-start", "typing-key-review-start"):
             payload["physicalHands"] = True
+        if operation in ("shortcut-start", "shortcut-review-start"):
+            merged = self.physical_keyboard.merged_modifiers()
+            payload.update(mergedCtrl="Ctrl" in merged, mergedShift="Shift" in merged)
         if operation in ("configure", "inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start",
                          "typing-continue", "typing-review-start", "typing-key-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
             payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
@@ -3293,7 +3297,7 @@ class Studio(Gtk.Application):
             for index, key in enumerate(keys):
                 if index:
                     self.tiles.append(text("+", "plus"))
-                self.tiles.append(shortcut_cap(key, explicit_side=True))
+                self.tiles.append(shortcut_cap(key))
 
         if waiting:
             self.tiles.append(text("Ожидание разрешения…", "ready-line"))
@@ -3318,7 +3322,7 @@ class Studio(Gtk.Application):
                 self.tiles.append(text("→", "plus"))
                 append_chord(guide["steps"][step + 1])
         targets = {} if blind or waiting else {item["key"]: item["finger"] for item in actions}
-        hints = "   ·   ".join(f'{key_label(item["key"])} — {FINGERS[item["finger"]]}' for item in actions
+        hints = "   ·   ".join(f'{practice_label(item["key"])} — {FINGERS[item["finger"]]}' for item in actions
                              if item["key"] in targets and 0 <= item["finger"] < len(FINGERS))
         if guide and not blind and not waiting and guide.get("note"):
             self.detail.set_label(" ".join(filter(None, [skill["note"], guide["note"]])))
@@ -3467,7 +3471,7 @@ class Studio(Gtk.Application):
                     for j, key in enumerate(part.split("+")):
                         if j:
                             self.tiles.append(text("+", "plus"))
-                        self.tiles.append(shortcut_cap(key, explicit_side=True))
+                        self.tiles.append(shortcut_cap(key))
             else:
                 caption = Gtk.Label(label=state["skill"]["title"], xalign=.5, yalign=.5)
                 caption.set_wrap(True)
@@ -3543,7 +3547,7 @@ class Studio(Gtk.Application):
         feedback = "" if self.paused else state["status"]
         if not feedback and not self.paused and not waiting and state.get("waitingForInput"):
             feedback = "Отсчёт начнётся с первого верного действия"
-        self.feedback.set_label(feedback.replace("LSuper", "⊞").replace("RSuper", "⊞ прав.").replace("Super", "⊞"))
+        self.feedback.set_label(feedback.replace("LSuper", "⊞").replace("RSuper", "⊞").replace("Super", "⊞"))
         self.feedback.set_visible(bool(feedback))
         self.feedback.remove_css_class("bad")
         self.feedback.remove_css_class("good")
@@ -3570,7 +3574,7 @@ class Studio(Gtk.Application):
             self.feedback.set_visible(state["feedback"] == "error" and not self.paused)
         elif state["held"] and not self.paused:
             self.feedback.set_visible(True)
-            self.feedback.set_label("Нажато: " + " + ".join(key_label(k) for k in state["held"]))
+            self.feedback.set_label("Нажато: " + " + ".join(practice_label(k) for k in state["held"]))
         self.show_practice_pause(self.paused)
 
     def switch_capture(self):

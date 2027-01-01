@@ -3,6 +3,7 @@ import os
 import sys
 import subprocess
 import tempfile
+from unittest.mock import patch
 
 from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
 from test_typing_visuals_x11 import Picture
@@ -191,7 +192,8 @@ class TrueTypeWindow(NativeMixed):
                     assert self.feedback.get_label() == "Неверная сторона клавиши Ctrl."
                     assert self.state["recallHint"] == ("RCtrl+1" if attempt == 2 else "")
                 cap = self.tiles.get_first_child()
-                assert cap.get_child().get_text() == "Ctrl прав."
+                assert cap.get_child().get_text() == "Ctrl"
+                assert cap.get_child().has_css_class("cap-right") and cap.get_child().has_css_class("modifier-cap")
                 yield from self.collage_frames("strict-right-ctrl")
                 yield from self.chord("RCtrl+2")
                 assert self.state["solved"] == 0 and self.feedback.get_label() == "Попробуйте ещё раз"
@@ -200,7 +202,8 @@ class TrueTypeWindow(NativeMixed):
                 yield from self.os_layout("RU")
             else:
                 cap = self.tiles.get_first_child()
-                assert cap.get_child().get_text() == "Ctrl прав."
+                assert cap.get_child().get_text() == "Ctrl"
+                assert cap.get_child().has_css_class("cap-right") and cap.get_child().has_css_class("modifier-cap")
                 yield from self.chord("LCtrl+1")
                 assert self.state["solved"] == 0
                 yield from self.os_layout("EN")
@@ -211,6 +214,23 @@ class TrueTypeWindow(NativeMixed):
             yield from self.chord("Esc")
             if self.mode != "shortcut-presets":
                 self.navigate("shortcut-presets")
+        # Simulate the device capability, then send native X11 events as keyd would.
+        with patch.object(self.physical_keyboard, "merged_modifiers", return_value={"Ctrl", "Shift"}):
+            for names in (True, False):
+                start = self.preset_cards[preset][0]
+                yield from self.activate_button(start.get_next_sibling() if names else start)
+                assert self.state["namesOnly"] == names
+                yield from self.chord("LCtrl+2")
+                assert self.state["solved"] == 0
+                yield from self.chord("LCtrl+1")
+                assert self.state["solved"] == 1
+                if not names:
+                    yield from self.collage_frames("merged-ctrl")
+                yield from self.chord("F10")
+                assert self.result_kind == "shortcuts"
+                yield from self.chord("Esc")
+                if self.mode != "shortcut-presets":
+                    self.navigate("shortcut-presets")
         entry, = next(p["items"] for p in self.call("shortcut-presets")["presets"] if p["id"] == preset)
         assert entry["keys"] == "RCtrl+1" and entry["customTitle"] == "1-ое окно"
         self.call("shortcut-preset-delete", id=preset)

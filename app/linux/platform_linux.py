@@ -51,6 +51,43 @@ def key_label(key):
     return KEY_LABELS.get(key, key)
 
 
+def practice_label(key):
+    return key_label(key[1:] if key in MODIFIERS else key)
+
+
+def keyd_merged_modifiers(root=Path("/")):
+    """Only trust keyd's default wildcard layer. No input device is opened."""
+    try:
+        if not (root / "run/keyd.socket").is_socket():
+            return set()
+        devices = (root / "proc/bus/input/devices").read_text(errors="replace")
+        if 'N: Name="keyd virtual keyboard"' not in devices.splitlines():
+            return set()
+        config = root / "etc/keyd/default.conf"
+        if list(config.parent.glob("*.conf")) != [config]:
+            return set()
+        section, ids, merged = "", [], {"Ctrl", "Shift"}
+        for raw in config.read_text().splitlines():
+            line = raw.partition("#")[0].strip().lower()
+            if not line:
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1].strip()
+            elif line.startswith("include") or not section:
+                return set()
+            elif section == "ids":
+                ids.append(line)
+            elif section == "main":
+                name = line.partition("=")[0].strip()
+                if name in {"rightcontrol", "rightctrl", "rctrl", "control", "ctrl"}:
+                    merged.discard("Ctrl")
+                if name in {"rightshift", "rshift", "shift"}:
+                    merged.discard("Shift")
+        return merged if ids == ["*"] else set()
+    except (OSError, UnicodeError):
+        return set()
+
+
 def chord_label(chord):
     return " → ".join(" + ".join(key_label(token) for token in part.split("+"))
                       for part in chord.split(" → "))
@@ -256,6 +293,11 @@ class PhysicalKeyboard:
     def refresh(self, *_):
         self.codes = _x11_physical_codes(self.display.get_name()) if self.x11 else PHYSICAL
         self.layout_probe = next((code for code, key in (self.codes or {}).items() if key == "A"), _LAYOUT_PROBE)
+
+    def merged_modifiers(self):
+        if self.display is not None and self.display.__gtype__.name == "GdkWaylandDisplay":
+            return keyd_merged_modifiers()
+        return set()
 
     def watch_x11(self):
         if not self.x11:

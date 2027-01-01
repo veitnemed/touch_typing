@@ -96,13 +96,13 @@ def shortcut_cap_labels(key):
     return label, label, "neutral"
 
 
-def shortcut_cap(key, *, explicit_side=False):
+def shortcut_cap(key):
     label, spoken, side = shortcut_cap_labels(key)
-    if explicit_side and side != "neutral":
-        label = key_label(key)
     cap = Gtk.Label(label=label)
     cap.add_css_class("keytile")
     cap.add_css_class("cap-" + side)
+    if key in MODIFIERS or key in ("Ctrl", "Alt", "Shift", "Super"):
+        cap.add_css_class("modifier-cap")
     cap.update_property([Gtk.AccessibleProperty.LABEL], [spoken])
     if side == "neutral":
         return cap

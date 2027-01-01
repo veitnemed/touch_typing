@@ -79,6 +79,21 @@ internal sealed class ShortcutRun
         _ => TargetChord
     };
     internal bool PhysicalHands { get; set; }
+    internal bool MergedCtrl, MergedShift;
+
+    // keyd may send the same left keycode for both sides. Keep the original
+    // gesture, guide and held keys intact. Relax only the missing distinction.
+    private bool Merged(string key) => key switch
+    {
+        "RCtrl" => MergedCtrl,
+        "RShift" => MergedShift,
+        _ => false
+    };
+
+    private KeyChord InputChord => (MergedCtrl || MergedShift) && Chord.Modifiers.Any(Merged)
+        ? Chord with { Modifiers = Chord.Modifiers.Select(k => Merged(k) ? KeyChord.Family(k) : k).ToArray() }
+        : Chord;
+
     internal string TargetKeys => TargetChord?.Label ?? "";
     internal string InputKeys => Chord?.Label ?? "";
     internal bool OwnsSuper => Chord?.Modifiers.Any(key => KeyChord.Family(key) == "Super") == true;
@@ -93,7 +108,13 @@ internal sealed class ShortcutRun
     internal string LastKey => tracker.LastKey;
     internal string MistakeKey { get; private set; }
     internal string HighlightMistakeKey => Feedback == "error" && ShowGuide ? highlightMistakeKey : null;
-    internal string[] Held => tracker.Held.ToArray();
+    // A merged event carries no reliable side for the on-screen keyboard.
+    internal string[] Held => tracker.Held.Select(k => k switch
+    {
+        "LCtrl" when MergedCtrl => "Ctrl",
+        "LShift" when MergedShift => "Shift",
+        _ => k
+    }).ToArray();
     internal object SceneRow => scene.Snapshot(entry);
     internal string ExitKey => Chord?.Trigger == "Esc" ? "F12" : "Esc";
     internal string PreviewKey => Chord?.Trigger == "F6" ? "F7" : "F6";
@@ -215,6 +236,23 @@ internal sealed class ShortcutRun
         if (IsLayout) return pressed ? CheckLayout(key, text) : null;
         if (Skill.Action == "reboot") return pressed ? CheckCommand(key, text) : null;
         if (Chord == null) return null;
+        // A real right event proves that this family is distinguishable.
+        if (key == "RCtrl") MergedCtrl = false;
+        if (key == "RShift") MergedShift = false;
+        var inputChord = InputChord;
+        bool FitsHands(IEnumerable<string> held)
+        {
+            if (ShortcutCatalog.FitsPracticeModifiers(Chord, held, rightAltMode == "alt", overrides, paired)) return true;
+            if (!MergedCtrl && !MergedShift) return false;
+            var guide = ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired);
+            var projected = held.Select(k => k switch
+            {
+                "LCtrl" when MergedCtrl && guide.Modifiers.Contains("RCtrl") => "RCtrl",
+                "LShift" when MergedShift && guide.Modifiers.Contains("RShift") => "RShift",
+                _ => k
+            });
+            return ShortcutCatalog.FitsPracticeModifiers(Chord, projected, rightAltMode == "alt", overrides, paired);
+        }
         bool wrongHand = false;
         if (PhysicalHands && pressed)
         {
@@ -225,15 +263,15 @@ internal sealed class ShortcutRun
             if (!NamesOnly && Chord.Trigger == null && KeyChord.IsModifier(key))
             {
                 var modifiers = tracker.Held.Append(key);
-                if (Chord.FitsModifiers(modifiers))
-                    wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, modifiers, rightAltMode == "alt", overrides, paired);
+                if (inputChord.FitsModifiers(modifiers))
+                    wrongHand = !FitsHands(modifiers);
             }
             else if (!NamesOnly && !KeyChord.IsModifier(key) && Chord.Modifiers.Length > 0 && (Chord.Trigger == key || Chord.AcceptsNavigationKeypad(key, tracker.Held)))
             {
-                wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, tracker.Held, rightAltMode == "alt", overrides, paired);
+                wrongHand = !FitsHands(tracker.Held);
             }
         }
-        var outcome = tracker.Change(Chord, key, pressed, Skill.Character == "" || text == Skill.Character, clock(), !wrongHand);
+        var outcome = tracker.Change(inputChord, key, pressed, Skill.Character == "" || text == Skill.Character, clock(), !wrongHand);
         if (outcome == StrokeOutcome.Pending) return null;
         if (outcome == StrokeOutcome.Error)
         {

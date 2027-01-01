@@ -424,8 +424,15 @@ internal sealed partial class PracticeService
             case "typing-dictionary-install":
             case "typing-dictionary-remove": return DictionaryComponents(command, message);
             case "settings": return Settings(message);
-            case "shortcut-start": return StartShortcut(message);
-            case "shortcut-review-start": return StartShortcutReview(message);
+            case "shortcut-start":
+            case "shortcut-review-start":
+                var initialState = command == "shortcut-start" ? StartShortcut(message) : StartShortcutReview(message);
+                if (!windows && run != null)
+                {
+                    run.MergedCtrl = Flag(message, "mergedCtrl");
+                    run.MergedShift = Flag(message, "mergedShift");
+                }
+                return initialState;
             case "shortcut-input-mode":
                 if (run == null) throw new InvalidOperationException("Сначала начните тренировку.");
                 run.SetInputMode(Text(message, "mode"), Number(message, "stepToken", run.StepToken));

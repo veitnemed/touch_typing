@@ -1006,7 +1006,7 @@ class LabWindowTest(Studio):
             assert self.state["solved"] == 0 and self.state["score"]["count"] == attempt + 1
             assert self.feedback.get_label() == "Неверная сторона клавиши Ctrl."
         assert self.state["recallHint"] == "RCtrl+1"
-        assert self.tiles.get_first_child().get_child().get_text() == "Ctrl прав."
+        assert self.tiles.get_first_child().get_child().get_text() == "Ctrl"
         capture_png(output / "strict-right-ctrl-wayland.png")
         yield from chord("RCtrl+2")
         assert self.state["solved"] == 0 and self.feedback.get_label() == "Попробуйте ещё раз"

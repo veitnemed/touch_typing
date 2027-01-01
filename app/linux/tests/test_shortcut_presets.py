@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from platform_linux import Engine, EngineError
+from platform_linux import Engine, EngineError, keyd_merged_modifiers, practice_label
 from test_registered_keyboard import transitions
 
 
@@ -87,6 +87,62 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(chord("LCtrl", "C")["solved"], 0)
         self.assertEqual(chord("RCtrl", "C")["solved"], 1)
 
+    def test_keyd_defaults_require_active_keyboard_and_unambiguous_config(self):
+        root = self.profile.parent
+        devices = root / "proc/bus/input/devices"
+        config = root / "etc/keyd/default.conf"
+        for path in (devices, config):
+            path.parent.mkdir(parents=True)
+        devices.write_text('N: Name="keyd virtual keyboard"\n')
+        default = "[ids]\n*\n[main]\ncapslock = overload(nav, capslock)\n"
+        config.write_text(default)
+        with patch.object(Path, "is_socket", return_value=False):
+            self.assertFalse(keyd_merged_modifiers(root))
+        with patch.object(Path, "is_socket", return_value=True):
+            self.assertEqual(keyd_merged_modifiers(root), {"Ctrl", "Shift"})
+            for text, expected in ((default + "rightcontrol = rightcontrol\n", {"Shift"}),
+                                   (default + "rightshift=rightshift\n", {"Ctrl"}),
+                                   (default.replace("*", "abcd:1234"), set()),
+                                   (default + "include custom\n", set())):
+                config.write_text(text)
+                self.assertEqual(keyd_merged_modifiers(root), expected)
+            config.write_text(default)
+            other = config.with_name("another.conf")
+            other.touch()
+            self.assertFalse(keyd_merged_modifiers(root))
+            other.unlink()
+            devices.write_text('N: Name="keyd virtual pointer"\n')
+            self.assertFalse(keyd_merged_modifiers(root))
+            devices.unlink()
+            self.assertFalse(keyd_merged_modifiers(root))
+        for side in ("L", "R"):
+            for family in ("Ctrl", "Alt", "Shift"):
+                self.assertEqual(practice_label(side + family), family)
+        self.assertEqual(practice_label("1"), "1")
+
+    def test_keyd_recovers_only_the_merged_family(self):
+        call = self.engine.call
+        def tap(label):
+            return transitions("shortcut-key", label, call)
+        call("shortcut-start", ids=["edit-copy"], physicalHands=True, mergedCtrl=True, limit=5)
+        self.assertEqual(tap("LCtrl+C")["solved"], 1)
+        self.assertEqual(tap("RCtrl+C")["solved"], 2)
+        self.assertEqual(tap("LCtrl+C")["solved"], 2)
+        call("shortcut-start", ids=["ctrl-right"], physicalHands=True, mergedShift=True, limit=3)
+        self.assertEqual(tap("LCtrl")["solved"], 0)
+        call("shortcut-start", ids=["ctrl-right"], physicalHands=True, mergedCtrl=True, limit=3)
+        self.assertEqual(tap("LCtrl")["solved"], 1)
+        saved = call("shortcut-save", title="Отметить строку", group="Работа", keys="RCtrl+RShift+1")
+        own = next(row["skill"]["id"] for row in saved["skills"] if row["editable"])
+        for names in (True, False):
+            for shift in (True, False):
+                call("shortcut-start", ids=[own], namesOnly=names, physicalHands=True,
+                     mergedCtrl=True, mergedShift=shift, limit=3)
+                self.assertEqual(tap("LCtrl+LShift+1")["solved"], int(shift))
+        call("configure", platform="windows", layout="EN")
+        call("shortcut-start", ids=["ctrl-right"], physicalHands=True, mergedCtrl=True, limit=3)
+        self.assertEqual(tap("LCtrl")["solved"], 0)
+
     def test_text_task_does_not_leave_the_previous_chord_held(self):
         call = self.engine.call
         preset = self.save("", "Команды с вводом текста", [("edit-copy", 1), ("reboot", 1)])
@@ -139,6 +195,17 @@ class ShortcutPresetsTest(unittest.TestCase):
                 state = chord("RCtrl", "1")
                 self.assertEqual((state["solved"], state["score"]["correct"]), (1, 1))
                 self.assertEqual(state["recallSideFeedback"], "")
+                e.call("shortcut-result")
+                e.call("shortcut-start", preset=preset, namesOnly=names, physicalHands=True,
+                       mergedCtrl=True, limit=3)
+                self.assertEqual(chord("1")["solved"], 0)
+                self.assertEqual(chord("LCtrl", "LAlt", "1")["solved"], 0)
+                self.assertEqual(chord("LCtrl", "2")["solved"], 0)
+                held = e.call("shortcut-key", key="LCtrl", pressed=True)
+                self.assertEqual(held["held"], ["Ctrl"])
+                self.assertEqual(chord("1")["solved"], 1)
+                self.assertEqual(chord("1")["solved"], 2)
+                self.assertEqual(e.call("shortcut-key", key="LCtrl", pressed=False)["held"], [])
                 e.call("shortcut-result")
         entry, = self.presets(e)[preset]["items"]
         self.assertEqual((entry["keys"], entry["customTitle"]), ("RCtrl+1", "1-ое окно"))

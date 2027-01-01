@@ -30,6 +30,7 @@ namespace TouchTypingStudio
         }
 
         private static readonly Brush LeftFace = Ui.Brush("#8ED4FF"), RightFace = Ui.Brush("#FFC580"), PlainFace = Ui.Brush("#DED5F5");
+        private static readonly Brush ModifierFace = Ui.Brush("#CE96B1"), ModifierBase = Ui.Brush("#713D59");
         private static readonly Brush Ink = Ui.Brush("#191728"), Rim = Ui.Brush("#443650"), Lip = Ui.Brush("#FFF5FC");
         private ShortcutKeycap(string label, int side, bool separator = false)
         { Label = label; this.side = side; Separator = separator; }
@@ -104,7 +105,10 @@ namespace TouchTypingStudio
             Brush face = high ? (error ? SystemColors.HighlightBrush : SystemColors.WindowBrush) :
                 courseFace ?? (side < 0 ? LeftFace : side > 0 ? RightFace : PlainFace);
             double step = box.Height >= 30 ? 3 : 1.5, depth = box.Height >= 30 ? 4 : 2;
-            PixelPlate.Fill(dc, box, outline, step);
+            bool modifier = !high && courseFace != null && box.Height >= 30 &&
+                (Label == "Ctrl" || Label == "Shift" || Label == "Alt" || Label == "Win");
+            if (modifier) face = ModifierFace;
+            PixelPlate.Fill(dc, box, modifier ? ModifierBase : outline, step);
             var top = new Rect(box.X, box.Y, box.Width, box.Height - depth);
             PixelPlate.Frame(dc, top, !high && error ? LiveArcadeStyle.Rose : outline, face, step, 1.5);
             if (!high && !error) dc.DrawRectangle(Lip, null,

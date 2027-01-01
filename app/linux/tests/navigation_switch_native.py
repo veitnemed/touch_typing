@@ -143,7 +143,10 @@ def exercise_single_language(app, language):
         # Wait for the next layout and paint, then check actual widget geometry.
         for _ in range(7):
             yield
-        yield from app.until(lambda: view.nav_caret_marker.get_mapped(), "actual caret not visible")
+        # A marker can be mapped again before GTK allocates its new size after zoom.
+        marker = view.nav_caret_marker
+        yield from app.until(lambda: marker.get_mapped() and marker.get_width() > 0 and marker.get_height() > 0,
+                             "actual caret not allocated")
         stage_display()
         verify_document()
         yield from app.landmark(evidence(name))
