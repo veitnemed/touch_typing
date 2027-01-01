@@ -25,6 +25,11 @@ internal static class NavigationPractice
         .SelectMany(key => new[] { new KeyChord([], key), new KeyChord(["Shift"], key) })
         .ToDictionary(chord => chord.Label, StringComparer.Ordinal);
 
+    internal static string Direction(string key) => key switch
+    {
+        "J" => "Left", "K" => "Down", "I" => "Up", "L" => "Right",
+        "U" => "Home", "O" => "End", _ => null
+    };
     internal static bool IsMotion(string key) => Array.IndexOf(Motions, key) >= 0;
     internal static KeyChord MotionChord(string key) => key == null ? null : Chords.GetValueOrDefault(key);
     internal static string Instruction(string key) => key switch

@@ -47,57 +47,71 @@ class SelectionWindow(NativeMixed):
         yield from self.chord("Alt+2")
         self.navigation_language_buttons[lang].grab_focus()
         yield from self.chord("Enter")
-        yield from self.choose("NavigationSelection", layout=lang)
+        assert "NavigationSelection" not in self.typing_rows
+        yield from self.choose("NavigationFlow", layout=lang)
         editor = self.navigation_editor
-        assert editor.get_mapped() and editor.selecting and self.state["expected"] == "Shift+Right", (editor.get_mapped(), editor.selecting, self.state["expected"])
-        assert not self.typing_tape_frame.get_mapped()
         if not self.library["showKeys"]:
             yield from self.chord("F4")
-        assert editor.caps() == ("Shift", "→"), editor.caps()
-        assert self.ui_scale.factor == scale / 100, self.ui_scale.factor
+        assert editor.caps() == ("Ctrl", "L →"), editor.caps()
+        assert self.ui_scale.factor == scale / 100
         yield from self.landmark("start")
-        yield from self.chord("LShift+Right")
-        assert self.state["progressDone"] == 1
-        frame = self.state["navigation"]
-        assert frame["column"] == frame["anchorColumn"] + 1
-        yield from self.chord("Esc")
-        assert self.paused
-        yield from self.chord("Space")
-        assert not self.paused and self.state["navigation"] == frame
-        yield from self.chord("Right")
-        assert self.state["navigation"] == frame and self.state["errors"] == 1
-        assert self.state["navigationStats"]["lastMixup"]
-        yield from self.landmark("miss")
-        if self.state["errorPause"]:
-            yield from self.wait_for_error_recovery()
-        yield from self.chord("RShift+Right")
-        assert self.state["progressDone"] == 2
-        yield from self.landmark("selected")
-        total = self.state["progressTotal"]
+        mapping = {" ": "Space"}
+        for row in self.library["keyboard"]:
+            for cap in row:
+                for suffix, prefix in (("", ""), ("Shift", "Shift+")):
+                    char = cap[lang.lower() + suffix]
+                    if len(char) == 1 and char != " ":
+                        mapping[char] = prefix + cap["key"]
         captured = set()
-        for done in range(2, total):
+        total = self.state["progressTotal"]
+        for done in range(total):
             frame = self.state["navigation"]
-            stage = frame["stage"]
             assert editor.frame == frame
-            if stage >= 5:
+            key = self.state["expected"]
+            if frame["stage"] >= 5:
                 assert not editor.caps()
-            if stage not in captured and not frame["sceneStart"]:
-                yield from self.landmark("stage-" + str(stage))
-                captured.add(stage)
-            yield from self.chord(self.state["expected"])
+            if self.state["expectedKind"] == "command":
+                direction = key.removeprefix("Shift+")
+                letter = editor.MOTIONS[direction][0]
+                select = key.startswith("Shift+")
+                assert editor.selecting == select
+                if select and "miss" not in captured:
+                    assert editor.caps()[:2] == ("Ctrl", "Shift")
+                    yield from self.landmark("target")
+                    yield from self.chord("Ctrl+" + letter)
+                    assert self.state["navigation"] == frame and self.state["errors"] == 1
+                    assert self.state["navigationStats"]["lastMixup"]
+                    yield from self.landmark("miss")
+                    if self.state["errorPause"]:
+                        yield from self.wait_for_error_recovery()
+                    yield from self.chord("Esc")
+                    assert self.paused
+                    yield from self.chord("Space")
+                    assert not self.paused and self.state["navigation"] == frame
+                    captured.add("miss")
+                if select and frame["column"] != frame["anchorColumn"] and "range" not in captured:
+                    yield from self.landmark("selected")
+                    captured.add("range")
+                shift = ("RShift+" if done % 2 else "LShift+") if select else ""
+                yield from self.chord("Ctrl+" + shift + letter)
+            else:
+                if frame["replacing"] and "replace" not in captured:
+                    yield from self.landmark("replace")
+                    captured.add("replace")
+                yield from self.chord(mapping[frame["fragment"][0]])
             if done + 1 < total:
-                assert self.state["progressDone"] == done + 1, (done, self.state["expected"], frame)
-        assert captured == set(range(1, 7))
+                assert self.state["progressDone"] == done + 1, (done, key, frame, self.last_event)
+        assert captured == {"miss", "range", "replace"}
         for _ in range(100):
             if self.result_kind:
                 break
             yield
         assert self.result_kind == "typing"
         yield from self.landmark("result")
-        yield from self.choose("NavigationSelection", layout=lang)
+        yield from self.choose("NavigationFlow", layout=lang)
         assert self.state["navigationStats"]["previousAccuracy"] is not None
         assert self.state["progressDone"] == 0
-        print("PASS Shift selection, six stages, missed Shift, pause, result and repeat", total, scale, lang)
+        print("PASS Ctrl navigation, Shift selection, replacement, recovery, result and repeat", total, scale, lang)
 
 
 if __name__ == "__main__":

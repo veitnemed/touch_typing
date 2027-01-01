@@ -1679,15 +1679,15 @@ internal static partial class LiveUiSmoke
         {
             OpenTypingCatalogRow("TypingRow-NavigationFlow");
             Until(delegate { return Visible("NavigationFlowStage"); }, "document practice starts");
-            bool hidden = !Name("NavigationFlowHint").Contains("Caps");
+            bool hidden = !Name("NavigationFlowHint").Contains("Caps") && !Name("NavigationFlowHint").Contains("Ctrl");
             if (hidden) Invoke("TypingToggleKeyboard");
-            Until(delegate { return Name("NavigationFlowHint").Contains("Caps"); }, "Caps key hint");
+            Until(delegate { return Name("NavigationFlowHint").Contains("Caps") || Name("NavigationFlowHint").Contains("Ctrl"); }, "navigation key hint");
             Check(!Exists("TypingTape"), "document without the old ribbon");
             string start = Name("TypingCount");
-            var caps = new Stroke(0x3a, false);
+            var layer = Name("NavigationFlowHint").Contains("Ctrl") ? Parse("LCtrl").Single() : new Stroke(0x3a, false);
             var arrow = Parse(Name("NavigationFlowHint").Contains("L") ? "L" : "J").Single();
-            Send(new[] { caps.Down(), arrow.Down(), arrow.Up(), caps.Up() });
-            Until(delegate { return Name("TypingCount") != start; }, "Caps moves the document caret");
+            Send(new[] { layer.Down(), arrow.Down(), arrow.Up(), layer.Up() });
+            Until(delegate { return Name("TypingCount") != start; }, "navigation layer moves the document caret");
             if (hidden) Invoke("TypingToggleKeyboard");
             Invoke("PracticeStop");
             Until(delegate { return Exists("NavigationFlowAccuracy"); }, "navigation has its own accuracy");
@@ -3326,7 +3326,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 7, 3))
                 CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
             if (hasCuratedPractice) CheckCuratedPractice(applicationVersion >= new Version(2, 7, 9),
-                applicationVersion >= new Version(3, 5, 9), applicationVersion >= new Version(3, 5, 10), applicationVersion >= new Version(3, 5, 12));
+                applicationVersion >= new Version(3, 5, 9), applicationVersion >= new Version(3, 5, 10), applicationVersion == new Version(3, 5, 12));
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

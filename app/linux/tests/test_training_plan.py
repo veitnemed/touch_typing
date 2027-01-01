@@ -13,7 +13,7 @@ class PlanTest(unittest.TestCase):
             e = Engine(False)
             try:
                 e.call("configure", platform="windows", layout="RU")
-                for mode in ("ShortsNavigation", "NavigationFlow"):
+                for mode in ("ShortsNavigation", "NavigationSelection", "NavigationFlow"):
                     e.call("mode-options", scope="typing", mode=mode, level=2, length=3, timer=1)
                     for layout in ("EN", "RU"):
                         pins = e.call("training-plan", action="pin", kind="typing", mode=mode,

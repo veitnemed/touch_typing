@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from platform_linux import Engine, EngineError
+from test_registered_keyboard import transitions
 
 
 class ShortcutPresetsTest(unittest.TestCase):
@@ -85,6 +86,23 @@ class ShortcutPresetsTest(unittest.TestCase):
         e.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)
         self.assertEqual(chord("LCtrl", "C")["solved"], 0)
         self.assertEqual(chord("RCtrl", "C")["solved"], 1)
+
+    def test_text_task_does_not_leave_the_previous_chord_held(self):
+        call = self.engine.call
+        preset = self.save("", "Команды с вводом текста", [("edit-copy", 1), ("reboot", 1)])
+        for names in (True, False):
+            with self.subTest(names=names):
+                state = call("shortcut-start", preset=preset, physicalHands=True,
+                             namesOnly=names, seed=1, limit=4)
+                self.assertEqual(state["skill"]["id"], "edit-copy")
+                state = transitions("shortcut-key", "RCtrl+C", call)
+                self.assertEqual((state["skill"]["id"], state["held"]), ("reboot", []))
+                for letter in "reboot":
+                    transitions("shortcut-key", letter.upper(), call, letter)
+                state = transitions("shortcut-key", "Enter", call)
+                self.assertEqual((state["skill"]["id"], state["solved"]), ("edit-copy", 2))
+                state = transitions("shortcut-key", "RCtrl+C", call)
+                self.assertEqual((state["solved"], state["score"]["count"]), (3, 3))
 
     def test_saved_side_specific_ctrl_has_clear_feedback_and_keeps_binding(self):
         e = self.engine

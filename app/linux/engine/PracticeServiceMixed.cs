@@ -19,7 +19,7 @@ internal sealed partial class PracticeService
             verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows,
             Flag(m, "examMode"), ErrorPauseSetting(m), previousNavigation: previous);
         mixedTyping.NavigationHistory = trend;
-        mixedTyping.PhysicalHands = mixedTyping.Mode != NavigationPractice.SelectionMode && Flag(m, "physicalHands");
+        mixedTyping.PhysicalHands = !NavigationPractice.IsDocument(mixedTyping.Mode) && Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
         BeginTypingOwnership(profile.ClassicTypingDraft, false);
@@ -34,7 +34,7 @@ internal sealed partial class PracticeService
         mixedTyping = restored;
         if (NavigationPractice.IsDocument(restored.Mode))
             restored.NavigationHistory = NavigationHistory.Baseline(profile, restored.Mode, restored.StartLayout).Trend;
-        mixedTyping.PhysicalHands = mixedTyping.Mode != NavigationPractice.SelectionMode && Flag(m, "physicalHands");
+        mixedTyping.PhysicalHands = !NavigationPractice.IsDocument(mixedTyping.Mode) && Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
         BeginTypingOwnership(profile.ClassicTypingDraft, true);

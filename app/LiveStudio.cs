@@ -1561,8 +1561,11 @@ namespace TouchTypingStudio
                         }
                         else
                         {
-                            string letter = NavigationFlowView.Letter(state.S("expected"));
-                            targets.Add(Target("CapsLock", 0));
+                            string action = state.S("expected");
+                            string letter = NavigationFlowView.Letter(NavigationFlowView.Direction(action));
+                            targets.Add(Target(pressed.Contains("RCtrl") ? "RCtrl" : "LCtrl", pressed.Contains("RCtrl") ? 7 : 0));
+                            if (action.StartsWith("Shift+", StringComparison.Ordinal))
+                                targets.Add(Target(pressed.Contains("RShift") ? "RShift" : "LShift", pressed.Contains("RShift") ? 7 : 0));
                             targets.Add(Target(letter, "JU".Contains(letter) ? 4 : "KI".Contains(letter) ? 5 : 6));
                         }
                     }

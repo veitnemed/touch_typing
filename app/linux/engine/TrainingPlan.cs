@@ -17,7 +17,7 @@ internal sealed partial class PracticeService
         foreach (var pin in p.TrainingPlan)
         {
             pin.TrueType = false;
-            if (pin.Kind == "typing" && pin.Mode == NavigationPractice.EditMode)
+            if (pin.Kind == "typing" && pin.Mode is NavigationPractice.EditMode or NavigationPractice.SelectionMode)
             {
                 pin.Mode = NavigationPractice.FlowMode;
                 pin.Title = NavigationPractice.FlowTitle;

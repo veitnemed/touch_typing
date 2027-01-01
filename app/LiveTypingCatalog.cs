@@ -52,7 +52,7 @@ namespace TouchTypingStudio
             switch (mode)
             {
                 case "ShortsArrows": return "Печатайте слова и нажимайте стрелки, Home и End.";
-                case "NavigationFlow": return "Caps + J K L I U O  ·  Shift  ·  6 этапов в редакторе";
+                case "NavigationFlow": return "Ctrl + J K I L U O  ·  Shift для выделения  ·  Набор";
                 case "NavigationSelection": return "Удерживайте Shift и выделяйте подчёркнутый текст стрелками, Home и End.";
                 case "navigation-text": return "Перемещайте курсор, выделяйте и правьте текст.";
                 case "navigation-switch": return "Чередуйте правки, перемещения и выделение в одном документе.";

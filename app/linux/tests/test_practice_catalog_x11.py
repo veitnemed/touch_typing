@@ -11,7 +11,7 @@ from test_preview2_native import QA
 
 class PracticeCatalogWindow(NativeMixed):
     SHARED = ("Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
-              "Bilingual", "BilingualDigits", "BilingualSymbols", "ShortsArrows", "NavigationFlow", "NavigationSelection")
+              "Bilingual", "BilingualDigits", "BilingualSymbols", "ShortsArrows", "NavigationFlow")
 
     def __init__(self):
         super().__init__()
@@ -174,7 +174,7 @@ class PracticeCatalogWindow(NativeMixed):
         grid = navigation.get_last_child()
         assert "ShortsNavigation" not in self.typing_indexes
         cards = [self.typing_rows["ShortsArrows"], self.typing_rows["NavigationFlow"],
-                 self.typing_rows["NavigationSelection"], self.navigation_text_card, self.navigation_switch_card]
+                 self.navigation_text_card, self.navigation_switch_card]
         assert len(list(grid)) == len(cards)
         for card in cards:
             assert card.get_mapped() and card.get_sensitive()
@@ -219,15 +219,12 @@ class PracticeCatalogWindow(NativeMixed):
         # All navigation cards share the practice language even if the
         # first interaction happens on a keyboard with the other layout.
         yield from self.os_layout("EN")
-        for mode in ("ShortsArrows", "NavigationFlow", "NavigationSelection"):
+        for mode in ("ShortsArrows", "NavigationFlow"):
             yield from self.start_card(mode)
             assert self.state["wantedLayout"] == "RU"
             if mode != "ShortsArrows":
                 assert self.navigation_editor.get_mapped() and not self.typing_tape_frame.get_mapped()
-                assert self.navigation_editor.layout_hint == ("RU" if mode == "NavigationFlow" else "")
-                if mode == "NavigationSelection":
-                    yield from self.chord("LShift+Right")
-                    assert self.state["progressDone"] == 1
+                assert self.navigation_editor.layout_hint == "RU"
             yield from self.return_from_card(mode)
 
         yield from self.os_layout("RU")

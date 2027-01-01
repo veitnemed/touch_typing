@@ -150,7 +150,9 @@ internal sealed class ShortcutRun
         StepToken = Interlocked.Increment(ref nextStepToken);
         InputMode = NeedsSystem ? "waiting" : "exact";
         UpdateSessionClock();
-        ResetTiming(true);
+        // Text tasks bypass GestureTracker, including releases from the previous
+        // chord. Keep held modifiers only across steps that track key releases.
+        ResetTiming(keepHeld: !IsLayout && Skill.Action != "reboot");
     }
 
     internal void SetInputMode(string mode, int token)

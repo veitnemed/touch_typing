@@ -108,7 +108,7 @@ MOUSE_RESET_CHORD = "Ctrl+Shift+F11"
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 NAVIGATION_TYPING_HELP = {
     "ShortsArrows": "Печатайте слова и нажимайте стрелки, Home и End.",
-    "NavigationFlow": "Caps + J K L I U O  ·  Shift  ·  6 этапов в редакторе",
+    "NavigationFlow": "Ctrl + J K I L U O  ·  Shift для выделения  ·  Набор",
     "NavigationSelection": "Удерживайте Shift и выделяйте подчёркнутый текст стрелками, Home и End.",
 }
 NAVIGATION_TYPING_MODES = frozenset(NAVIGATION_TYPING_HELP)
@@ -202,7 +202,7 @@ class TypingRecoveryView(Gtk.Box):
                 self.title.set_markup(f'Нужен <span foreground="{NavigationFlowView.SHIFT}">Shift</span>')
             elif editor and editor.mixup and not editor.selecting:
                 self.title.set_markup(f'<span foreground="{NavigationFlowView.SHIFT}">Shift</span>  ↔  '
-                                      f'<span foreground="{NavigationFlowView.PURPLE}">Caps</span>')
+                                      f'<span foreground="{NavigationFlowView.PURPLE}">Ctrl</span>')
             elif editor:
                 self.title.set_markup(f'<span foreground="{NavigationFlowView.MISS}">×</span>')
             else:
@@ -345,7 +345,7 @@ def navigation_report(stats, *, selecting=False):
         for i, (name, value, tone) in enumerate((
                 ("Текст → курсор", timing("toMotion"), "time"),
                 ("Курсор → текст", timing("toText"), "time"),
-                ("Caps ⇄ Shift", stats["mixups"], "count"))):
+                ("Ошибка Shift", stats["mixups"], "count"))):
             metrics.attach(result_stat(name, value, tone), i, 0, 1, 1)
         report.append(metrics)
     directions = Gtk.Grid(column_homogeneous=True, column_spacing=5)
@@ -6549,13 +6549,16 @@ class Studio(Gtk.Application):
         if flow:
             if not self.navigation_editor.show_hints:
                 targets.clear()
-            elif self.navigation_editor.selecting:
+            elif self.navigation_editor.legacy_selection:
                 if "RShift" in state.get("held", ()) and "LShift" in targets:
                     del targets["LShift"]
                     targets["RShift"] = 7
             elif command:
-                letter, _, finger = NavigationFlowView.MOTIONS[state["expected"]]
-                targets = {"CapsLock": 0, letter: finger}
+                letter, _, finger = NavigationFlowView.MOTIONS[self.navigation_editor.command]
+                held = state.get("held", ())
+                targets = {"RCtrl" if "RCtrl" in held else "LCtrl": 7 if "RCtrl" in held else 0, letter: finger}
+                if self.navigation_editor.selecting:
+                    targets["RShift" if "RShift" in held else "LShift"] = 7 if "RShift" in held else 0
         for key, finger in targets.items():
             if 0 <= finger < len(FINGERS):
                 hints.append(f"{key_label(key)} — {FINGERS[finger]}")

@@ -92,7 +92,7 @@ class ErrorPauseWindow(NativeMixed):
         recovery = self.typing_recovery_view
         assert self.state["navigationStats"]["lastMixup"]
         assert recovery.get_mapped() and not recovery.hint.get_visible()
-        assert "Shift" in recovery.title.get_text() and "Caps" in recovery.title.get_text()
+        assert "Shift" in recovery.title.get_text() and "Ctrl" in recovery.title.get_text()
         assert editor.mixup and editor.miss
         yield from self.wait_for_error_recovery(resume=False)
         assert self.state["errorPause"]["awaitingCorrect"]
@@ -101,7 +101,7 @@ class ErrorPauseWindow(NativeMixed):
         assert not editor.mixup and not editor.miss
         yield from self.chord(move)
         assert self.state["progressDone"] == 2 and not self.state["errorPause"]
-        print("PASS GTK navigation: Shift/Caps mixup and visual-only retry.", flush=True)
+        print("PASS GTK navigation: Shift/Ctrl mixup and visual-only retry.", flush=True)
 
 
 if __name__ == "__main__":

@@ -1164,7 +1164,7 @@ class NavigationFlowView(Gtk.Widget):
     # Physical QWERTY cap, movement, finger. Keep these labels even in a Russian lesson.
     MOTIONS = {"Left": ("J", "←", 4), "Down": ("K", "↓", 5), "Right": ("L", "→", 6),
                "Up": ("I", "↑", 5), "Home": ("U", "Home", 4), "End": ("O", "End", 6)}
-    STAGES = ("Ориентация", "Границы строк", "Переключение", "Shift и Caps", "Связный текст", "Экзамен")
+    STAGES = ("Ориентация", "Границы строк", "Выделение и замена", "Имена и регистр", "Связный текст", "Экзамен")
     SELECTION_STAGES = ("Вправо", "Влево", "Границы строки", "По строкам", "Уточнение", "Без подсказок")
     FLASH_US = 240_000
     PURPLE, WHITE, SHIFT, MISS, GOOD = "#c5a5ff", "#faf8ff", "#ffb56d", "#ff687d", "#64e2b2"
@@ -1181,7 +1181,7 @@ class NavigationFlowView(Gtk.Widget):
     def reset(self):
         self.stop_tick()
         self.frame = self.command = self.progress = None
-        self.selecting = False
+        self.legacy_selection = self.selecting = False
         self.miss = self.mixup = self.animated = self.show_hints = False
         self.last_draw = self.accepted = 0
         self.layout_hint = ""
@@ -1221,14 +1221,15 @@ class NavigationFlowView(Gtk.Widget):
             self.animated = False
             self.stop_tick()
             return
-        self.selecting = state["mode"] == "NavigationSelection"
+        self.legacy_selection = state["mode"] == "NavigationSelection"
+        self.selecting = state["expected"].startswith("Shift+")
         command = state["expected"].removeprefix("Shift+") if not frame["fragment"] else None
         retry = (state.get("errorPause") or {}).get("awaitingCorrect")
         mixup = not retry and state["navigationStats"]["lastMixup"]
         miss = not retry and (not state["correct"] or mixup)
         progress = (state["progressDone"], state["errors"], miss, mixup)
         hints = show_keys and frame["stage"] <= 4
-        layout_hint = state["wantedLayout"] if not self.selecting and layout != state["wantedLayout"] else ""
+        layout_hint = state["wantedLayout"] if not self.legacy_selection and layout != state["wantedLayout"] else ""
         # Polls, pause/resume and hint toggles must not restart the success flash.
         if (self.progress, self.frame, self.command, self.animated, self.show_hints, self.layout_hint) == (
                 progress, frame, command, animated, hints, layout_hint):
@@ -1241,9 +1242,10 @@ class NavigationFlowView(Gtk.Widget):
         self.animated, self.show_hints, self.layout_hint = animated, hints, layout_hint
         self.progress, self.frame, self.command = progress, frame, command
         self.layouts.clear()
-        lines = list(frame["lines"])
-        line, col = lines[frame["row"]], frame["column"]
-        lines[frame["row"]] = line[:col] + "│" + frame["fragment"].replace(" ", "·") + line[col:]
+        lines, row, col = self.preview(frame)
+        lines = list(lines)
+        line = lines[row]
+        lines[row] = line[:col] + "│" + frame["fragment"].replace(" ", "·") + line[col:]
         description = [self.stage_name(), " + ".join(self.caps())]
         if self.selecting:
             description.append(f'Начало выделения: строка {frame["anchorRow"] + 1}, позиция {frame["anchorColumn"] + 1}. '
@@ -1252,8 +1254,14 @@ class NavigationFlowView(Gtk.Widget):
         self.sync_tick()
         self.queue_draw()
 
+    @staticmethod
+    def preview(frame):
+        if frame.get("replacing"):
+            return frame["previewLines"], frame["insertRow"], frame["insertColumn"]
+        return frame["lines"], frame["row"], frame["column"]
+
     def stage_name(self):
-        stages = self.SELECTION_STAGES if self.selecting else self.STAGES
+        stages = self.SELECTION_STAGES if self.legacy_selection else self.STAGES
         return stages[self.frame["stage"] - 1]
 
     def caps(self):
@@ -1261,7 +1269,9 @@ class NavigationFlowView(Gtk.Widget):
             return ()
         if self.command:
             letter, symbol, _ = self.MOTIONS[self.command]
-            return ("Shift", symbol) if self.selecting else ("Caps", letter + " " + symbol)
+            if self.legacy_selection:
+                return "Shift", symbol
+            return ("Ctrl", "Shift", letter + " " + symbol) if self.selecting else ("Ctrl", letter + " " + symbol)
         head = self.frame["fragment"][0]
         return ("Shift", head) if head.isupper() else ()
 
@@ -1304,7 +1314,7 @@ class NavigationFlowView(Gtk.Widget):
             snapshot.append_layout(layout, ink)
             snapshot.restore()
 
-        lines, row, col = frame["lines"], frame["row"], frame["column"]
+        lines, row, col = self.preview(frame)
         fragment = frame["fragment"].replace(" ", "·")
         shift = fragment and fragment[0].isupper()
         accent = self.PURPLE if self.command else self.SHIFT if shift else self.WHITE
@@ -1326,17 +1336,17 @@ class NavigationFlowView(Gtk.Widget):
         if self.layout_hint:
             draw(self.layout_hint, width - 42, 22, 15, self.SHIFT)
         if self.mixup and width >= 520 and (not self.selecting or self.show_hints):
-            draw("Нужен Shift" if self.selecting else "Shift ↔ Caps", width - 166, 22, 15, self.MISS, face="Sans Bold")
+            draw("Нужен Shift" if self.selecting else "Shift ↔ Ctrl", width - 166, 22, 15, self.MISS, face="Sans Bold")
         elif self.miss:
             draw("×", width - 68, 22, 22, self.MISS)
-        elif self.selecting and self.show_hints and width >= 700:
+        elif self.selecting and self.show_hints and width >= 740 and not self.layout_hint:
             draw("Выделите подчёркнутое", width - 201, 22, 14, self.PURPLE, face="Sans")
         caps = self.caps()
         if caps:
             size = 14 if width >= 420 else 11
             sizes = [20 if self.selecting and len(label) == 1 else size for label in caps]
             widths = [self.layout(label, sz, "Sans Bold").get_pixel_size()[0] + 16 for label, sz in zip(caps, sizes)]
-            x = round((width - sum(widths) - 22) / 2)
+            x = round((width - sum(widths) - 22 * (len(widths) - 1)) / 2)
             for i, (label, w) in enumerate(zip(caps, widths)):
                 if i:
                     draw("+", x - 16, 22, 15, accent)
@@ -1390,6 +1400,8 @@ class NavigationFlowView(Gtk.Widget):
             draw(str(i + 1), origin / 3, cy, min(15, size), active if i == row else "#8d839f")
             if row == i and fragment:
                 x = origin + col * cell
+                if frame.get("replacing"):
+                    rect(x, cy - marker_height / 2, len(fragment) * cell, marker_height, "#8b92ff", .38, 3)
                 draw(line[:col], origin, cy, size, self.WHITE)
                 rect(x, cy - marker_height / 2, cell, marker_height, active, radius=3)
                 draw(fragment[0], x, cy, size, "#171320")

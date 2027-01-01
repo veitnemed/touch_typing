@@ -136,6 +136,7 @@ class CourseModes(unittest.TestCase):
                     self.assertFalse(state["examMode"])
                     self.assertTrue(all(350 <= n <= 550 for n in state["cycleLengths"]))
                     stages, commands, names, routes = [], set(), 0, set()
+                    selections, replacements = set(), 0
                     route = []
                     for done in range(state["progressTotal"]):
                         frame = state["navigation"]
@@ -153,7 +154,11 @@ class CourseModes(unittest.TestCase):
                             for field in ("expectedKeys", "expectedTargets", "expectedNote", "key", "modifier", "handHint"):
                                 self.assertFalse(state[field], field)
                         if state["expectedKind"] == "command":
-                            key = state["expected"]
+                            key = state["expected"].removeprefix("Shift+")
+                            selecting = state["expected"].startswith("Shift+")
+                            self.assertEqual(frame["anchorRow"] is not None, selecting)
+                            if selecting:
+                                selections.add(key)
                             self.assertIn(key, motions)
                             self.assertEqual(fragment, "")
                             if stage == 1:
@@ -172,11 +177,16 @@ class CourseModes(unittest.TestCase):
                                 if 0 <= other < len(lines):
                                     choices[name] = (other, min(col, len(lines[other])))
                             dest = frame["targetRow"], frame["targetColumn"]
-                            self.assertEqual(choices[key], dest)
+                            if selecting and key in ("Right", "Left"):
+                                self.assertEqual(row, dest[0])
+                                self.assertGreater((dest[1] - col) * (1 if key == "Right" else -1), 0)
+                                self.assertTrue(0 < dest[1] < end)
+                            else:
+                                self.assertEqual(choices[key], dest)
+                                if stage >= 5:
+                                    self.assertEqual(list(choices.values()).count(dest), 1, frame)
                             self.assertNotEqual((row, col), dest)
-                            if stage >= 5:
-                                self.assertEqual(list(choices.values()).count(dest), 1)
-                            row, col = dest
+                            row, col = choices[key]
                         else:
                             self.assertGreaterEqual(stage, 3)
                             self.assertTrue(fragment)
@@ -186,6 +196,11 @@ class CourseModes(unittest.TestCase):
                                 self.assertEqual(letter.isascii(), self.layout == "EN")
                             if stage == 4 and letter.isupper():
                                 names += 1
+                            if frame["replacing"]:
+                                replacements += 1
+                                (row, col), (last, end) = sorted(((row, col), (frame["anchorRow"], frame["anchorColumn"])))
+                                lines[row:last+1] = [lines[row][:col] + lines[last][end:]]
+                                self.assertEqual(lines, frame["previewLines"])
                             lines[row] = lines[row][:col] + letter + lines[row][col:]
                             col += 1
                         state = self.advance(state)
@@ -206,6 +221,8 @@ class CourseModes(unittest.TestCase):
                     self.assertTrue(state["finished"])
                     self.assertEqual(stages, [1, 2, 3, 4, 5, 6] * 2)
                     self.assertEqual(commands, motions)
+                    self.assertEqual(selections, motions)
+                    self.assertGreaterEqual(replacements, 40)
                     self.assertGreaterEqual(names, 16)
                     self.assertGreaterEqual(len(routes), 3)
                     stats = state["navigationStats"]

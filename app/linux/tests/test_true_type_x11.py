@@ -251,11 +251,11 @@ class TrueTypeWindow(NativeMixed):
                 assert editor.frame["stage"] == 1
                 assert editor.frame["fragment"] == ""
                 if self.library["showKeys"]:
-                    assert editor.caps() == ("Caps", "L →")
+                    assert editor.caps() == ("Ctrl", "L →")
                     yield from self.chord("F4")
                     assert not editor.caps()
                     yield from self.chord("F4")
-                    assert editor.caps() == ("Caps", "L →")
+                    assert editor.caps() == ("Ctrl", "L →")
             yield from self.landmark("navigation-" + mode + "-start")
             missing = {"Left", "Right", "Up", "Down", "Home", "End"}
             captured_arrow = captured_text = False
@@ -271,8 +271,9 @@ class TrueTypeWindow(NativeMixed):
                     assert key != "Backspace"
                     if command:
                         if self.library["showKeys"]:
-                            letter, symbol, _ = editor.MOTIONS[key]
-                            assert editor.caps() == ("Caps", letter + " " + symbol)
+                            letter, symbol, _ = editor.MOTIONS[key.removeprefix("Shift+")]
+                            modifiers = ("Ctrl", "Shift") if key.startswith("Shift+") else ("Ctrl",)
+                            assert editor.caps() == (*modifiers, letter + " " + symbol)
                     elif not captured_text and frame["fragment"][0].isupper():
                         if self.library["showKeys"]:
                             assert editor.caps() == ("Shift", frame["fragment"][0])
@@ -290,11 +291,15 @@ class TrueTypeWindow(NativeMixed):
                 if editing:
                     following = self.state["navigation"]
                     if command and following["lines"] == frame["lines"]:
-                        assert (following["row"], following["column"]) == (frame["targetRow"], frame["targetColumn"])
-                        seen.add(key)
+                        if key in ("Shift+Left", "Shift+Right"):
+                            delta = 1 if key == "Shift+Right" else -1
+                            assert following["column"] == frame["column"] + delta
+                        else:
+                            assert (following["row"], following["column"]) == (frame["targetRow"], frame["targetColumn"])
+                        seen.add(key.removeprefix("Shift+"))
                     if not command:
-                        r, c = frame["row"], frame["column"]
-                        line = frame["lines"][r]
+                        lines, r, c = editor.preview(frame)
+                        line = lines[r]
                         assert following["lines"][r] == line[:c] + frame["fragment"][0] + line[c:]
                 if not missing and (not editing or captured_text and self.state["navigationStats"]["toMotionCount"]):
                     break
@@ -520,7 +525,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
         for _ in range(8): yield
         self.header_layout()
-        modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist", "ShortsArrows", "NavigationFlow", "NavigationSelection"}
+        modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist", "ShortsArrows", "NavigationFlow"}
         assert modes == set(self.true_type_buttons)
         yield from self.landmark("263-course")
         yield from self.activate_button(self.typing_catalog_tabs["free"])

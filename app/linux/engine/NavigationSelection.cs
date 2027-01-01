@@ -64,6 +64,10 @@ internal sealed record SelectionScene(int Stage, string[] Lines, int Row, int Co
         ["Rehearsal starts early.", "Test the sound first."]
     ];
 
+    internal static IEnumerable<string[]> RevisionPassages(string layout) =>
+        (layout == "RU" ? NotesRu : NotesEn).Where(pair => pair.All(line =>
+            line.IndexOf(' ') >= 3 && line.IndexOf(' ') != line.LastIndexOf(' ')));
+
     internal static List<TypingAtom> Cycle(string layout, int level, Random random)
     {
         string[][] passages = [.. NavigationScene.Passages(layout), .. layout == "RU" ? NotesRu : NotesEn];

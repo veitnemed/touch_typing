@@ -193,7 +193,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");
             AutomationProperties.SetLiveSetting(recoveryStatus, AutomationLiveSetting.Polite);
             bool mixup = navigationView != null && state.D("navigationStats").B("lastMixup");
-            var title = ReferenceLabel(mixup ? (state.S("mode") == "NavigationSelection" ? "Пропущен Shift" : "Shift  ↔  Caps") : "Пауза после ошибки", 25,
+            var title = ReferenceLabel(mixup ? (state.S("expected").StartsWith("Shift+", StringComparison.Ordinal) ? "Пропущен Shift" : "Shift  ↔  Ctrl") : "Пауза после ошибки", 25,
                 mixup ? LiveArcadeStyle.ErrorRed : ReferenceText, true);
             title.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(title, "TypingRecoveryTitle");

@@ -277,6 +277,10 @@ internal static class ShortcutCatalog
             foreach (string key in sides)
             {
                 int primary = key == "RCtrl" && onRight ? 6 : Finger(key);
+                // Space has no fixed side. Use the free hand for the thumb
+                // when the entire modifier group is on the left.
+                if (key == "Space" && physical.Modifiers.Length > 0 && physical.Modifiers.All(m => m[0] == 'L'))
+                    primary = 9;
                 int[] alternate = key switch {
                     "LCtrl" or "LShift" => [0, 1, 2], "RCtrl" or "RShift" => [7, 6, 5],
                     "LSuper" => [8, 1, 0], "RSuper" => [7, 9, 6], "Space" => [8, 9], _ => [primary]

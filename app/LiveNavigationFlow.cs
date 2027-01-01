@@ -25,7 +25,7 @@ namespace TouchTypingStudio
                     navigationTap: (key, shift) =>
                     {
                         if (navigationView == null || !active || paused || InTypingRecovery || typingSession.Ending) return;
-                        bool restoreShift = shift != null && state.S("mode") == "NavigationSelection" &&
+                        bool restoreShift = shift != null &&
                             !pressed.Contains("LShift") && !pressed.Contains("RShift");
                         if (restoreShift) SendTypingPhysical(shift, true);
                         SendTypingPhysical(key, true);
@@ -78,7 +78,7 @@ namespace TouchTypingStudio
             }
             report.Children.Add(keys);
             var summary = ReferenceLabel(selection ? "Пропуски Shift   " + stats.I("mixups") : "Текст → курсор   " + TransitionTime(stats, "toMotionMs") +
-                "      Курсор → текст   " + TransitionTime(stats, "toTextMs") + "      Shift ↔ Caps   " + stats.I("mixups"),
+                "      Курсор → текст   " + TransitionTime(stats, "toTextMs") + "      Shift ↔ Ctrl   " + stats.I("mixups"),
                 14, Dim, false);
             summary.TextWrapping = TextWrapping.Wrap;
             if (!selection || stats.I("mixups") > 0) report.Children.Add(summary);
@@ -87,8 +87,8 @@ namespace TouchTypingStudio
                 report.Children.Add(ReferenceLabel("Сложнее всего   Shift + " + NavigationFlowView.KeyLabel(stats.S("weakest")),
                     13, LiveArcadeStyle.Amber, false));
             else if (!selection && (weakest.Length > 0 || stats.B("adaptive")))
-                report.Children.Add(ReferenceLabel((weakest.Length == 0 ? "" : "Сложнее всего   Caps + " + weakest + "     ") +
-                    (stats.B("adaptive") ? "Усилена тренировка Shift ↔ Caps" : ""), 13, LiveArcadeStyle.Amber, false));
+                report.Children.Add(ReferenceLabel((weakest.Length == 0 ? "" : "Сложнее всего   Ctrl + " + weakest + "     ") +
+                    (stats.B("adaptive") ? "Усилена тренировка Shift ↔ Ctrl" : ""), 13, LiveArcadeStyle.Amber, false));
             var trend = stats.Items("trend").Select(x => x.Number().ToString("0") + "%").ToArray();
             if (trend.Length > 0)
             {
@@ -107,8 +107,8 @@ namespace TouchTypingStudio
     // its eventual width so that characters after the gap never jump on input.
     internal sealed class NavigationFlowView : Border
     {
-        private static readonly string[] Stages = { "Ориентация", "Границы строк", "Переключение",
-            "Shift и Caps", "Связный текст", "Экзамен" };
+        private static readonly string[] Stages = { "Ориентация", "Границы строк", "Выделение и замена",
+            "Имена и регистр", "Связный текст", "Экзамен" };
         private static readonly string[] SelectionStages = { "Вправо", "Влево", "Границы строки",
             "По строкам", "Уточнение", "Без подсказок" };
         private static readonly Brush Violet = LiveArcadeStyle.Violet, Ink = LiveArcadeStyle.Ink,
@@ -214,21 +214,23 @@ namespace TouchTypingStudio
             moving = animate;
             hintsVisible = showKeys;
             string fragment = cue.S("fragment"), action = state.S("expected");
-            bool selection = state.S("mode") == "NavigationSelection";
+            bool legacySelection = state.S("mode") == "NavigationSelection";
+            bool selection = action.StartsWith("Shift+", StringComparison.Ordinal);
             bool motion = state.S("expectedKind") == "command";
             bool shift = !motion && fragment.Length > 0 && char.IsUpper(fragment[0]);
             Brush accent = wrong || mixup ? Error : motion ? Violet : shift ? Shift : Ink;
-            stageText.Text = stage + " / 6    " + (selection ? SelectionStages : Stages)[stage - 1];
+            stageText.Text = stage + " / 6    " + (legacySelection ? SelectionStages : Stages)[stage - 1];
             for (int i = 0; i < steps.Length; i++)
                 steps[i].Background = i < stage - 1 ? Success : i == stage - 1 ? Violet : LiveArcadeStyle.Outline;
             keys.Foreground = accent;
             string direction = Direction(action);
             if (selection)
                 keys.Text = stage >= 5 || !showKeys ? "" :
-                    "Shift + " + KeyLabel(direction) + "    или    Shift + Caps + " + Letter(direction);
+                    legacySelection ? "Shift + " + KeyLabel(direction) :
+                    "Ctrl + Shift + " + Letter(direction) + "    " + Symbol(direction);
             else
-                keys.Text = (mixup ? "Shift  ↔  Caps       " : "") + (stage >= 5 || !showKeys ? "" :
-                    motion ? "Caps   +   " + Letter(action) + "      " + Symbol(action) : shift ? "Shift   +   " + fragment[0] :
+                keys.Text = (mixup ? "Shift  ↔  Ctrl       " : "") + (stage >= 5 || !showKeys ? "" :
+                    motion ? "Ctrl   +   " + Letter(action) + "      " + Symbol(action) : shift ? "Shift   +   " + fragment[0] :
                     fragment.StartsWith(" ", StringComparison.Ordinal) ? "␣" : "");
             AutomationProperties.SetName(this, stageText.Text + "  " + keys.Text);
             AutomationProperties.SetAcceleratorKey(this, selection && stage < 5 && showKeys ? action : "");
@@ -254,7 +256,7 @@ namespace TouchTypingStudio
             private double pixelsPerDip, unit;
             private string fragment = "";
             private int row, col, toRow, toCol, anchorRow, anchorCol;
-            private bool motion, animated, selecting;
+            private bool motion, animated, selecting, replacing;
             private double em, cell, pitch, x, y;
             private Brush accent;
             internal bool Wrong { get; private set; }
@@ -276,10 +278,11 @@ namespace TouchTypingStudio
 
             internal void Show(Data cue, Brush tone, bool command, bool selection, bool wrong, bool mixup, bool accepted, bool animate)
             {
-                var next = cue.Items("lines").Select(l => l.Value()).Take(4).ToArray();
+                bool replace = cue.B("replacing");
+                var next = cue.Items(replace ? "previewLines" : "lines").Select(l => l.Value()).Take(4).ToArray();
                 if (next.Length == 0) return;
-                int nextRow = Math.Max(0, Math.Min(next.Length - 1, cue.I("row")));
-                int nextCol = Math.Max(0, Math.Min(next[nextRow].Length, cue.I("column")));
+                int nextRow = Math.Max(0, Math.Min(next.Length - 1, cue.I(replace ? "insertRow" : "row")));
+                int nextCol = Math.Max(0, Math.Min(next[nextRow].Length, cue.I(replace ? "insertColumn" : "column")));
                 // Typing must place the caret on the next glyph immediately.
                 // Reserve travel for a completed navigation command.
                 bool follows = !selection && accepted && motion && toRow == nextRow && toCol == nextCol;
@@ -288,6 +291,7 @@ namespace TouchTypingStudio
                 toRow = Math.Max(0, Math.Min(lines.Length - 1, cue.I("targetRow")));
                 toCol = Math.Max(0, Math.Min(lines[toRow].Length, cue.I("targetColumn")));
                 selecting = selection;
+                replacing = replace;
                 anchorRow = Math.Max(0, Math.Min(lines.Length - 1, cue.I("anchorRow")));
                 anchorCol = Math.Max(0, Math.Min(lines[anchorRow].Length, cue.I("anchorColumn")));
                 motion = command;
@@ -432,6 +436,13 @@ namespace TouchTypingStudio
                     if (here && fragment.Length > 0)
                     {
                         text = text.Insert(col, fragment.Replace(' ', '·'));
+                        if (replacing)
+                        {
+                            dc.PushOpacity(.32);
+                            dc.DrawRoundedRectangle(SelectionFill, null, new Rect(x + col * cell, cy - em * .61,
+                                cell * fragment.Length, em * 1.22), 3, 3);
+                            dc.Pop();
+                        }
                         dc.PushOpacity(.18);
                         dc.DrawRoundedRectangle(accent, null, new Rect(x + col * cell, cy - em * .61,
                             cell, em * 1.22), 2, 2);

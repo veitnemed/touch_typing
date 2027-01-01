@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from platform_linux import Engine
+from test_registered_keyboard import transitions
 
 
 class TypingLatencyIntegration(unittest.TestCase):
@@ -65,8 +66,7 @@ class TypingLatencyIntegration(unittest.TestCase):
         state = self.engine.call("typing-start", mode="NavigationFlow", layout="EN", seed=13)
 
         def move(key):
-            self.engine.call("typing-physical", key=key, pressed=True)
-            return self.engine.call("typing-physical", key=key, pressed=False)
+            return transitions("typing-physical", key, self.engine.call)
 
         state = move(state["expected"])
         self.assertEqual(state["expectedKind"], "command")

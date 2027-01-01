@@ -1,4 +1,4 @@
-"""Selection has its own history and uses Shift with a fixed text anchor."""
+"""Combined navigation and compatibility with saved Shift-only practice."""
 from contextlib import closing
 import json
 import os
@@ -181,3 +181,47 @@ class SelectionPractice(unittest.TestCase):
         self.assertEqual(state["cycle"], 2)
         self.assertNotEqual(starts[0], state["navigation"])
         self.assertFalse(state["finished"])
+
+    def test_flow_ctrl_layer_requires_shift_only_for_selection_and_restores_replacement(self):
+        self.open(legacy=True)
+        keys = dict(Left="J", Down="K", Up="I", Right="L", Home="U", End="O")
+        for layout in ("RU", "EN"):
+            state = self.engine.call("typing-start", mode="NavigationFlow", layout=layout, level=1,
+                                     cycles=5, seed=343, physicalHands=True)
+            for _ in range(30):
+                if state["expected"].startswith("Shift+"):
+                    break
+                state = self.stroke("Ctrl+" + keys[state["expected"]])
+            self.assertTrue(state["expected"].startswith("Shift+"))
+            target = state["navigation"]
+            letter = keys[state["expected"].split("+")[1]]
+            for wrong in ("Ctrl+" + letter, "Alt+Shift+" + letter, "Ctrl+Alt+Shift+" + letter):
+                bad = self.stroke(wrong)
+                self.assertEqual(bad["navigation"], target)
+            self.key("RCtrl", True)
+            self.key("RShift", True)
+            while state["expected"].startswith("Shift+"):
+                frame = state["navigation"]
+                for key in ("anchorRow", "anchorColumn", "targetRow", "targetColumn"):
+                    self.assertEqual(frame[key], target[key])
+                self.key(letter, True)
+                repeated = self.key(letter, True)
+                self.assertEqual(repeated["progressDone"], state["progressDone"] + 1)
+                state = self.key(letter, False)
+            self.assertTrue(state["navigation"]["replacing"])
+            self.assertEqual(self.engine.call("typing-key", text=state["expected"], layout=layout)["progressDone"],
+                             state["progressDone"])
+            self.key("RCtrl", False)
+            self.key("RShift", False)
+            self.engine.call("typing-suspend")
+            self.engine.close()
+            self.open(legacy=True)
+            resumed = self.engine.call("typing-continue", id=state["id"], layout=layout)
+            self.assertEqual(resumed["navigation"], state["navigation"])
+            typo = self.engine.call("typing-key", text="~", layout=layout)
+            self.assertEqual(typo["navigation"], state["navigation"])
+            for char in state["navigation"]["fragment"]:
+                state = self.engine.call("typing-key", text=char, layout=layout)
+            self.assertEqual(state["expected"], "End")
+            self.assertEqual(self.stroke("Ctrl+Shift+O")["progressDone"], state["progressDone"])
+            self.assertEqual(self.stroke("Ctrl+O")["progressDone"], state["progressDone"] + 1)

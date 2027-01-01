@@ -5,11 +5,27 @@ using System.Linq;
 namespace TouchTypingStudio;
 
 internal sealed record NavigationFrame(string[] Lines, int Row, int Column, int TargetRow,
-    int TargetColumn, string Fragment, int Stage, int? AnchorRow = null, int? AnchorColumn = null, bool SceneStart = false);
+    int TargetColumn, string Fragment, int Stage, int? AnchorRow = null, int? AnchorColumn = null, bool SceneStart = false)
+{
+    // Keep the actual document and selection until the first correct keystroke.
+    // Both clients draw the same inline preview for the pending replacement.
+    public bool Replacing => AnchorRow != null && Fragment.Length != 0;
+    public int InsertRow => Replacing ? Math.Min(Row, AnchorRow.Value) : Row;
+    public int InsertColumn => !Replacing ? Column : Row == AnchorRow ? Math.Min(Column, AnchorColumn.Value)
+        : Row < AnchorRow ? Column : AnchorColumn.Value;
+    public string[] PreviewLines => Replacing ? WithoutSelection() : null;
+    internal string[] WithoutSelection()
+    {
+        int last = Math.Max(AnchorRow.Value, Row);
+        int end = Row == AnchorRow ? Math.Max(Column, AnchorColumn.Value) : Row > AnchorRow ? Column : AnchorColumn.Value;
+        string joined = Lines[InsertRow][..InsertColumn] + Lines[last][end..];
+        return [.. Lines[..InsertRow], joined, .. Lines[(last + 1)..]];
+    }
+}
 
-// Each scene is a complete short passage. Only insertions are needed to turn its
-// opening into the finished text. Rows are never replaced during the exercise.
-internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, bool Adaptive, int Route)
+// Each scene is a complete short passage. The revision flag preserves the routes of
+// existing 3.5.12 drafts while new runs mix insertion and replacement.
+internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, bool Adaptive, int Route, bool Revision = false)
 {
     private static readonly string[][] Ru =
     [
@@ -70,7 +86,7 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
         string[][] warmup = ru
             ? [["Море шумит.", "Пена летит.", "Яхта плывёт."], ["День угас.", "Ночь близка.", "Луна взошла."]]
             : [["Fire glows.", "Logs crackle.", "Snow falls."], ["Rain falls.", "Wind blows.", "Owls hide."]];
-        var stories = Passages(layout);
+        string[][] stories = [.. Passages(layout), .. SelectionScene.RevisionPassages(layout)];
         var names = (string[][])(ru ? RuNames : EnNames).Clone();
         random.Shuffle(stories);
         random.Shuffle(names);
@@ -79,7 +95,7 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
         var atoms = new List<TypingAtom>();
         void Scene(int stage, string[] lines, int route = 0)
         {
-            atoms.AddRange(new NavigationScene(stage, lines, reverse, adaptive, route).Render(layout));
+            atoms.AddRange(new NavigationScene(stage, lines, reverse, adaptive, route, stage is 3 or 5 or 6).Render(layout));
             reverse = !reverse;
         }
         Scene(1, warmup[0]);
@@ -98,10 +114,21 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
             int count = stage == 3 ? 3 - level : stage == 6 ? 3 + level : 4;
             int[] routes = [0, 1, 2, 3];
             random.Shuffle(routes);
-            for (int i = 0; i < count; i++) Scene(stage, stories[next++], routes[i % routes.Length]);
+            // The two line-join routes must cover both Shift+Up and Shift+Down.
+            bool? verticalReverse = null;
+            for (int i = 0; i < count; i++)
+            {
+                int route = routes[i % routes.Length];
+                if (route >= 2)
+                {
+                    if (verticalReverse.HasValue) reverse = !verticalReverse.Value;
+                    verticalReverse = reverse;
+                }
+                Scene(stage, stories[next++], route);
+            }
         }
         // A draw of especially short passages still gets a complete final scene.
-        if (atoms.Count < 350) Scene(6, stories[next], random.Next(4));
+        while (atoms.Count < 350) Scene(6, stories[next++ % stories.Length], random.Next(4));
         return atoms;
     }
 
@@ -124,6 +151,28 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
                 Frame = new(lines, row, column, toRow, toColumn, "", Stage)
             });
             (row, column) = (toRow, toColumn);
+        }
+        void Replace(string direction, int count, string fragment)
+        {
+            int anchorRow = row, anchorColumn = column;
+            int first = atoms.Count;
+            for (int i = 0; i < count; i++) Move(direction);
+            // Underline the complete range throughout the gesture. Only the
+            // filled selection grows as the user moves the active end.
+            for (int i = first; i < atoms.Count; i++)
+            {
+                var step = atoms[i];
+                atoms[i] = step with { Value = "Shift+" + direction,
+                    Frame = step.Frame with { AnchorRow = anchorRow, AnchorColumn = anchorColumn,
+                        TargetRow = row, TargetColumn = column } };
+            }
+            var selected = new NavigationFrame(lines, row, column, row, column, fragment, Stage, anchorRow, anchorColumn);
+            int at = atoms.Count;
+            lines = selected.WithoutSelection();
+            row = selected.InsertRow;
+            column = selected.InsertColumn;
+            Type(fragment);
+            atoms[at] = atoms[at] with { Frame = selected };
         }
         void Type(string fragment)
         {
@@ -172,6 +221,68 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
                     FirstWord();
                 }
                 break;
+            case 3 or 5 or 6 when Revision:
+            {
+                // A rough note has a wrong subject and an unfinished ending.
+                // Alternate editing from the start, from the end and across a stray line break.
+                int a = row, b = 1 - row;
+                string top = Lines[a], bottom = Lines[b];
+                int firstSpace = top.IndexOf(' '), finalSpace = top.LastIndexOf(' ');
+                int splitAt = bottom.IndexOf(' '), lastSpace = bottom.LastIndexOf(' ');
+                string subject = top[..firstSpace];
+                // Correct a transposed opening rather than repeating the same placeholder.
+                string old = subject[1].ToString() + subject[0] + subject[2..Math.Min(4, subject.Length)];
+                bool vertical = Route >= 2;
+                bool fromLeft = Route % 2 == 0;
+                lines[a] = old + top[firstSpace..finalSpace];
+                if (vertical)
+                {
+                    string tail = bottom[(splitAt + 1)..];
+                    lines = Reverse ? [subject, tail, lines[a]] : [lines[a], subject, tail];
+                    row = Reverse ? 2 : 0;
+                }
+                else
+                {
+                    // Never ask for End one character from the edge. Without a
+                    // hint, moving right would reach that exact same position.
+                    string gap = top.Length == lastSpace + 3 ? " …" : " ...";
+                    lines[b] = fromLeft ? bottom[..lastSpace] + gap : top;
+                }
+                if (fromLeft)
+                {
+                    column = lines[row].Length;
+                    Move("Home");
+                    Replace("Right", old.Length, subject);
+                }
+                else
+                {
+                    column = old.Length + 1;
+                    Move("Left");
+                    Replace("Home", 1, subject);
+                }
+                Move("End");
+                Type(top[finalSpace..]);
+                Move(next);
+                if (vertical)
+                {
+                    Move("Home");
+                    Replace(next, 1, bottom[..(splitAt + 1)]);
+                }
+                else
+                {
+                    if (fromLeft)
+                    {
+                        if (column < lines[row].Length) Move("End");
+                        Replace("Left", lines[row].Length - lastSpace - 1, bottom[(lastSpace + 1)..]);
+                    }
+                    else
+                    {
+                        Move("Home");
+                        Replace("End", 1, bottom);
+                    }
+                }
+                break;
+            }
             default:
                 int other = 1 - row;
                 string first = Lines[row], second = Lines[other];
@@ -221,7 +332,7 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
                 break;
         }
         if (!lines.SequenceEqual(Lines)) throw new ArgumentException("Неверный текст упражнения.");
-        atoms[0] = atoms[0] with { Scene = this };
+        atoms[0] = atoms[0] with { Scene = this, Frame = atoms[0].Frame with { SceneStart = true } };
         return atoms;
     }
 
@@ -251,7 +362,7 @@ internal sealed record NavigationScene(int Stage, string[] Lines, bool Reverse, 
     {
         for (int i = position + 1; i < plan.Count; i++)
         {
-            if (plan[i].Scene is not { Stage: >= 3, Adaptive: false } scene) continue;
+            if (plan[i].Scene is not { Stage: >= 3, Adaptive: false, Revision: false } scene) continue;
             var adapted = (scene with { Adaptive = true }).Render(plan[i].Layout);
             for (int j = 0; j < adapted.Count; j++) plan[i + j] = adapted[j];
         }

@@ -194,10 +194,11 @@ class RegisteredKeyboard(unittest.TestCase):
                 caps = {cap["key"]: cap for row in lib["keyboard"] for cap in row}
                 skills = [entry["skill"] for entry in lib["skills"] if not entry["skill"]["hidden"]]
                 for skill in skills:
-                    with self.subTest(platform=platform, layout=layout, skill=skill["id"]):
-                        self._complete_shortcut(skill, layout, caps)
-                        verified[platform, layout] += 1
-        print("Registered shortcut practice, layout × platform (including text/scene goals): " + ", ".join(f"{p}/{l}={n}" for (p, l), n in verified.items()))
+                    for names in (False, True):
+                        with self.subTest(platform=platform, layout=layout, skill=skill["id"], names=names):
+                            self._complete_shortcut(skill, layout, caps, names)
+                            verified[platform, layout] += 1
+        print("Registered shortcut practice, guided and names-only (including text/scene goals): " + ", ".join(f"{p}/{l}={n}" for (p, l), n in verified.items()))
 
     def test_numlock_home_alternate_is_not_the_top_row(self):
         self.configure("linux", "RU")
@@ -213,9 +214,11 @@ class RegisteredKeyboard(unittest.TestCase):
         self.assertEqual(hit("Alt+NumPad7")["solved"], 3)
         self.assertTrue(self.engine.call("shortcut-result")["finished"])
 
-    def _complete_shortcut(self, skill, layout, caps):
+    def _complete_shortcut(self, skill, layout, caps, names):
         engine = self.engine.call
-        run = engine("shortcut-start", ids=[skill["id"]], level=skill["tier"], limit=3, physicalHands=True)
+        run = engine("shortcut-start", ids=[skill["id"]], level=skill["tier"], limit=3,
+                     physicalHands=True, namesOnly=names)
+        self.assertEqual(run["namesOnly"], names)
         before = run["solved"]
         action = skill["action"]
         def chord(keys, text=""):
@@ -235,20 +238,25 @@ class RegisteredKeyboard(unittest.TestCase):
             run = chord("Enter")
             self.assertTrue(run["verifiedScene"]["rebooted"])
         else:
-            for step, label in enumerate(skill["keys"].split(" → ")):
+            labels = skill["keys"].split(" → ")
+            for step, label in enumerate(labels):
                 if run["inputMode"] == "waiting":
                     # Observe the exact branch after consent. No invented substitute.
-                    self.assertEqual(run["targetKeys"], label)
+                    self.assertEqual(run["targetKeys"], "" if names else label)
                     run = engine("shortcut-input-mode", mode="exact", stepToken=run["stepToken"])
-                self.assertEqual(run["inputKeys"], label)
-                guide = run["guide"]
-                self.assertEqual(guide["keys"], skill["keys"])
-                self.assertEqual([cell["token"] for cell in guide["steps"][step]], label.split("+"))
+                self.assertEqual(run["inputKeys"], "" if names else label)
+                if names:
+                    self.assertFalse(run["guide"] or run["skill"]["keys"] or run["recallHint"])
+                    physical = label  # Unsided modifiers deliberately use the left key in recall.
+                else:
+                    guide = run["guide"]
+                    self.assertEqual(guide["keys"], skill["keys"])
+                    self.assertEqual([cell["token"] for cell in guide["steps"][step]], label.split("+"))
+                    physical = "+".join(cell["key"] for cell in guide["steps"][step])
                 terminal = label.split("+")[-1]
                 text = skill["character"] or caps.get(terminal, {}).get(layout.lower(), "")
-                physical = "+".join(cell["key"] for cell in guide["steps"][step])
                 run = chord(physical, text)
-                if step + 1 < len(guide["steps"]):
+                if step + 1 < len(labels):
                     self.assertEqual((run["solved"], run["step"]), (before, step + 1))
         self.assertEqual(run["solved"], before + 1, (skill, run["status"]))
         self.assertEqual(run["score"]["accuracy"], 100)

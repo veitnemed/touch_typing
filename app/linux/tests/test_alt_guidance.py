@@ -147,6 +147,40 @@ class AltGuidance(unittest.TestCase):
             self.assertEqual(correct["progressDone"], before + 1)
             self.assertFalse(correct["handHint"])
 
+    def test_modifier_sides_follow_the_physical_letter_or_digit_in_both_layouts(self):
+        for layout in ("EN", "RU"):
+            for mode in ("alt", "altgr", "unknown"):
+                self.engine.call("configure", layout=layout, rightAltMode=mode)
+                for side, triggers in (("R", "123456QWERTASDFGZXCVB"), ("L", "7890YUIOPHJKLNM")):
+                    for trigger in triggers:
+                        for group in ("Ctrl", "Alt", "Shift", "Ctrl+Shift", "Ctrl+Alt"):
+                            gesture = group + "+" + trigger
+                            step = self.guide(gesture, physicalHands=True)["steps"][0]
+                            expected = [("L" if token == "Alt" and mode != "alt" else side) + token
+                                        for token in group.split("+")]
+                            self.assertEqual([cell["key"] for cell in step], expected + [trigger],
+                                             (layout, mode, gesture))
+
+    def test_space_uses_the_free_thumb_and_either_generic_side_can_complete(self):
+        call = self.engine.call
+        call("configure", layout="EN", rightAltMode="alt")
+        for modifier in ("Ctrl", "Alt", "Shift"):
+            gesture = modifier + "+Space"
+            for side, thumb in (("", 9), ("L", 9), ("R", 8)):
+                with self.subTest(gesture=side + gesture):
+                    guide = self.guide(side + gesture, physicalHands=True)
+                    keys = self.positions(guide)
+                    self.assertEqual(keys[0][0], (side or "L") + modifier)
+                    self.assertEqual(keys[1], ("Space", thumb))
+            library = call("shortcut-save", title="Проверка пробела", group="Команды", keys=gesture)
+            for names in (True, False):
+                run = call("shortcut-start", ids=[library["selectedId"]], physicalHands=True, namesOnly=names)
+                for solved, side in enumerate(("L", "R"), 1):
+                    if run["inputMode"] == "waiting":
+                        call("shortcut-input-mode", mode="exact", stepToken=run["stepToken"])
+                    run = transitions("shortcut-key", side + gesture, call)
+                    self.assertEqual(run["solved"], solved)
+
     def test_split_modifiers_credit_and_single_super_and_altgr_fallback(self):
         for combo in ("RCtrl+RShift+V", "RCtrl+LShift+V", "LCtrl+RShift+V"):
             run = self.engine.call("shortcut-start", ids=["terminal-paste"], physicalHands=True)

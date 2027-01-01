@@ -37,7 +37,7 @@ internal sealed partial class MixedTypingRun
     internal const string SystemMode = "SystemHotkeys";
     internal static bool IsRetiredCommandMode(string mode) =>
         mode is "Hotkeys" or "WordsDigitsHotkeys" or SystemMode;
-    internal static bool IsListed(string mode) => !IsRetiredCommandMode(mode) && mode != NavigationPractice.EditMode;
+    internal static bool IsListed(string mode) => !IsRetiredCommandMode(mode) && mode is not (NavigationPractice.EditMode or NavigationPractice.SelectionMode);
 
     internal const string CommandModeNotice = "Тренируйте сочетания в разделе «Горячие клавиши».";
     private static readonly string[] SystemCommon = ["Super+Left", "Super+Right", "Super+Up",
@@ -349,6 +349,13 @@ internal sealed partial class MixedTypingRun
         bool targetPressed = chord != null && (chord.Trigger == null ? modifier && (standaloneAltGr || chord.FitsModifiers(held)) :
             !modifier && onlyTrigger && (chord.Trigger == key && chord.FitsModifiers(held) ||
             chord.AcceptsNavigationKeypad(key, held)));
+        // Accept a physical Ctrl navigation layer on either layout, as well as
+        // OS-remapped Caps keys and ordinary arrow/Home/End events.
+        if (Mode == NavigationPractice.FlowMode && chord != null && onlyTrigger &&
+            NavigationPractice.Direction(key) == chord.Trigger && held.Count(k => KeyChord.Family(k) == "Ctrl") == 1 &&
+            held.All(k => k == key || KeyChord.Family(k) is "Ctrl" or "Shift") &&
+            held.Count(k => KeyChord.Family(k) == "Shift") == chord.Modifiers.Length)
+            targetPressed = true;
         bool matches = targetPressed && (!PhysicalHands || standaloneAltGr ||
             ShortcutCatalog.FitsPracticeModifiers(chord, held, rightAltMode == "alt", paired: paired));
         // A modifier-only OS binding (e.g. Alt+Shift) has no trigger key. Its
@@ -371,9 +378,8 @@ internal sealed partial class MixedTypingRun
             else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
             {
                 bool shifted = held.Any(k => KeyChord.Family(k) == "Shift");
-                Miss(!blockedText && (Mode == NavigationPractice.SelectionMode
-                    ? !shifted && NavigationPractice.IsMotion(key)
-                    : NavigationStats != null && shifted && key is ("J" or "K" or "L" or "I" or "U" or "O")));
+                bool motionKey = NavigationPractice.IsMotion(key) || NavigationPractice.Direction(key) != null;
+                Miss(NavigationStats != null && motionKey && shifted != chord.Modifiers.Contains("Shift"));
                 if (PhysicalHands && chord.Modifiers.Length > 0 && (targetPressed || key == chord.Trigger))
                     handHint = ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, rightAltMode == "alt", paired: paired));
             }
