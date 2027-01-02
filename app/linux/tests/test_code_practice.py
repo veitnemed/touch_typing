@@ -431,6 +431,41 @@ class CodePractice(unittest.TestCase):
         self.engine = self.open()
         return self.engine.call("typing-continue", id=run["id"], layout="EN", pauseOnError=pause_on_error)
 
+    def test_true_type_caret_stays_visible_across_empty_rows_and_backtracking(self):
+        self.prepend_lesson("x\n\n\n\n\nz = 42     + 3\n", mode="Project", trueType=True)
+        for step in range(1, 12):
+            state = self.key("q")
+            code = state["code"]
+            self.assertLess(code["cursorLine"], len(code["rows"]))
+            self.assertEqual(code["line"] + code["cursorLine"], min(step, 5))
+            self.assertEqual(len(state["trueTypeInput"]), step)
+            if step == 5:
+                self.assertEqual(code["hiddenPending"], 2)
+                self.assertEqual(code["rows"][code["cursorLine"]], "z = 42     + 3")
+                self.assertEqual(code["cursorColumn"], 0)
+        self.assertTrue(state["trueTypeBlocked"])
+        self.assertEqual(state["key"], "Backspace")
+        for step in range(10, -1, -1):
+            state = self.key("\b")
+            code = state["code"]
+            self.assertEqual(code["line"] + code["cursorLine"], min(step, 5))
+        self.assertEqual((code["hiddenPending"], code["column"], code["cursorColumn"]), (0, 1, 1))
+        self.assertEqual(state["key"], "Enter")
+
+    def test_custom_python_exact_spaces_and_symbol_after_auto_indent(self):
+        self.begin(mode="CodeCustom", codeText="def calc():\n    result = cfg.N +  2*x\n    return result")
+        state = self.type("def calc():\n")
+        self.assertEqual(state["code"]["cursorColumn"], 4)
+        state = self.type("result = cfg.N +")
+        for column, key, char in ((20, "Space", " "), (21, "Space", " "), (22, "2", "2")):
+            self.assertEqual(state["code"]["cursorColumn"], column)
+            self.assertEqual(state["key"], key)
+            if column == 20:
+                state = self.key("2")
+                self.assertEqual((state["code"]["cursorColumn"], state["key"]), (20, "Space"))
+            state = self.key(char)
+        self.assertEqual(state["errors"], 1)
+
     def test_python_levels_offer_distinct_syntax_and_rotate_complete_snippets(self):
         class StripValues(ast.NodeTransformer):
             def visit_Constant(self, node):

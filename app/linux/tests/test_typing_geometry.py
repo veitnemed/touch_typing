@@ -13,7 +13,7 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Pango, PangoCairo
-from visuals import CodePracticeView, PracticeLine
+from visuals import CodePracticeView, CodeRowLayout, PracticeLine
 from typing_keyboard import _GuideFit, typing_area_width, frequent_mistakes
 from ui_scale import UiScale, scale_status
 
@@ -87,6 +87,25 @@ class ProgressSelection(unittest.TestCase):
 
 
 class TypingGeometry(unittest.TestCase):
+    def test_code_stops_follow_shaped_text_including_tabs_and_multibyte_comments(self):
+        context = PangoCairo.FontMap.get_default().create_context()
+        font = Pango.FontDescription.from_string("DejaVu Sans Mono")
+        for rounded, size, source in product((False, True), (17.25, 31.875, 36),
+                                              ("", "x = " * 33, "  тест\t=\t'проверка'   ", "\t" + "x" * 130 + " ")):
+            context.set_round_glyph_positions(rounded)
+            layout = Pango.Layout.new(context)
+            font.set_absolute_size(size * Pango.SCALE)
+            layout.set_font_description(font)
+            row = CodeRowLayout(layout, source)
+            row.color(0, len(source), "#ffffff")
+            layout.set_attributes(row.attrs)
+            for i in range(len(source) + 1):
+                byte = len(source[:i].expandtabs(4).encode())
+                self.assertEqual(row.byte(i), byte)
+                self.assertAlmostEqual(row.x(i), layout.index_to_pos(byte).x / Pango.SCALE, places=4)
+            self.assertEqual(row.x(-1), 0)
+            self.assertEqual(row.x(len(source) + 1), layout.get_size()[0] / Pango.SCALE)
+
     def test_a_shrinking_window_caps_the_last_board_minimum(self):
         # A 960x600 window excludes the outer frame before fitting the scale.
         self.assertEqual(997, typing_area_width(1025, 952, 525 / 550))

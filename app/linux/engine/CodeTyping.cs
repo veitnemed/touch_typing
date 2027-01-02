@@ -191,6 +191,7 @@ internal sealed class CodeAssist(string library = "python", bool strict = false)
 
 internal sealed class CodeTypingView
 {
+    private const int VisibleRows = 4;
     // Both the target and its look-ahead stay fixed for a given attempt.
     // Only the caret, editor assistance and completion data move within a row.
     private sealed record Page(TypingAttempt Attempt, int Start, int Line, List<string> Rows,
@@ -206,15 +207,15 @@ internal sealed class CodeTypingView
     private static Page Build(TypingAttempt attempt, int priorLines, int start, IEnumerable<string> next, bool shell)
     {
         string target = attempt.Target;
-        var rows = new List<string>(4);
-        var paints = new List<PythonHighlight.Span[]>(4);
+        var rows = new List<string>(VisibleRows);
+        var paints = new List<PythonHighlight.Span[]>(VisibleRows);
         bool first = true;
         foreach (string text in next.Prepend(target))
         {
             var spans = shell ? null : PythonHighlight.For(text, "practice.py");
             int offset = first ? start : 0;
             first = false;
-            while (offset < text.Length && rows.Count < 4)
+            while (offset < text.Length && rows.Count < VisibleRows)
             {
                 int end = text.IndexOf('\n', offset);
                 if (end < 0) end = text.Length;
@@ -225,9 +226,9 @@ internal sealed class CodeTypingView
                         Math.Min(end, span.End) - offset, span.Kind)).ToArray());
                 offset = end + 1;
             }
-            if (rows.Count == 4) break;
+            if (rows.Count == VisibleRows) break;
         }
-        while (rows.Count < 4)
+        while (rows.Count < VisibleRows)
         {
             rows.Add("");
             paints.Add([]);
@@ -241,16 +242,25 @@ internal sealed class CodeTypingView
     {
         string target = attempt.Target;
         int start = CodeAssist.LineStart(target, attempt.Position);
+        int caretStart = CodeAssist.LineStart(target, attempt.Cursor);
+        // True Type can leave the first error on an earlier line. Keep the
+        // input point visible even across several consecutive newlines.
+        int cursorLine = CountLines(target.AsSpan(start, caretStart - start));
+        while (cursorLine >= VisibleRows)
+        {
+            start = target.IndexOf('\n', start) + 1;
+            cursorLine--;
+        }
+        int hiddenPending = Math.Max(0, start - attempt.Position);
         if (page?.Attempt != attempt || page.Start != start)
             page = Build(attempt, priorLines, start, next, shell);
-        int caretStart = CodeAssist.LineStart(target, attempt.Cursor);
-        int column = attempt.Position - start;
+        int column = Math.Max(0, attempt.Position - start);
         var suggestions = assist?.Suggestions(target, attempt.Position);
         var wrong = assist?.WrongCompletion;
         int cursorColumn = wrong == null ? attempt.Cursor - caretStart : wrong.Start + wrong.Text.Length;
         return new { rows = page.Rows, highlights = page.Highlights, line = page.Line, column,
             syntax = shell ? "shell" : "python", help = page.Help,
-            cursorLine = CountLines(target.AsSpan(start, caretStart - start)), cursorColumn,
+            cursorLine, cursorColumn, hiddenPending,
             actionColumn = attempt.Cursor - caretStart,
             assisted = assist != null, closing = assist?.Closing(column) ?? [],
             library = assist?.Library, completion = assist?.Completion, wrongCompletion = wrong,

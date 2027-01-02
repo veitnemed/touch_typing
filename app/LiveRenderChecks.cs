@@ -92,6 +92,58 @@ namespace TouchTypingStudio
             }
         }
 
+        private static void CheckCodeInputCue(string directory)
+        {
+            var tape = new CodePracticeTape();
+            var accent = CodePracticeTape.ProgressAccent(0);
+            var size = new Size(520, 223);
+            // A tab and fallback glyphs deliberately invalidate raw column * cell width.
+            string prefix = "\t" + new string('m', 120) + "界界界";
+            var rows = new[] { prefix + " W", "  x", "", "" };
+            foreach (int dpi in new[] { 96, 120, 144 })
+            {
+                tape.Update(CodePracticeFrame(0, prefix.Length, rows), false, false, false, 0, false, false, accent);
+                var space = DrawView(directory, "code-next-space-" + dpi, tape, size, dpi);
+                tape.Update(CodePracticeFrame(0, prefix.Length + 1, rows), false, false, false, 0, false, false, accent);
+                var glyph = DrawView(directory, "code-next-letter-" + dpi, tape, size, dpi);
+                if (SystemParameters.HighContrast) continue;
+                int width = (int)(size.Width * dpi / 96);
+                Func<byte[], int, int, int, int[]> columns = (pixels, red, green, blue) =>
+                    Enumerable.Range(0, width).Where(x => Enumerable.Range(0, 65 * dpi / 96)
+                        .Any(y => NearPixel(pixels, 4 * (y * width + x), red, green, blue))).ToArray();
+                var key = columns(space, 186, 135, 233);
+                var mark = columns(space, 33, 21, 40);
+                var letter = columns(glyph, 80, 56, 99);
+                var white = columns(glyph, 255, 255, 255);
+                var caret = columns(glyph, 243, 192, 132);
+                if (key.Length < 9 || key.Length > 18 * dpi / 96 || mark.Length < 3 ||
+                    mark.First() < key.First() || mark.Last() > key.Last() ||
+                    letter.Length < 9 || Math.Abs(letter.First() - key.First()) > 2 ||
+                    white.Length < 3 || white.First() < letter.First() - 2 || white.Last() > letter.Last() + 2 ||
+                    caret.Length == 0 || Math.Abs(caret.Last() - letter.First()) > 3)
+                    throw new InvalidOperationException("Code caret, space key and W must share one scrolled cell at " + dpi + " DPI.");
+            }
+            var missedSpace = CodePracticeFrame(0, 1, new[] { "x = 1", "", "", "" }, new Dictionary<string, object> {
+                { "cursorColumn", 2 }
+            }, new int[0]);
+            tape.Update(missedSpace, true, true, false, 1, false, false, accent);
+            var afterSpace = DrawView(directory, "code-missed-space", tape, size, 96);
+            if (!SystemParameters.HighContrast && (MatchingPixels(afterSpace, 64, 32, 45) < 70 ||
+                MatchingPixels(afterSpace, 80, 56, 99) < 70))
+                throw new InvalidOperationException("A missed space must stay visible beside the next expected character.");
+            var crossed = CodePracticeFrame(0, 1, new[] { "a", " x", "", "" }, new Dictionary<string, object> {
+                { "cursorLine", 1 }, { "cursorColumn", 0 }
+            }, new int[0]);
+            tape.Update(crossed, true, true, false, 1, false, false, accent);
+            var next = DrawView(directory, "code-missed-enter", tape, size, 96);
+            tape.Update(crossed, true, true, true, 1, false, false, accent);
+            var correction = DrawView(directory, "code-backspace-only", tape, size, 96);
+            if (!SystemParameters.HighContrast && (MatchingPixels(next, 64, 32, 45) < 70 ||
+                MatchingPixels(next, 186, 135, 233) < 70 || MatchingPixels(correction, 186, 135, 233) != 0 ||
+                MatchingPixels(correction, 80, 56, 99) != 0))
+                throw new InvalidOperationException("True Type must mark a missed Enter and hide the next cue while blocked.");
+        }
+
         private static void CheckCodePracticeViewport(string directory)
         {
             var tape = new CodePracticeTape();
@@ -199,7 +251,7 @@ namespace TouchTypingStudio
             tape.Update(rejected, true, false, false, 0, false, false, accent, true);
             var wrong = DrawView(directory, "code-word-correction", tape, size, 96);
             if (!System.Windows.Automation.AutomationProperties.GetName(tape).Contains("Backspace") ||
-                !SystemParameters.HighContrast && MatchingPixels(wrong, 64, 32, 45) < 500)
+                !SystemParameters.HighContrast && (MatchingPixels(wrong, 64, 32, 45) < 500 || MatchingPixels(wrong, 80, 56, 99) != 0))
                 throw new InvalidOperationException("A wrong suggestion must color the entire replacement and cue Backspace.");
         }
 
@@ -958,6 +1010,7 @@ namespace TouchTypingStudio
             try
             {
                 CheckPythonIssueSelection();
+                CheckCodeInputCue(directory);
                 if (codeCompletionOnly)
                 {
                     CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));

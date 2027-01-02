@@ -84,15 +84,14 @@ class CodePracticeNative(NativeMixed):
         font.set_absolute_size(min(36, max(17, min(width / 34, stride * .61))) * Pango.SCALE)
         probe = view.create_pango_layout("M")
         probe.set_font_description(font)
-        cell = probe.get_pixel_size()[0]
+        cell = probe.get_size()[0] / Pango.SCALE
         gutter = cell * max(3, len(str(view.line + 4)) + 1)
-        return int(pad + gutter), cell, int(pad), int(pad + stride)
+        return pad + gutter, cell, int(pad), int(pad + stride)
 
     def assert_typed_keyword(self):
         view = self.code_view
         assert self.state["code"]["rows"][0].startswith("def ") and self.state["code"]["column"] == 0
         x, cell, top, bottom = self.viewport_cells()
-        muted = tuple(bytes.fromhex(view.PENDING[1:]))
         partial = ()
         for pressed in ("DE", "F"):
             for key in pressed:
@@ -101,11 +100,13 @@ class CodePracticeNative(NativeMixed):
             accent = tuple(bytes.fromhex(self.assert_accent(name)[1:]))
             self.capture_widget_png(out / ("viewport-" + name), view)
             picture = Picture(out / ("viewport-" + name))
-            assert any(pixel[:3] == accent for pixel in picture.region(x + 2, top, x + 2 * cell - 1, bottom))
-            right = list(picture.region(x + int(2.35 * cell), top, x + int(2.9 * cell), bottom))
+            assert any(pixel[:3] == accent for pixel in picture.region(round(x + 2), top, round(x + 2 * cell - 1), bottom))
+            right = list(picture.region(round(x + 2.25 * cell), top, round(x + 2.9 * cell), bottom))
             if len(pressed) == 2:
-                partial = tuple(i for i, pixel in enumerate(right) if pixel[:3] == muted)
+                # The next letter is white in the active cell, then takes its syntax color.
+                partial = tuple(i for i, pixel in enumerate(right) if pixel[:3] == (255, 255, 255))
                 assert partial
+                assert any(pixel[:3] == (80, 56, 99) for pixel in right)
             else:
                 # The caret can share the accent inside this crop. Compare the
                 # same glyph pixels from before and after the final keystroke.
@@ -350,8 +351,9 @@ class CodePracticeNative(NativeMixed):
         x, cell, top, bottom = self.viewport_cells()
         red = tuple(bytes.fromhex("ff8ba6"))
         for column in range(start, start + len("clear")):
-            left = x + column * cell
-            assert any(pixel[:3] == red for pixel in picture.region(left, top, left + cell, bottom)), column
+            left = round(x + column * cell)
+            assert any(pixel[:3] == red for pixel in picture.region(left, top, left + round(cell), bottom)), column
+        assert not any(pixel[:3] == (80, 56, 99) for pixel in picture.region(round(x), top, picture.width, bottom))
         for remaining in ("clea", "cle", "cl", None):
             yield from self.chord("Backspace")
             wrong = self.state["code"]["wrongCompletion"]

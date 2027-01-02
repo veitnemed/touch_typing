@@ -6494,7 +6494,7 @@ class Studio(Gtk.Application):
                                   typed_tail=typed_tail, target_tail=target_tail, transition=line_enter,
                                   moving=not self.paused and self.code_splash_toggle.get_active(),
                                   pair_motion=not self.paused and self.library.get("typingVisualEffects", True),
-                                  active=not self.paused)
+                                  active=not self.paused, blocked=state.get("trueTypeBlocked", False))
         elif flow:
             self.navigation_editor.update(
                 state, animated=(self.side_animation_enabled() and not self.paused
@@ -6573,7 +6573,7 @@ class Studio(Gtk.Application):
             detail = "Начните строку, чтобы принять отступ"
         elif code and code.get("rightExit", code["column"] in code.get("closing", ())) and not switch:
             detail = "Закрывающий символ уже вставлен · нажмите → или сам символ"
-        elif code and not exam and not switch and state.get("after", "").startswith(" ") and not state.get("trueTypeInput"):
+        elif code and not exam and not switch and state.get("key") == "Space" and state.get("after", "").startswith(" "):
             detail = "Пробел" + (" перед «" + state["after"][1] + "»" if state["after"][1:2].strip() else "")
         elif code and not exam and not switch and state.get("after", "").startswith("$") and not state.get("trueTypeInput"):
             detail = "$  ·  Shift + 4  ·  EN"
