@@ -37,6 +37,7 @@ from practice_input import PracticeInput
 from practice_widgets import (ControlPopover, ReferenceCanvas, ReferenceGlyph, SECTION_SHORTCUTS,
                               display_chord, dropdown, inside_widget, pause_panel, result_stat, reveal_setting, section_destination)
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order, category_glyph
+from python_editor import PythonEditor
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
 from typing_session import TypedKey, TypingSession
@@ -5339,6 +5340,7 @@ class Studio(Gtk.Application):
             if items:
                 section = add(box(gap=7), text(group["title"], "typing-section-title"))
                 if group["id"] == "code":
+                    items.insert(2, ("CodeCustom", "Свой код"))
                     section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
                 columns = len(items)
                 if group["id"] == "navigation":
@@ -5352,6 +5354,35 @@ class Studio(Gtk.Application):
                     section.append(add(row(8), text("Язык текста", "muted"), nav_languages))
                     items += [(mode, data[0]) for mode, data in NAVIGATION_COURSES.items()]
                 content.append(add(section, self.typing_card_grid(items, columns)))
+
+    def open_python_editor(self):
+        if self.workout or self.typing_session.phase or not self.ensure_menu_engine():
+            return
+        if not getattr(self, "python_editor", None):
+            self.python_editor = PythonEditor(self)
+        else:
+            if self.window.has_css_class("reference-light"):
+                self.python_editor.add_css_class("reference-light")
+            else:
+                self.python_editor.remove_css_class("reference-light")
+            self.python_editor.check()
+        self.python_editor.present()
+        self.python_editor.editor.grab_focus()
+
+    def start_python_snippet(self, code):
+        if self.workout or self.typing_session.phase:
+            return
+        options = dict(mode="CodeCustom", level=0, layout=self.layout, cycles=1, codeText=code)
+        self.release_system_typing_capture()
+
+        def started(state):
+            self.typing_choice = "CodeAssist"
+            self.typing_origin = ("python-editor", "CodeCustom", 0)
+            self.typing_start_options = options
+            if getattr(self, "python_editor", None):
+                self.python_editor.set_visible(False)
+            self.accept_typing_run(state)
+        self.open_typing_session("typing-start", started, **options)
 
     def open_navigation_text(self, lesson_id="navigation-text", *, layout=None):
         self.selection_module = "code"
@@ -5637,7 +5668,7 @@ class Studio(Gtk.Application):
         grid = catalog_grid()
         cards = []
         reading = group == "reading"
-        specimens = {"Project": ".py", "CodeAssist": "( )", "CodeMixed": "AЯ",
+        specimens = {"Project": ".py", "CodeAssist": "( )", "CodeCustom": ">_", "CodeMixed": "AЯ",
                      "BilingualDigits": "123", "BilingualSymbols": "{ }", "ShortsArrows": "abc ↑",
                      "NavigationFlow": "a│→", "NavigationSelection": "⇧ →"}
         if group and items:
@@ -5733,6 +5764,15 @@ class Studio(Gtk.Application):
                     self.navigation_switch_card = control
                 bind_name(control, f"Начать «{name}»")
                 control.connect("clicked", lambda _control, m=mode: self.open_navigation_text(m))
+            elif mode == "CodeCustom":
+                self.custom_python_card = control
+                bind_name(control, "Свой код · вставить Python")
+                footer.append(text("Вставить Python", "muted"))
+                control.set_size_request(-1, 198)
+                control.connect("clicked", lambda *_: self.open_python_editor())
+                grid.attach(tile, i % columns, i // columns, 1, 1)
+                cards.append(tile)
+                continue
             elif mode == "CodeAssist":
                 self.code_library_selector = self.make_code_library_selector()
                 tile.add_overlay(self.code_library_selector)
@@ -5927,6 +5967,10 @@ class Studio(Gtk.Application):
         self.typing_origin = None
         if origin and origin[0] in ("plan", "shortcut-presets", "shortcuts"):
             self.navigate(origin[0])
+            return
+        if origin and origin[0] == "python-editor":
+            self.navigate("typing")
+            self.open_python_editor()
             return
         if origin and origin[0] == "progress":
             self.navigate("progress")
@@ -7271,7 +7315,7 @@ class Studio(Gtk.Application):
             destination = "К плану"
         elif origin == "progress":
             destination = "К прогрессу"
-        elif origin in ("editor", "editor-true-type"):
+        elif origin in ("editor", "editor-true-type", "python-editor"):
             destination = "В редактор"
         elif self.result_typing_mode in ("NavigationFlow", "NavigationSelection"):
             destination = "К практике"
@@ -7359,6 +7403,9 @@ class Studio(Gtk.Application):
                 return
             options = self.typing_start_options
             self.navigate("typing")
+            if options.get("mode") == "CodeCustom":
+                self.start_python_snippet(options["codeText"])
+                return
             self.start_typing(replay=options)
             return
         if kind == "shortcuts" and self.shortcut_preset:

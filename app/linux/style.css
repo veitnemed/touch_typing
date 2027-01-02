@@ -2724,3 +2724,16 @@ window.save-dialog.light-dialog button.suggested-action:hover { background: #c9b
 .arcade-window .practice-pause-layer .practice-pause-panel button.reference-primary:focus {
   outline: 3px solid #35204f; outline-offset: -5px;
 }
+
+/* The snippet is the only canvas. Diagnostics stay outside its text flow. */
+window.python-editor { background: @graph_base; color: @graph_ink; }
+window.python-editor .editor-form { border-radius: 0; }
+window.python-editor:not(.reference-light) .editor-form { background: @graph_base; border-color: @panel_edge; }
+window.python-editor:not(.reference-light) .editor-form textview { background: #100e16; }
+window.python-editor .editor-form textview:focus-within { border-color: @graph_accent; outline: none; }
+window.python-editor.reference-light .editor-form label.snippet-error { color: #a81c35; }
+.python-editor textview { font-family: monospace; font-size: 16px; }
+window.python-editor:not(.reference-light) .editor-form label.snippet-error { color: @rose; }
+window.python-editor .editor-form button:disabled { opacity: .42; }
+window.python-editor:not(.reference-light) .editor-form button.reference-primary { background: @graph_accent; color: #211233; border-color: @graph_accent; }
+.python-editor button.reference-primary { min-width: 108px; }

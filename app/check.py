@@ -18,6 +18,7 @@ ENGINE_SUITES = (
     "test_typing_accuracy_storage", "test_settings_commit", "test_paint_settings", "test_learning_journey", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes", "test_dataclasses_course",
     "test_typing_input_outcome", "test_first_correct_input", "test_navigation_history", "test_navigation_selection",
+    "test_custom_python", "test_custom_python_completion", "test_python_snippet_check",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
     "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_night_express",
@@ -44,7 +45,7 @@ GTK_SUITES = (
     "test_update_focus_x11",
     # Keep the ten-minute wall-clock test on the lighter first shard.
     "test_practice_duration_x11", "test_route_lifetime_x11", "test_guide_x11", "test_catalog_return_x11",
-    "test_number_phrases_x11", "test_dataclasses_reader_x11", "test_python_attributes_x11",
+    "test_number_phrases_x11", "test_dataclasses_reader_x11", "test_python_attributes_x11", "test_custom_python_x11",
 )
 
 

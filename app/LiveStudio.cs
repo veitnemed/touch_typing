@@ -702,8 +702,9 @@ namespace TouchTypingStudio
                 var tile = TypingCardWithMode(control, option, true);
                 grid.Children.Add(WithPlanControls(tile, option));
                 typingRows.Add(entry);
+                if (python && entry.Mode == "CodeAssist") grid.Children.Add(PythonEditorCard());
             }
-            ArrangeTypingCards(grid, true, maximum: python || grid.Children.Count == 5 ? 3 : 4, responsive: true);
+            ArrangeTypingCards(grid, true, maximum: grid.Children.Count == 5 ? 3 : 4, responsive: true);
             return grid;
         }
 
@@ -1836,6 +1837,11 @@ namespace TouchTypingStudio
 
         private void ReturnToPracticeCatalog()
         {
+            if (practiceOriginButton == PythonStartId)
+            {
+                OpenPythonEditor();
+                return;
+            }
             double offset = practiceOriginScroll;
             string buttonId = practiceOriginButton;
             ShowPage(practiceCatalog);
@@ -1918,6 +1924,11 @@ namespace TouchTypingStudio
 
         private void RepeatStudioPractice()
         {
+            if (page == TypingPage && practiceOriginButton == PythonStartId)
+            {
+                StartCustomPython();
+                return;
+            }
             if (page == TypingPage && practiceCatalog == ProgressPage && progressReviewKeys != null)
             {
                 StartProgressReview(progressReviewLanguage, progressReviewLayer, progressReviewKeys, progressReviewWords);

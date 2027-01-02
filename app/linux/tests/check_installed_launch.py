@@ -162,15 +162,21 @@ def saved_exercise(server, window, env, proof, prefix, live, previous):
         else:
             press(server, key)
     press(server, "Return")
-    picture(window, proof / f"{prefix}-match.png", catalog)
+    match = picture(window, proof / f"{prefix}-match.png", catalog)
     press(server, "Return")
-    start = picture(window, proof / f"{prefix}-open.png", catalog)
+    # GTK activates the focused card asynchronously. The filtered catalog
+    # already differs from the full catalog, so wait for it to disappear
+    # before sending F8 to the editor.
+    start = picture(window, proof / f"{prefix}-open.png", match)
+    assert difference(catalog, start) > .04
     press(server, "F8")
-    picture(window, proof / f"{prefix}-found.png")
-    for key in ("Escape", "Tab", "Return"):
-        press(server, key)
-    picture(window, proof / f"{prefix}-saved.png", start)
+    found = picture(window, proof / f"{prefix}-found.png")
+    press(server, "Escape")
+    picture(window, proof / f"{prefix}-paused.png", found)
+    press(server, "Tab")
+    press(server, "Return")
     wait_for(lambda: saved_transitions(env) == previous + 1, "the saved transition count did not advance")
+    picture(window, proof / f"{prefix}-saved.png", start)
     press(server, "Escape")
     picture(window, proof / f"{prefix}-return.png")
     print("PASS installed Live card, search, two Enters, F8, saved transition", prefix,

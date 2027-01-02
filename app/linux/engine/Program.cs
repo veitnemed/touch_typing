@@ -141,6 +141,11 @@ internal sealed partial class PracticeService
         if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
             !LegacyTraining)
             throw new InvalidOperationException("Эта тренировка пока закрыта. Выберите миссию в разделе Live.");
+        if (command is "typing-check-python" or "typing-save-python" or "typing-delete-python")
+            return PythonSnippetCommand(message, command);
+        // Validate before leaving any live attempt or taking ownership of its draft.
+        string customPython = command == "typing-start" && Text(message, "mode") == PythonPractice.Mode
+            ? PythonPractice.Target(Text(message, "codeText")) : null;
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
         TypingInputOutcome? inputOutcome = null;
@@ -479,7 +484,8 @@ internal sealed partial class PracticeService
                 if (StartMixedTyping(message)) return TypingState(message);
                 string typingMode = Text(message, "mode");
                 verifyExamTime = verifyInputs && Flag(message, "verifyExamClock") && TypingExams.Find(typingMode)?.Timed == true ? 0 : null;
-                typing = repeatSource.Length > 0 ? new TypingRun(typing, ErrorPauseSetting(message)) :
+                typing = customPython != null ? new TypingRun(customPython, ErrorPauseSetting(message)) :
+                    repeatSource.Length > 0 ? new TypingRun(typing, ErrorPauseSetting(message)) :
                     new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,

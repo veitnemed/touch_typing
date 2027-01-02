@@ -10,14 +10,14 @@ internal sealed record CodeCompletionError(int Start, int End, string Text);
 internal sealed record CodeAssistCheckpoint(int Indent, int Dedent, int PreviousIndent, CodePair[] Pairs,
     string Library = null, CodeCompletionError WrongCompletion = null);
 
-internal sealed class CodeAssist(string library = "python")
+internal sealed class CodeAssist(string library = "python", bool strict = false)
 {
     internal const string Mode = "CodeAssist";
     internal const string Title = "Python · с автодополнением";
     private static readonly HashSet<string> Blocks = ["def", "class", "for", "if", "elif", "else", "while",
         "try", "with", "finally", "except", "async", "match", "case"];
     private readonly List<CodePair> pairs = [];
-    private readonly PythonCompletion completion = new(library);
+    private readonly PythonCompletion completion = new(library, strict);
     internal string Library => completion.SelectedLibrary;
     internal CodeCompletionEffect Completion { get; private set; }
     internal CodeCompletionError WrongCompletion { get; private set; }
@@ -30,7 +30,7 @@ internal sealed class CodeAssist(string library = "python")
     internal int Indent { get; private set; }
     private int previousIndent;
 
-    internal static bool IsCode(string mode) => mode is "Project" or "exam:python-file" or Mode or PythonTypingMaterial.MixedMode || GitTypingMaterial.IsMode(mode) ||
+    internal static bool IsCode(string mode) => mode is "Project" or PythonPractice.Mode or "exam:python-file" or Mode or PythonTypingMaterial.MixedMode || GitTypingMaterial.IsMode(mode) ||
         mode?.StartsWith("project:", StringComparison.Ordinal) == true;
 
     internal static int LineStart(string source, int position) =>

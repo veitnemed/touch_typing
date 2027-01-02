@@ -71,6 +71,27 @@ namespace TouchTypingStudio
             return new Data(frame);
         }
 
+        private static void CheckPythonIssueSelection()
+        {
+            var code = new TextBox { AcceptsReturn = true };
+            var mark = new LiveStudio.PythonIssueMark(code);
+            var errors = new[] {
+                new Data(new Dictionary<string, object> { { "line", 3 }, { "column", 2 }, { "length", 1 } }),
+                new Data(new Dictionary<string, object> { { "line", 3 }, { "column", 3 }, { "length", 2 } })
+            };
+            foreach (string newline in new[] { "\n", "\r\n" })
+            {
+                code.Text = "# test" + newline + newline + "\t\U0001f680)]";
+                for (int i = 0; i < errors.Length; i++)
+                {
+                    mark.SetIssues(errors, i);
+                    code.Select(mark.Start, mark.Length);
+                    if (code.SelectedText != (i == 0 ? "\U0001f680" : ")]"))
+                        throw new InvalidOperationException("Python error selection lost a line break or a Unicode scalar.");
+                }
+            }
+        }
+
         private static void CheckCodePracticeViewport(string directory)
         {
             var tape = new CodePracticeTape();
@@ -936,6 +957,7 @@ namespace TouchTypingStudio
             Directory.CreateDirectory(directory);
             try
             {
+                CheckPythonIssueSelection();
                 if (codeCompletionOnly)
                 {
                     CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));

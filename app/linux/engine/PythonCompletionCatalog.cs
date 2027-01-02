@@ -370,6 +370,27 @@ internal static class PythonCompletionCatalog
             ("property", "__class__ __dict__ axes dpi figure frameon mouseover number stale sticky_edges zorder")),
     };
 
+    // Keep call-only practice independent of the wider editor catalog (which
+    // also contains keywords, exceptions, site helpers and third-party APIs).
+    private static readonly Dictionary<string, PythonSuggestion[]> Calls = new(StringComparer.Ordinal)
+    {
+        ["builtins"] = Symbols["builtins"].Where(item =>
+            item.Kind == "function" && item.Name is not ("copyright" or "credits" or "exit" or "license" or "quit") ||
+            item.Kind == "class" && char.IsLower(item.Name[0]))
+            .Select(item => new PythonSuggestion(item.Name, "function")).ToArray()
+    };
+
+    static PythonCompletionCatalog()
+    {
+        foreach (string type in new[] { "list", "dict", "set", "tuple", "str", "int", "float", "range", "bytes", "complex" })
+            Calls[type] = For(type).Where(item => item.Kind == "method" && !item.Name.StartsWith('_')).ToArray();
+        Calls["frozenset"] = Calls["set"].Where(item => item.Name is "copy" or "difference" or "intersection" or
+            "isdisjoint" or "issubset" or "issuperset" or "symmetric_difference" or "union").ToArray();
+    }
+
+    internal static PythonSuggestion[] StrictCalls(string name) =>
+        Calls.TryGetValue(name, out var suggestions) ? suggestions : [];
+
     internal static PythonSuggestion[] For(string name) =>
         Symbols.TryGetValue(name, out var suggestions) ? suggestions : [];
 

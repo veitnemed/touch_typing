@@ -96,6 +96,12 @@ namespace TouchTypingStudio
         public string Event { get; set; }
     }
 
+    public sealed class PythonUserSnippet
+    {
+        public string Title;
+        public string CodeText;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -131,6 +137,8 @@ namespace TouchTypingStudio
         public bool TypingCodeSplash = true;
         public string TypingPracticeLayout;
         public string TypingCodeLibrary;
+        public List<PythonUserSnippet> PythonSnippets = new List<PythonUserSnippet>();
+        public bool ShouldSerializePythonSnippets() { return PythonSnippets != null && PythonSnippets.Count > 0; }
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
         public int TypingGreenThreshold = 95;
         public string KeyboardProfile = TypingKeyboard.DefaultProfile;

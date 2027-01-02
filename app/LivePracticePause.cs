@@ -196,7 +196,7 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
-            string back = practiceCatalog == PlanPage ? "В план" : "В каталог";
+            string back = practiceCatalog == PlanPage ? "В план" : practiceOriginButton == PythonStartId ? "В редактор" : "В каталог";
             practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
             practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
             foreach (var button in new[] { practiceResume, practiceRestart, practiceFinish })

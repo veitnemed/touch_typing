@@ -8,10 +8,11 @@ namespace TouchTypingStudio;
 internal sealed record PythonSuggestion(string Name, string Kind);
 internal sealed record PythonCompletionMatch(int Start, int End, string Prefix, PythonSuggestion[] Items);
 
-internal sealed partial class PythonCompletion(string library)
+internal sealed partial class PythonCompletion(string library, bool strict = false)
 {
     internal string SelectedLibrary { get; } = Library(library);
     private SourceContext context;
+    private StrictContext strictContext;
     private string contextSource;
     private int contextLine;
 
@@ -47,7 +48,7 @@ internal sealed partial class PythonCompletion(string library)
     internal PythonCompletionMatch At(string source, int position)
     {
         if (position == source.Length || !Identifier(source[position]) ||
-            PythonHighlight.For(source, "practice.py").Any(span => span.Start <= position && position < span.End &&
+            !strict && PythonHighlight.For(source, "practice.py").Any(span => span.Start <= position && position < span.End &&
                 span.Kind is "comment" or "string" or "number")) return null;
 
         int rowStart = CodeAssist.LineStart(source, position);
@@ -59,20 +60,32 @@ internal sealed partial class PythonCompletion(string library)
         string prefix = source[start..position];
 
         IEnumerable<PythonSuggestion> items;
-        string left = source[rowStart..start];
-        if (position == start && !left.EndsWith('.')) return null;
-        // The declarations above this line are immutable. Parse them once
-        // instead of rescanning every import and definition at each letter.
-        if (!ReferenceEquals(contextSource, source) || contextLine != rowStart)
+        if (position == start && (start == rowStart || source[start - 1] != '.')) return null;
+        if (strict)
         {
-            context = new SourceContext(source, rowStart, SelectedLibrary);
-            contextSource = source;
-            contextLine = rowStart;
+            if (!ReferenceEquals(contextSource, source))
+            {
+                strictContext = new StrictContext(source);
+                contextSource = source;
+            }
+            items = strictContext.At(start);
         }
-        if (left.EndsWith('.'))
-            items = context.AfterDot(left[..^1]);
         else
-            items = context.InScope(left.TrimStart());
+        {
+            string left = source[rowStart..start];
+            // The declarations above this line are immutable. Parse them once
+            // instead of rescanning every import and definition at each letter.
+            if (!ReferenceEquals(contextSource, source) || contextLine != rowStart)
+            {
+                context = new SourceContext(source, rowStart, SelectedLibrary);
+                contextSource = source;
+                contextLine = rowStart;
+            }
+            if (left.EndsWith('.'))
+                items = context.AfterDot(left[..^1]);
+            else
+                items = context.InScope(left.TrimStart());
+        }
 
         var matches = items.Where(item => item.Name.StartsWith(prefix, StringComparison.Ordinal))
             .DistinctBy(item => item.Name, StringComparer.Ordinal)
@@ -81,6 +94,229 @@ internal sealed partial class PythonCompletion(string library)
             .ThenBy(item => item.Name, StringComparer.Ordinal)
             .ToArray();
         return matches.Length == 0 ? null : new(start, end, prefix, matches);
+    }
+
+    // Custom lessons are immutable. Index eligible calls once, so backing up
+    // or changing the prefix cannot change what a name refers to.
+    private sealed class StrictContext
+    {
+        private readonly Dictionary<int, PythonSuggestion[]> menus = [];
+        private readonly Stack<(int Indent, Dictionary<string, string> Names)> scopes = [];
+        private Dictionary<string, string> names = new(StringComparer.Ordinal);
+        private readonly List<Token> tokens = [];
+        private readonly record struct Token(string Text, int Start, int Depth, int Open = -1);
+        private string Word(int i) => i >= 0 && i < tokens.Count ? tokens[i].Text : "";
+        private static bool IsName(string word) => word.Length > 0 && Identifier(word[0]);
+
+        internal PythonSuggestion[] At(int start) => menus.GetValueOrDefault(start, []);
+
+        internal StrictContext(string source)
+        {
+            var spans = PythonHighlight.For(source, "practice.py");
+            int span = 0, indent = 0, formatted = 0;
+            var opens = new Stack<int>();
+            for (int i = 0; i < source.Length;)
+            {
+                while (span < spans.Length && spans[span].End <= i) span++;
+                var paint = span < spans.Length && spans[span].Start == i ? spans[span] : null;
+                char c = source[i];
+                // The highlighter marks replacement delimiters in f-strings
+                // as operators. Treat the entire literal as one opaque token.
+                if (paint?.Kind == "operator" && c is '{' or '}')
+                {
+                    formatted += c == '{' ? 1 : -1;
+                    i = paint.End;
+                    continue;
+                }
+                if (formatted > 0 || paint?.Kind == "comment") { i = paint?.End ?? i + 1; continue; }
+                if (c == '\\' && i + 1 < source.Length && source[i + 1] == '\n') { i += 2; continue; }
+                if (c is '\n' or ';' && opens.Count == 0)
+                {
+                    Read(indent);
+                    tokens.Clear();
+                    i++;
+                    continue;
+                }
+                if (char.IsWhiteSpace(c)) { i++; continue; }
+                if (tokens.Count == 0) indent = i - CodeAssist.LineStart(source, i);
+                int start = i++;
+                string text;
+                if (paint?.Kind == "string")
+                {
+                    i = paint.End;
+                    if (span > 0 && spans[span - 1].Kind == "operator" && source[spans[span - 1].Start] == '}') continue;
+                    text = c is 'b' or 'B' || c is 'r' or 'R' && source[start + 1] is 'b' or 'B' ? "#bytes" : "#str";
+                }
+                else if (paint?.Kind == "number")
+                {
+                    i = paint.End;
+                    string number = source[start..i];
+                    text = char.IsLetter(c) ? "?" : number[^1] is 'j' or 'J' ? "#complex" :
+                        number.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? "#int" :
+                        number.AsSpan().ContainsAny('.', 'e', 'E') ? "#float" : "#int";
+                }
+                else
+                {
+                    if (Identifier(c)) while (i < source.Length && Identifier(source[i])) i++;
+                    else if (i < source.Length && source[i] == '=' && "=!<>:+-*/%&|^@".Contains(c)) i++;
+                    text = source[start..i];
+                }
+                int open = -1;
+                if (c is ')' or ']' or '}' && opens.Count > 0) open = opens.Pop();
+                tokens.Add(new(text, start, opens.Count, open));
+                if (c is '(' or '[' or '{') opens.Push(tokens.Count - 1);
+            }
+            Read(indent);
+        }
+
+        private void Read(int indent)
+        {
+            if (tokens.Count == 0) return;
+            while (scopes.Count > 0 && indent <= scopes.Peek().Indent) names = scopes.Pop().Names;
+            int first = Word(0) == "async" ? 1 : 0;
+            if (Word(first) is "def" or "class")
+            {
+                names[Word(first + 1)] = "";
+                scopes.Push((indent, names));
+                names = new(names, StringComparer.Ordinal);
+                int colon = tokens.FindIndex(t => t.Depth == 0 && t.Text == ":");
+                if (colon < 0) return;
+                if (Word(first) == "def")
+                    for (int i = first + 3; i < colon; i++)
+                        if (tokens[i].Depth == 1 && Word(i - 1) is "(" or "," or "*" && IsName(Word(i)))
+                            names[Word(i)] = "";
+                first = colon + 1;
+            }
+            if (Word(first) is "import" or "from")
+            {
+                int imports = tokens.FindIndex(t => t.Text == "import");
+                if (imports < 0) return;
+                for (int i = imports + 1; i < tokens.Count; i++)
+                {
+                    if (Word(i) == "*") names["*"] = "";
+                    if (!IsName(Word(i)) || Word(i - 1) is not ("import" or "(" or ",")) continue;
+                    string local = Word(i);
+                    while (Word(i + 1) == ".") i += 2;
+                    names[Word(i + 1) == "as" ? Word(i + 2) : local] = "";
+                }
+                return;
+            }
+            // Ambiguous bindings are deliberately unknown. Never inherit an
+            // old type across a loop target, unpacking or reassignment.
+            Dictionary<string, string> outer = null;
+            for (int i = first; i < tokens.Count; i++)
+            {
+                if (Word(i) == "for")
+                {
+                    // A comprehension's iteration variable is local to it.
+                    if (tokens[i].Depth > 0 && outer == null)
+                    {
+                        outer = names;
+                        names = new(names, StringComparer.Ordinal);
+                    }
+                    for (int j = i + 1; j < tokens.Count && Word(j) != "in"; j++)
+                        if (IsName(Word(j))) names[Word(j)] = "";
+                }
+                if (Word(i) is "as" or "del" or "global" or "nonlocal") names[Word(i + 1)] = "";
+                if (Word(i) == ":=") names[Word(i - 1)] = "";
+            }
+            if (!tokens.Any(t => t.Text == "lambda")) IndexCalls(first);
+            if (outer != null) names = outer;
+            int assign = tokens.FindIndex(t => t.Depth == 0 && t.Text is
+                "=" or "+=" or "-=" or "*=" or "/=" or "|=" or "%=" or "^=" or "&=" or "@=");
+            if (assign < 0) return;
+            int end = tokens.Count - 1;
+            string type = TypeEndingAt(ref end);
+            if (IsName(Word(first)) && (assign == first + 1 || Word(first + 1) == ":"))
+                names[Word(first)] = Word(assign) == "=" && end == assign ? type : "";
+            else
+                for (int i = first; i < assign; i++)
+                    if (IsName(Word(i)) && Word(i - 1) != ".") names[Word(i)] = "";
+            for (int i = assign + 1; i < tokens.Count; i++)
+                if (tokens[i].Depth == 0 && Word(i) == "=" && IsName(Word(i - 1))) names[Word(i - 1)] = "";
+        }
+
+        private void IndexCalls(int first)
+        {
+            PythonSuggestion[] builtins = null;
+            for (int i = first; i < tokens.Count; i++)
+            {
+                string target = Word(i);
+                if (!IsName(target) || Word(i + 1) != "(") continue;
+                PythonSuggestion[] items;
+                if (Word(i - 1) == ".")
+                {
+                    int receiver = i - 2;
+                    items = PythonCompletionCatalog.StrictCalls(TypeEndingAt(ref receiver));
+                }
+                else
+                {
+                    if (names.ContainsKey("*") || names.ContainsKey(target)) continue;
+                    items = builtins ??= PythonCompletionCatalog.StrictCalls("builtins")
+                        .Where(item => !names.ContainsKey(item.Name)).ToArray();
+                }
+                if (items.Any(item => item.Name == target)) menus[tokens[i].Start] = items;
+            }
+        }
+
+        private string TypeEndingAt(ref int i, int depth = 0)
+        {
+            if (i < 0 || depth > 16) return "";
+            string last = Word(i);
+            int close = i, open = tokens[i--].Open;
+            if (last.StartsWith('#')) return last[1..];
+            if (open < 0) return Word(i) == "." ? "" : names.GetValueOrDefault(last, "");
+            i = open - 1;
+            string prior = Word(i);
+            bool postfix = (IsName(prior) && prior is not ("return" or "yield" or "in" or "if" or "else" or "or" or "and" or "not"))
+                || prior is ")" or "]" or "}" or "?" || prior.StartsWith('#');
+            if (last == "]") return !postfix && Word(open) == "[" ? "list" : "";
+            if (last == "}" && Word(open) == "{")
+            {
+                if (close == open + 1 || Word(open + 1) == "*" && Word(open + 2) == "*") return "dict";
+                for (int j = open + 1; j < close; j++)
+                    if (tokens[j].Depth == tokens[open].Depth + 1 && Word(j) == ":") return "dict";
+                return "set";
+            }
+            if (last != ")" || Word(open) != "(") return "";
+            if (!postfix)
+            {
+                if (close == open + 1) return "tuple";
+                bool comma = false;
+                for (int j = open + 1; j < close; j++)
+                {
+                    if (tokens[j].Depth != tokens[open].Depth + 1) continue;
+                    if (Word(j) == "for") return "";
+                    if (Word(j) == ",") comma = true;
+                }
+                if (comma) return "tuple";
+                int inner = close - 1;
+                string value = TypeEndingAt(ref inner, depth + 1);
+                return inner == open ? value : "";
+            }
+            if (!IsName(prior)) return "";
+            i--;
+            if (Word(i) == ".")
+            {
+                i--;
+                string owner = TypeEndingAt(ref i, depth + 1);
+                return (owner, prior) switch
+                {
+                    ("list" or "set" or "dict", "copy") => owner,
+                    ("str", "split" or "rsplit" or "splitlines") => "list",
+                    ("str", "lower" or "upper" or "strip" or "lstrip" or "rstrip" or "replace" or "join" or "title") => "str",
+                    _ => ""
+                };
+            }
+            if (names.ContainsKey(prior) || names.ContainsKey("*")) return "";
+            return prior switch
+            {
+                "sorted" or "dir" => "list",
+                "input" or "repr" or "format" => "str",
+                "builtins" => "",
+                _ => PythonCompletionCatalog.StrictCalls(prior).Length == 0 ? "" : prior
+            };
+        }
     }
 
     private sealed class SourceContext

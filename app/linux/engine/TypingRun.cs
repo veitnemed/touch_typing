@@ -92,7 +92,7 @@ internal sealed partial class TypingRun
     }
     internal bool CanSave => !saved && (!IsExam || Finished) && (Snapshot.Count > 0 || Snapshot.Errors > 0);
     internal bool IsRunning => !saved && !paused && !Finished && errorPause?.Pending != true;
-    internal bool HasFiniteDraft => !IsExam && classic != null && !Finished && !saved && (classic.Count != 0 || classic.MistakeCounts.Count > 0);
+    internal bool HasFiniteDraft => tag != PythonPractice.Mode && !IsExam && classic != null && !Finished && !saved && (classic.Count != 0 || classic.MistakeCounts.Count > 0);
     internal bool IsSaved => saved;
     private static readonly (string Id, string Title)[] PrimaryModes =
     [
@@ -120,6 +120,8 @@ internal sealed partial class TypingRun
                 ? DraftRevision(raw) : null,
             reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
             draft = allowContinuation ? header ?? MixedTypingRun.DraftSummary(raw) : null,
+            pythonSnippets = (profile.PythonSnippets ?? []).Where(item => item?.Title != null && item.CodeText != null)
+                .Select(item => new { item.Title, item.CodeText }).ToArray(),
             modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
             practiceGroups = TypingCatalogRules.PracticeGroups,
             accuracyBands = TypingCatalogRules.AccuracyBands(profile.TypingGreenThreshold),
@@ -181,6 +183,19 @@ internal sealed partial class TypingRun
         kind = prior.kind;
         recordMaterial = prior.recordMaterial;
         classic = prior.classic.Restart();
+        if (errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds);
+    }
+
+    // A private snippet is one immutable pass, never a rotating curriculum
+    // block. Its text only enters the profile on an explicit save request.
+    internal TypingRun(string codeText, Func<int> errorPauseSeconds)
+    {
+        tag = PythonPractice.Mode;
+        title = "Python · Свой код";
+        source = "Свой код";
+        codeAssist = new CodeAssist(strict: true);
+        kind = ContinuousKind.Custom;
+        classic = new ClassicTypingPlan([[codeText]], wholeLesson: true, code: true, userCode: true);
         if (errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds);
     }
 
@@ -668,7 +683,7 @@ internal sealed partial class TypingRun
             Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished),
             TimingEvidence = latency.SaveEvidence() };
         TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant,
-            layout: recordLayout, completed: !exactReplay, material: recordMaterial, trueType: trueType);
+            layout: recordLayout, completed: !exactReplay && tag != PythonPractice.Mode, material: recordMaterial, trueType: trueType);
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -676,7 +691,7 @@ internal sealed partial class TypingRun
         // Open practice has no finish line. For a timed or finite goal, the
         // legacy maxima must respect the same completion gate as mode cards.
         bool openPractice = CycleCount == 0 && timeLimit == 0;
-        if (!exactReplay && (item.Completed || openPractice) && PracticeRecords.CanRecordTyping(score))
+        if (tag != PythonPractice.Mode && !exactReplay && (item.Completed || openPractice) && PracticeRecords.CanRecordTyping(score))
             PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 

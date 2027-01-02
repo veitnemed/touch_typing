@@ -33,10 +33,10 @@ internal sealed class ClassicTypingPlan
     internal bool Finished => cycle == cycles.Length - 1 && fragment == cycles[cycle].Length - 1 && Attempt.Finished;
     internal IEnumerable<TypingAttempt> CompletedAttempts => Finished ? completed.Append(Attempt) : completed;
 
-    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false, bool code = false, Func<double> monotonicSeconds = null)
+    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false, bool code = false, Func<double> monotonicSeconds = null, bool userCode = false)
     {
         if (material == null || material.Length is < 1 or > MaxCycles) throw InvalidDraft();
-        var bounds = CycleBounds(wholeLesson, code);
+        var bounds = userCode ? (Min: 1, Max: PythonPractice.MaxLength) : CycleBounds(wholeLesson, code);
         foreach (var segment in material)
         {
             if (segment == null || segment.Length is < 1 or > MaxUnits || (wholeLesson && segment.Length != 1) ||
