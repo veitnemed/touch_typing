@@ -132,6 +132,7 @@ namespace TouchTypingStudio
         public string TypingPracticeLayout;
         public string TypingCodeLibrary;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
+        public int TypingGreenThreshold = 95;
         public string KeyboardProfile = TypingKeyboard.DefaultProfile;
         public string FnMode = "hotkeys";
         public bool RightHandChord = true;

@@ -2589,7 +2589,23 @@ window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
 .arcade-window .progress-practice { margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid @arcade_edge; }
 .arcade-window .progress-keyboard .cap.progress-key-available { border-color: #b7a4c9; }
 .arcade-window .progress-keyboard .cap.progress-key-available:hover { outline: 2px solid #e8d2ff; outline-offset: -2px; }
+.arcade-window .progress-keyboard .cap.progress-key-focus {
+  border-color: #ffe0aa; box-shadow: inset 0 -4px #8a5172, inset 0 0 0 1px #64354e;
+}
 .arcade-window .progress-practice-controls { margin: 0; }
+.arcade-window .progress-legend dropdown > button {
+  background: #282233; color: @arcade_text; border: 1px solid #645275;
+  border-radius: 6px; padding: 3px 9px; min-height: 25px;
+}
+.arcade-window .progress-legend dropdown > button:hover { background: #3b2d50; }
+.arcade-window .progress-practice checkbutton check:checked,
+.arcade-window:not(.reference-light) .progress-page button.reference-primary:not(:disabled) {
+  background: @arcade_violet; color: #271834; border-color: #a389c9;
+}
+.arcade-window:not(.reference-light) .progress-page button.reference-primary:hover:not(:disabled) {
+  background: #e1caff;
+}
+.arcade-window .progress-page button.reference-primary:focus-visible { outline-color: #574275; }
 .arcade-window .studio-settings-card { padding: 13px; }
 .arcade-window .editor-form { padding: 17px; }
 .arcade-window .progress-page .terminal-heading { font-size: 32px; margin-bottom: 5px; }

@@ -13,14 +13,18 @@ internal sealed partial class PracticeService
     private TypingInputOutcome? RecordTypingInput(TypingInputOutcome? outcome)
     {
         if (outcome is { ScoreKey: { } key } result)
-            typingAccuracy.Record(TrainingProgress.Locale(key.Layout), key.PhysicalName,
+            typingAccuracy.Record(review?.Run.AttemptId ?? mixedTyping?.AttemptId ?? typing.AttemptId,
+                TrainingProgress.Locale(key.Layout), key.PhysicalName,
                 key.IsShifted ? "symbols" : "base", result.Kind != TypingInputKind.Miss);
         return outcome;
     }
 
     private void FlushTypingKeyAccuracyAtBoundary(string command)
     {
-        if (command is "typing-result" or "typing-stop" or "typing-pause" or "typing-suspend" or "typing-discard")
+        // A new attempt can replace a short run before the timer fires, without
+        // an explicit stop. Persist only new strokes, never a draft's totals.
+        if (command is "typing-result" or "typing-stop" or "typing-pause" or "typing-suspend" or "typing-discard"
+            or "typing-start" or "typing-continue" or "typing-review-start" or "typing-key-review-start")
             typingAccuracy.Flush();
     }
 
@@ -30,11 +34,11 @@ internal sealed partial class PracticeService
         if (typingAccuracy.Error is { } error) Console.Error.WriteLine(error);
     }
 
-    private object ReadTypingKeyAccuracy(string language, string layer, bool includeHistory, bool byTarget)
+    private object ReadTypingKeyAccuracy(string language, string layer, bool includeHistory, bool byTarget, bool focus)
     {
         if (language is not ("RU" or "EN")) throw new ArgumentException("Выберите раскладку RU или EN.");
         if (layer is not ("" or "base" or "symbols")) throw new ArgumentException("Выберите слой «Основа» или «Символы».");
-        var measured = typingAccuracy.Read(language, layer, byTarget);
+        var measured = typingAccuracy.Read(language, layer, byTarget, focus);
         if (!includeHistory || layer.Length == 0 || measured.Count != 0) return measured;
 
         // Older profiles recorded the expected symbol on mistakes but not how

@@ -5225,6 +5225,7 @@ class Studio(Gtk.Application):
                                                        self.start_key_review, self.progress_choices,
                                                        self.progress_words_only)
         progress = self.typing_progress_view
+        progress.view_signals.connect(progress.threshold, "notify::selected", self.change_green_threshold)
         progress.view_signals.connect(progress.words_only, "toggled", self.remember_word_filter)
         controls = add(row(10), switch, layers)
         controls.set_halign(Gtk.Align.CENTER)
@@ -5234,6 +5235,16 @@ class Studio(Gtk.Application):
         # Waiting for the 200 ms clock tick visibly shifted every key.
         self.reflow_page(self.body.get_width() or self.window.get_width(),
                          self.body.get_height() or self.window.get_height())
+
+    def change_green_threshold(self, control, _):
+        progress = self.typing_progress_view
+        value = progress.green_min + control.get_selected()
+        if value == progress.bands[-1]["minimum"]:
+            return
+        updated = self.call("settings", typingGreenThreshold=value)
+        if updated:
+            self.library = updated  # settings returns the last committed profile on a write failure
+        progress.apply_bands(self.library["typing"]["accuracyBands"])
 
     def remember_word_filter(self, control):
         if self.progress_layer == "base":
@@ -5262,7 +5273,7 @@ class Studio(Gtk.Application):
                 choice.remove_css_class("selected")
             set_pressed(choice, selected)
         stats = self.call("typing-key-accuracy", layout=self.progress_language, layer=self.progress_layer,
-                          includeHistory=True, byTarget=True) if self.ensure_menu_engine() else None
+                          includeHistory=True, byTarget=True, focus=True) if self.ensure_menu_engine() else None
         if stats is not None and not self.engine.storage_error:
             self.message()
         check = self.typing_progress_view.words_only

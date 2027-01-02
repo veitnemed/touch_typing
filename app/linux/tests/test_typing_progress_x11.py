@@ -105,7 +105,8 @@ class TypingProgress(NativeMixed):
         yield from self.landmark("typing-progress-colors")
         self.assert_keyboard_fits()
         assert [item[0] for item in view.suggestions] == ["A", "S", "D"]
-        assert "×31" in view.selection_note.get_label() and not view.chosen()
+        assert "31 из 100" in view.selection_note.get_label() and not view.chosen()
+        assert view.start_button.get_sensitive() and view.start_button.get_label() == "Отработать a, s, d"
         yield from self.chord("Enter")
         assert view.chosen() == {"H"}
         yield from self.chord("Shift+Tab")
@@ -120,7 +121,29 @@ class TypingProgress(NativeMixed):
             view.toggle_key(key)
         assert view.guide.board.grab_focus()
 
+        # Old accumulated data can all be green. Frequent letters should not
+        # crowd out the three recurring problems with higher relative error.
+        green = {letter: dict(attempts=100, correct=100) for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+        for letter, n, m in (("A", 10000, 60), ("E", 5000, 50), ("S", 300, 12), ("D", 200, 9), ("V", 500, 25)):
+            green[letter] = dict(attempts=n, correct=n-m)
         view.select_key(None)
+        view.paint("EN", green)
+        assert all(view.keys[k][0].has_css_class("accuracy-strong") for k in green)
+        assert [k for k, _, _ in view.suggestions] == list("VDS")
+        assert view.start_button.get_label() == "Отработать v, d, s"
+        assert all(view.keys[k][0].has_css_class("progress-key-focus") for k in "VDS")
+        yield from self.landmark("typing-progress-all-green")
+        self.assert_keyboard_fits()
+        view.threshold.set_selected(100 - view.green_min)
+        assert view.band_labels["steady"].get_label() == "85–99%"
+        assert all(view.keys[k][0].has_css_class("accuracy-steady") for k in "AESDV")
+        assert view.keys["B"][0].has_css_class("accuracy-strong")
+        assert [k for k, _, _ in view.suggestions] == list("VDS")
+        yield from self.landmark("typing-progress-strict")
+        self.assert_keyboard_fits()
+        view.threshold.set_selected(95 - view.green_min)
+        assert view.band_labels["steady"].get_label() == "85–94%"
+        assert all(view.keys[k][0].has_css_class("accuracy-strong") for k in green)
         view.paint("EN", None)
         assert not view.add_mistakes.get_visible() and not view.suggestions
         assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
@@ -211,6 +234,36 @@ class TypingProgress(NativeMixed):
         assert returned.words_only.get_active() and returned.start_button.get_sensitive()
         yield from self.landmark("typing-progress-return")
         self.assert_keyboard_fits()
+        returned.toggle_key("A")
+        # A real error in an abandoned exercise is immediately available from
+        # the map, even though the workout did not qualify for a result.
+        self.library = self.call("settings", typingErrorPauseSeconds=0)
+        yield from self.choose("English", layout="EN")
+        yield from self.type_guided_character()
+        while not self.state["after"][0].islower():
+            yield from self.type_guided_character()
+        wrong_target = self.state["key"]
+        yield from self.chord("Z" if wrong_target != "Z" else "X")
+        yield from self.wait_for_typing_reply()
+        assert self.state["errors"] == 1
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.open_progress()
+        self.select_progress_language("EN")
+        view = self.typing_progress_view
+        assert view.suggestions[0][0] == wrong_target and not view.chosen()
+        assert view.accuracy[wrong_target]["recentMisses"] == 1
+        assert view.start_button.get_sensitive()
+        yield from self.landmark("typing-progress-early-exit")
+        assert view.start_button.grab_focus()
+        yield from self.chord("Enter")
+        yield from self.wait_for_typing_reply()
+        assert self.workout == "typing" and self.state["isReview"]
+        assert self.key_review_options["keys"] == [wrong_target]
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.wait_for_typing_reply()
+        assert self.mode == "progress" and not self.typing_progress_view.chosen()
         print("PASS GTK progress menu, standard and MateBook geometry, five colors, RU/EN and recorded input", flush=True)
 
 

@@ -122,7 +122,8 @@ internal sealed partial class TypingRun
             draft = allowContinuation ? header ?? MixedTypingRun.DraftSummary(raw) : null,
             modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
             practiceGroups = TypingCatalogRules.PracticeGroups,
-            accuracyBands = TypingCatalogRules.AccuracyBands,
+            accuracyBands = TypingCatalogRules.AccuracyBands(profile.TypingGreenThreshold),
+            greenMinimum = TypingCatalogRules.MinimumGreen, greenMaximum = TypingCatalogRules.MaximumGreen,
             actionModes = MixedTypingRun.Modes.Where(item => MixedTypingRun.IsListed(item.Key))
                 .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
             exams = TypingExams.Catalog(profile), practicalExams = TypingExams.Catalog(profile, true),
@@ -672,7 +673,11 @@ internal sealed partial class TypingRun
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
         TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence());
-        if (!exactReplay && PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
+        // Open practice has no finish line. For a timed or finite goal, the
+        // legacy maxima must respect the same completion gate as mode cards.
+        bool openPractice = CycleCount == 0 && timeLimit == 0;
+        if (!exactReplay && (item.Completed || openPractice) && PracticeRecords.CanRecordTyping(score))
+            PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 
     internal void Saved() => saved = true;

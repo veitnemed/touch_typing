@@ -20,7 +20,11 @@ internal sealed class TypingAccuracyStore : IDisposable
         RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false
     };
-    private sealed record Payload(int Version, TypingAccuracyEntry[] Keys);
+    // Only counters per expected key, never the typed text or its order.
+    private sealed record Counts(long Attempts, long Correct);
+    private sealed record Session(string Id, string Layout, string Layer, Dictionary<string, Counts> Keys);
+    private sealed record Payload(int Version, TypingAccuracyEntry[] Keys, Session[] Recent = null);
+    private const int Window = 10;
 
     private readonly string path;
     private readonly Mutex gate;
@@ -46,26 +50,63 @@ internal sealed class TypingAccuracyStore : IDisposable
         if (legacy.Length != 0) Access([]);
     }
 
-    internal void Add(IEnumerable<TypingAccuracyEntry> batch) => Access(batch);
+    internal void Add(IEnumerable<(string Session, TypingAccuracyEntry Row)> batch) => Access(batch);
 
-    internal Dictionary<string, object> Read(string layout, string layer, bool byTarget = false) => Access([])
-        .Where(row => row.Layout == layout && (layer.Length == 0 || row.Layer == layer || layer == "base" && row.Layer == null))
-        // Misses already use the target digit. Merge successful keypad strikes
-        // only for the target view, keeping raw physical records intact.
-        .GroupBy(row => byTarget && row.Key.Length == 7 && row.Key.StartsWith("NumPad", StringComparison.Ordinal)
-            && char.IsAsciiDigit(row.Key[6]) ? row.Key[6..] : row.Key, StringComparer.Ordinal)
-        .ToDictionary(group => group.Key, group => Sample(group, layer), StringComparer.Ordinal);
+    private static string Target(string key) => key.Length == 7 && key.StartsWith("NumPad", StringComparison.Ordinal)
+        && char.IsAsciiDigit(key[6]) ? key[6..] : key;
 
-    private static object Sample(IEnumerable<TypingAccuracyEntry> rows, string layer)
+    internal Dictionary<string, object> Read(string layout, string layer, bool byTarget = false, bool focus = false)
+    {
+        var snapshot = Access([]);
+        var sessions = focus && byTarget && layer.Length != 0
+            ? snapshot.Recent.Where(r => r.Layout == layout && r.Layer == layer).ToArray() : null;
+        return snapshot.Keys
+            .Where(row => row.Layout == layout && (layer.Length == 0 || row.Layer == layer || layer == "base" && row.Layer == null))
+            .GroupBy(row => byTarget ? Target(row.Key) : row.Key, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => Sample(group, layer, sessions), StringComparer.Ordinal);
+    }
+
+    internal sealed record PracticeSample(long Correct, long Attempts, long LegacyCorrect, long LegacyAttempts,
+        int RecentSessions, long RecentAttempts, long RecentMisses)
+    {
+        // Smooth small samples. A lone miss on a new key should not outweigh
+        // several recurring misses, and common letters get no bonus for volume.
+        internal decimal Priority(bool recent) => recent ? RecentMisses / (RecentAttempts + 40m)
+            : (Attempts - Correct) / (Attempts + 40m);
+        public decimal FocusScore => Priority(RecentMisses > 0);
+    }
+
+    private static object Sample(IGrouping<string, TypingAccuracyEntry> rows, string layer, Session[] sessions)
     {
         if (layer.Length == 0) return new { Correct = rows.Sum(row => row.Correct), Attempts = rows.Sum(row => row.Attempts) };
         var known = rows.Where(row => row.Layer == layer);
         var legacy = rows.Where(row => row.Layer == null);
-        return new { Correct = known.Sum(row => row.Correct), Attempts = known.Sum(row => row.Attempts),
-            LegacyCorrect = legacy.Sum(row => row.Correct), LegacyAttempts = legacy.Sum(row => row.Attempts) };
+        long correct = known.Sum(row => row.Correct), attempts = known.Sum(row => row.Attempts);
+        long oldCorrect = legacy.Sum(row => row.Correct), oldAttempts = legacy.Sum(row => row.Attempts);
+        if (sessions == null) return new { Correct = correct, Attempts = attempts, LegacyCorrect = oldCorrect, LegacyAttempts = oldAttempts };
+        var recent = sessions.Where(s => s.Keys.ContainsKey(rows.Key)).Select(s => s.Keys[rows.Key]);
+        return new PracticeSample(correct, attempts, oldCorrect, oldAttempts, sessions.Length,
+            recent.Sum(r => r.Attempts), recent.Sum(r => r.Attempts - r.Correct));
     }
 
-    private TypingAccuracyEntry[] Access(IEnumerable<TypingAccuracyEntry> batch)
+    private static void UpdateRecent(List<Session> recent, string id, TypingAccuracyEntry entry)
+    {
+        var session = recent.Find(s => s.Id == id && s.Layout == entry.Layout && s.Layer == entry.Layer);
+        if (session != null) recent.Remove(session);
+        else
+        {
+            session = new Session(id, entry.Layout, entry.Layer, new(StringComparer.Ordinal));
+            var sameMap = recent.Where(s => s.Layout == entry.Layout && s.Layer == entry.Layer);
+            if (sameMap.Count() >= Window) recent.Remove(sameMap.First());
+        }
+        recent.Add(session);
+        string target = Target(entry.Key);
+        var old = session.Keys.GetValueOrDefault(target);
+        session.Keys[target] = new Counts(checked((old?.Attempts ?? 0) + entry.Attempts),
+            checked((old?.Correct ?? 0) + entry.Correct));
+    }
+
+    private Payload Access(IEnumerable<(string Session, TypingAccuracyEntry Row)> batch)
     {
         bool acquired = false;
         try
@@ -75,6 +116,7 @@ internal sealed class TypingAccuracyStore : IDisposable
             if (!acquired) throw new IOException("Хранилище точности клавиш занято.");
 
             var totals = new Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry>();
+            var recent = new List<Session>();
             bool exists = false;
             using (var stream = OpenExisting())
             {
@@ -85,6 +127,17 @@ internal sealed class TypingAccuracyStore : IDisposable
                     if (payload?.Version != Version || payload.Keys is null)
                         throw new InvalidDataException("Версия файла точности клавиш не поддерживается.");
                     foreach (var row in payload.Keys) Merge(totals, row);
+                    foreach (var item in payload.Recent ?? [])
+                    {
+                        if (item == null || !Guid.TryParseExact(item.Id, "N", out _) ||
+                            item.Layer is not ("base" or "symbols") || item.Layout is not ("RU" or "EN") ||
+                            item.Keys == null || item.Keys.Any(k => k.Key.Length is 0 or > 64 || k.Value == null ||
+                                k.Value.Attempts < 1 || k.Value.Correct < 0 || k.Value.Correct > k.Value.Attempts) ||
+                            recent.Any(s => s.Layout == item.Layout && s.Layer == item.Layer && s.Id == item.Id) ||
+                            recent.Count(s => s.Layout == item.Layout && s.Layer == item.Layer) >= Window)
+                            throw new InvalidDataException("Повреждена статистика недавних занятий.");
+                        recent.Add(item);
+                    }
                 }
             }
 
@@ -95,14 +148,26 @@ internal sealed class TypingAccuracyStore : IDisposable
             }
 
             bool changed = !exists && totals.Count > 0;
-            foreach (var row in batch)
+            foreach (var (id, row) in batch)
             {
                 Merge(totals, row);
+                UpdateRecent(recent, id, row);
                 changed = true;
             }
 
-            var rows = totals.Values.ToArray();
-            if (changed) Save(rows);
+            var rows = new Payload(Version, totals.Values.ToArray(), recent.ToArray());
+            if (changed)
+            {
+                // Insertion order could disclose the first few letters of a short run.
+                foreach (var session in recent)
+                {
+                    var ordered = session.Keys.OrderBy(k => k.Key, StringComparer.Ordinal).ToArray();
+                    session.Keys.Clear();
+                    foreach (var pair in ordered) session.Keys.Add(pair.Key, pair.Value);
+                }
+                Save(rows with { Keys = rows.Keys.OrderBy(r => r.Layout, StringComparer.Ordinal)
+                    .ThenBy(r => r.Layer, StringComparer.Ordinal).ThenBy(r => r.Key, StringComparer.Ordinal).ToArray() });
+            }
             return rows;
         }
         finally
@@ -131,7 +196,7 @@ internal sealed class TypingAccuracyStore : IDisposable
             : row;
     }
 
-    private void Save(TypingAccuracyEntry[] values)
+    private void Save(Payload values)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".writing";
@@ -139,7 +204,7 @@ internal sealed class TypingAccuracyStore : IDisposable
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, new Payload(Version, values), Json);
+                JsonSerializer.Serialize(stream, values, Json);
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, path, overwrite: true);

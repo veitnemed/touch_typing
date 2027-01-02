@@ -305,18 +305,28 @@ class LessonGuide(Gtk.Box):
 
 
 def frequent_mistakes(accuracy, target, words_only):
-    """At most three reviewable keys, ranked by misses in this layer only."""
+    """Filter first, so symbol errors cannot hide a word drill."""
     ranked = []
     for key, sample in (accuracy or {}).items():
-        attempts, correct = sample.get("attempts", 0), sample.get("correct", 0)
-        misses = sample.get("historyMisses", 0) if not attempts else attempts - correct
-        if correct < 0 or misses <= 0:
-            continue
         value = target(key)
         if not value or words_only and not value.isalpha():
             continue
-        ranked.append((-misses, attempts, key, "Пробел" if value == " " else value))
-    return [(key, caption, -negative) for negative, _, key, caption in sorted(ranked)[:3]]
+        recent = sample.get("recentMisses", 0) > 0
+        attempts = sample.get("recentAttempts" if recent else "attempts", 0)
+        misses = (sample["recentMisses"] if recent else attempts - sample.get("correct", 0)
+                  if attempts else sample.get("historyMisses", 0))
+        if misses <= 0 or attempts and misses > attempts:
+            continue
+        score = sample.get("focusScore", misses / (attempts + 40))
+        ranked.append((not recent, -score, -misses, attempts, key, "Пробел" if value == " " else value))
+    ranked.sort()
+    return [(key, caption, -negative) for older, _, negative, _, key, caption in ranked[:3]
+            if older == ranked[0][0]]
+
+
+def session_span(count):
+    return ("за последнее занятие" if count == 1 else f"за {count} занятия" if 2 <= count <= 4
+            else f"за {count} занятий" if count else "за всё время")
 
 
 class TypingProgressView(Gtk.Box):
@@ -354,10 +364,21 @@ class TypingProgressView(Gtk.Box):
         board.add_controller(keyboard)
         self.legend = legend = row(15, "progress-legend")
         legend.set_halign(Gtk.Align.CENTER)
+        self.band_labels = {}
         for band in self.bands:
             marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + band["id"])
             marker.set_valign(Gtk.Align.CENTER)
-            legend.append(add(row(6), marker, text(band["title"])))
+            if band["id"] == "strong":
+                self.green_min = profile["typing"]["greenMinimum"]
+                values = range(self.green_min, profile["typing"]["greenMaximum"] + 1)
+                self.threshold = Gtk.DropDown.new_from_strings([f"от {v}%" if v < 100 else "100%" for v in values])
+                self.threshold.set_selected(band["minimum"] - self.green_min)
+                self.threshold.set_tooltip_text("Порог зелёного цвета для всех раскладок")
+                bind_name(self.threshold, "Порог зелёного цвета")
+                legend.append(add(row(6), marker, self.threshold))
+            else:
+                label = self.band_labels[band["id"]] = text(band["title"])
+                legend.append(add(row(6), marker, label))
         practice = box(Gtk.Orientation.VERTICAL, 8, "progress-practice")
         self.heading = text("Работа над ошибками", "progress-practice-heading")
         self.heading.set_xalign(.5)
@@ -376,6 +397,14 @@ class TypingProgressView(Gtk.Box):
         add(controls, self.heading, self.words_only, self.add_mistakes, self.start_button)
         add(practice, controls, self.selection_note)
         add(self, practice, self.guide, self.details, legend)
+
+    def apply_bands(self, bands):
+        self.bands = bands
+        for band in bands:
+            if band["id"] in self.band_labels:
+                self.band_labels[band["id"]].set_label(band["title"])
+        self.threshold.set_selected(bands[-1]["minimum"] - self.green_min)
+        self.paint(self.layout, self.accuracy, self.layer)
 
     def chosen(self):
         return self.selected_keys.setdefault((self.layout, self.layer), set())
@@ -401,24 +430,36 @@ class TypingProgressView(Gtk.Box):
         words = self.words_only.get_active()
         self.suggestions = frequent_mistakes(self.accuracy, self.target, words)
         self.history_only = any(record.get("historyMisses") for record in (self.accuracy or {}).values())
-        heading = "Ошибки из истории" if self.history_only else "Частые ошибки"
+        suggested = [key for key, _, _ in self.suggestions]
+        recent = any(self.accuracy[key].get("recentMisses") for key in suggested)
+        sessions = self.accuracy[suggested[0]]["recentSessions"] if recent else 0
+        heading = "Ошибки из истории" if self.history_only else "Частые ошибки " + session_span(sessions)
         self.heading.set_visible(not self.suggestions)
-        self.add_mistakes.set_visible(bool(self.suggestions))
-        summary = "  ·  ".join(f"{caption} ×{misses}" for _, caption, misses in self.suggestions)
+        self.add_mistakes.set_visible(bool(suggested and (selected or self.history_only)))
+        names = ", ".join(caption for _, caption, _ in self.suggestions)
+        counts = "recentAttempts" if recent else "attempts"
+        summary = "   ·   ".join(f"{caption} ×{misses}" if self.history_only else
+                               f"{caption}  {misses} из {self.accuracy[key][counts]}"
+                               for key, caption, misses in self.suggestions)
         if self.suggestions:
-            names = ", ".join(caption for _, caption, _ in self.suggestions)
             self.add_mistakes.set_label("Добавить " + names)
-            self.add_mistakes.set_sensitive(any(key not in selected for key, _, _ in self.suggestions))
+            self.add_mistakes.set_sensitive(any(key not in selected for key in suggested))
             self.add_mistakes.set_tooltip_text(heading + " — " + summary)
             bind_name(self.add_mistakes, "Добавить клавиши. " + heading + ". " + summary)
         invalid_words = words and any(not self.target(key).isalpha() for key in selected)
-        self.start_button.set_sensitive(bool(self.start_review and selected and not invalid_words))
+        auto = not selected and suggested and not self.history_only
+        self.start_button.set_label("Отработать " + names if auto else "Начать тренировку")
+        self.start_button.set_sensitive(bool(self.start_review and (selected or auto) and not invalid_words))
         note = ("Для режима слов выберите только буквы" if invalid_words else
                 f"Выбрано клавиш: {len(selected)} · нажмите ещё раз, чтобы убрать" if selected else
-                heading + "  ·  " + summary + "     Стрелки и пробел для выбора" if summary else
-                "Выберите клавиши на схеме · используйте также стрелки и пробел")
+                heading + "   ·   " + summary if summary else
+                "Выберите клавиши на схеме · стрелки и пробел")
         self.selection_note.set_label(note)
         for key, (cell, _) in self.keys.items():
+            if auto and key in suggested:
+                cell.add_css_class("progress-key-focus")
+            else:
+                cell.remove_css_class("progress-key-focus")
             if self.target(key):
                 cell.add_css_class("progress-key-available")
             else:
@@ -430,7 +471,8 @@ class TypingProgressView(Gtk.Box):
 
     def begin_review(self):
         if self.start_review and self.start_button.get_sensitive():
-            self.start_review(self.layout, self.layer, sorted(self.chosen()), self.words_only.get_active())
+            keys = sorted(self.chosen()) or [key for key, _, _ in self.suggestions]
+            self.start_review(self.layout, self.layer, keys, self.words_only.get_active())
 
     def band(self, percent):
         value = -1 if percent is None else percent
@@ -490,7 +532,7 @@ class TypingProgressView(Gtk.Box):
         elif self.history_only:
             self.details.set_label("В истории есть ошибки. Точность по клавишам появится после новых нажатий.")
         else:
-            self.details.set_label("Число под знаком — попытки. Цвет от 10 попыток. Цифры включают NumPad." if self.accuracy else
+            self.details.set_label("Цвет и число на клавише — за всё время. Выбрать вручную можно стрелками и пробелом." if self.accuracy else
                                    "Точность появится после первых нажатий в разделе «Печать». Клавиши уже можно выбрать для тренировки.")
         bind_name(self.guide.board, "Клавиатура · " + self.details.get_label())
 
@@ -522,6 +564,9 @@ class TypingProgressView(Gtk.Box):
             label = f"{caption} · {detail}"
             if sample.get("historyMisses"):
                 label = f"{caption} · ошибок в истории: {sample['historyMisses']} · точность неизвестна"
+            if sample.get("recentAttempts"):
+                label += (f" · {session_span(sample['recentSessions'])} "
+                          f"{sample['recentAttempts'] - sample['recentMisses']} из {sample['recentAttempts']} верно")
             if sample.get("legacyAttempts"):
                 label += f" · до обновления {sample['legacyCorrect']} из {sample['legacyAttempts']}"
             cell.set_tooltip_text(label)

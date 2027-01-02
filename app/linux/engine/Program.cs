@@ -540,7 +540,7 @@ internal sealed partial class PracticeService
                 FinishTyping();
                 if (StorageError is { } stopError) throw new InvalidOperationException(stopError);
                 break;
-            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"), Text(message, "layer"), Flag(message, "includeHistory"), Flag(message, "byTarget"));
+            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"), Text(message, "layer"), Flag(message, "includeHistory"), Flag(message, "byTarget"), Flag(message, "focus"));
             case "typing-records":
                 return TypingModeRecords.ForCards(profile, Number(message, "level"),
                     Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),
@@ -854,6 +854,14 @@ internal sealed partial class PracticeService
                 (practiceLayout = requestedPracticeLayout.GetString()) is not ("RU" or "EN"))
                 throw new ArgumentException("Выберите раскладку практики: RU или EN.");
         }
+        int? greenThreshold = null;
+        if (message.TryGetProperty("typingGreenThreshold", out var green))
+        {
+            if (green.ValueKind != JsonValueKind.Number || !green.TryGetInt32(out int threshold) ||
+                threshold is < TypingCatalogRules.MinimumGreen or > TypingCatalogRules.MaximumGreen)
+                throw new ArgumentException("Выберите целый порог зелёного цвета от 90 до 100%.");
+            greenThreshold = threshold;
+        }
         int? errorPauseSeconds = null;
         string codeLibrary = RequestedCodeLibrary(message, "typingCodeLibrary");
         if (message.TryGetProperty("typingErrorPauseSeconds", out var pause))
@@ -895,6 +903,7 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("typingSounds", out var typingSounds)) current.TypingSounds = typingSounds.GetBoolean();
             if (message.TryGetProperty("typingPaint", out var typingPaint)) current.TypingPaint = typingPaint.GetBoolean();
             if (message.TryGetProperty("typingCodeSplash", out var codeSplash)) current.TypingCodeSplash = codeSplash.GetBoolean();
+            if (greenThreshold.HasValue) current.TypingGreenThreshold = greenThreshold.Value;
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
             if (message.TryGetProperty("restrictMouseMinimize", out var minimize)) current.RestrictMouseMinimize = minimize.GetBoolean();

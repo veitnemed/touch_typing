@@ -66,7 +66,7 @@ internal sealed partial class PracticeService
             throw new InvalidOperationException("Для этой работы над ошибками требуется захват системных клавиш.");
     }
 
-    private static ReviewMiss[] SelectedReviewKeys(JsonElement message)
+    private ReviewMiss[] SelectedReviewKeys(JsonElement message)
     {
         string language = Text(message, "layout"), layer = Text(message, "layer");
         if (language is not ("RU" or "EN") || layer is not ("base" or "symbols"))
@@ -91,7 +91,28 @@ internal sealed partial class PracticeService
                 throw new ArgumentException("Для упражнения «Только слова» выберите буквы.");
             targets.Add(wordsOnly ? char.ToLowerInvariant(value[0]) : value[0]);
         }
-        return targets.Order().Select(c => new ReviewMiss("text", c.ToString(), language, 1)).ToArray();
+        // Preserve the user's selection even when the statistics file cannot be read.
+        // The deck builder covers every target, then scales repetition by sqrt(weight).
+        var scores = new Dictionary<char, decimal>();
+        if (targets.Count > 1)
+        {
+            try
+            {
+                var map = typingAccuracy.Read(language, layer, byTarget: true, focus: true);
+                var samples = targets.ToDictionary(c => c, c =>
+                    map.GetValueOrDefault(TypingKeyboard.Hint(c, layout).PhysicalName) as TypingAccuracyStore.PracticeSample);
+                bool recent = samples.Values.Any(s => s?.RecentMisses > 0);
+                foreach (var (c, sample) in samples)
+                    scores[c] = sample?.Priority(recent) ?? 0;
+            }
+            catch (InvalidOperationException) when (typingAccuracy.Error != null) { }
+        }
+        decimal peak = scores.Values.DefaultIfEmpty().Max();
+        return targets.Order().Select(c =>
+        {
+            decimal fraction = peak > 0 ? scores.GetValueOrDefault(c) / peak : 0;
+            return new ReviewMiss("text", c.ToString(), language, 1 + (long)Math.Round(8 * fraction * fraction));
+        }).ToArray();
     }
 
     private void LeaveRunForReview()

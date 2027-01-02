@@ -178,11 +178,20 @@ internal static class TypingReviewLedger
     private static void OfferFocusRound(StudioProfile p, TypingReviewTicket t, ReviewDeck deck, ReviewMiss[] recent,
         IEnumerable<TypingLatencyObservation> reviewTiming)
     {
+        // Map drills must keep the promised targets. An incidental miss in
+        // a surrounding word must not displace the chosen letter in round two.
+        var requested = TypingReviewPlan.Load<ReviewMiss[]>(t.Weights);
+        if (IsSelectedMode(t.SourceMode))
+        {
+            var keys = requested.Select(m => (m.Kind, m.Value, m.Layout)).ToHashSet();
+            recent = recent.Where(m => keys.Contains((m.Kind, m.Value, m.Layout))).ToArray();
+            reviewTiming = (reviewTiming ?? []).Where(item => item.Value != null &&
+                item.Value.All(c => keys.Contains(("text", c.ToString(), item.Layout))));
+        }
         var timing = ReadTiming(t.TimingEvidence).Concat((reviewTiming ?? []).Where(TypingReviewPlan.ValidTiming))
             .GroupBy(item => (item.Kind, item.Value, item.Layout))
             .Select(group => group.OrderByDescending(item => item.MedianMs).First()).Take(20).ToArray();
-        var original = TypingReviewPlan.Load<ReviewMiss[]>(t.Weights)
-            .Concat(TypingReviewPlan.TrainingObservations(timing)).ToArray();
+        var original = requested.Concat(TypingReviewPlan.TrainingObservations(timing)).ToArray();
         var practiced = deck.Units.Select(a => (a.Kind, a.Value, a.Layout)).ToHashSet();
         var pool = original.Concat(recent).Where(m => practiced.Contains((m.Kind, m.Value, m.Layout)))
             .GroupBy(m => (m.Kind, m.Value)).Select(g => new {
@@ -209,7 +218,7 @@ internal static class TypingReviewLedger
         // Practising a boundary still needs real material on either side of Space.
         foreach (var layout in chosen.Where(m => m.Kind == "text" && m.Value == " ").Select(m => m.Layout).Distinct().ToArray())
         {
-            if (chosen.Any(m => m.Layout == layout && (m.Kind != "text" || m.Value != " "))) continue;
+            if (IsSelectedMode(t.SourceMode) || chosen.Any(m => m.Layout == layout && (m.Kind != "text" || m.Value != " "))) continue;
             var context = deck.Units.FirstOrDefault(a => a.Layout == layout && (a.Command || a.Value != " "));
             if (context != null) chosen.Add(new ReviewMiss(context.Kind, context.Value, layout, 1));
         }

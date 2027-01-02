@@ -83,6 +83,13 @@ namespace TouchTypingStudio
             }, StopSystemTypingCapture);
         }
 
+        private static readonly Brush FocusEdge = Ui.Brush("#8A5172");
+        private static string SessionSpan(int count)
+        {
+            return count == 1 ? "за последнее занятие" : count > 1 && count <= 4 ? "за " + count + " занятия" :
+                count > 0 ? "за " + count + " занятий" : "за всё время";
+        }
+
         private FrameworkElement BuildKeyProgress()
         {
             var root = Stack();
@@ -121,6 +128,14 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(details, "TypingProgressDetails");
             AutomationProperties.SetLiveSetting(details, AutomationLiveSetting.Polite);
             content.Children.Add(details);
+            int greenMin = library.D("typing").I("greenMinimum");
+            int greenMax = library.D("typing").I("greenMaximum");
+            var threshold = LiveSelect("Порог зелёного цвета", "TypingProgressThreshold",
+                Enumerable.Range(greenMin, greenMax - greenMin + 1).Select(v => v == 100 ? "100%" : "от " + v + "%").ToArray(),
+                library.D("typing").Items("accuracyBands").Last().I("minimum") - greenMin);
+            threshold.Width = 110;
+            threshold.ToolTip = "Порог зелёного цвета для всех раскладок";
+            var yellow = ReferenceLabel(palette.Title(3), 13, ReferenceMuted, false);
             var legend = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
             AutomationProperties.SetName(legend, "Шкала точности клавиш");
             for (int band = 0; band < palette.Count; band++)
@@ -130,7 +145,8 @@ namespace TouchTypingStudio
                 item.Children.Add(new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3),
                     BorderThickness = new Thickness(1), BorderBrush = KeyAccuracyMap.Edges[band],
                     Background = KeyAccuracyMap.Faces[band], Margin = new Thickness(0, 0, 5, 0) });
-                item.Children.Add(ReferenceLabel(palette.Title(band), 13, ReferenceMuted, false));
+                if (band == 4) item.Children.Add(threshold);
+                else item.Children.Add(band == 3 ? yellow : ReferenceLabel(palette.Title(band), 13, ReferenceMuted, false));
                 legend.Children.Add(item);
             }
             content.Children.Add(legend);
@@ -189,22 +205,33 @@ namespace TouchTypingStudio
                 selected.RemoveWhere(key => !buttons.ContainsKey(key) || target(key).Length != 1);
                 if (progressLayer == "base") progressWordsOnly = wordsOnly.IsChecked == true;
                 bool invalid = wordsOnly.IsChecked == true && selected.Any(key => !char.IsLetter(target(key)[0]));
-                startReview.IsEnabled = selected.Count > 0 && !invalid;
-                var ranked = (from key in buttons.Keys
+                var candidates = (from key in buttons.Keys
                               let sample = board.Accuracy.D(key)
-                              let attempts = sample.N("attempts")
-                              let correct = sample.N("correct")
-                              let misses = attempts > 0 ? attempts - correct : sample.N("historyMisses")
-                              where correct >= 0 && misses > 0
+                              let fresh = sample.N("recentMisses") > 0
+                              let attempts = sample.N(fresh ? "recentAttempts" : "attempts")
+                              let misses = fresh ? sample.N("recentMisses") :
+                                  attempts > 0 ? attempts - sample.N("correct") : sample.N("historyMisses")
+                              where misses > 0 && (attempts == 0 || misses <= attempts)
                               let value = target(key)
                               where value.Length == 1 && (wordsOnly.IsChecked != true || char.IsLetter(value[0]))
-                              select new { Key = key, Name = value == " " ? "Пробел" : value, Misses = misses, Attempts = attempts })
-                    .OrderByDescending(item => item.Misses).ThenBy(item => item.Attempts)
+                              select new { Key = key, Name = value == " " ? "Пробел" : value, Misses = misses, Attempts = attempts,
+                                  Fresh = fresh, Score = sample.N("focusScore", misses / (attempts + 40)) }).ToArray();
+                bool recent = candidates.Any(item => item.Fresh);
+                var ranked = candidates.Where(item => item.Fresh == recent)
+                    .OrderByDescending(item => item.Score).ThenByDescending(item => item.Misses).ThenBy(item => item.Attempts)
                     .ThenBy(item => item.Key, StringComparer.Ordinal).Take(3).ToArray();
                 suggestions = ranked.Select(item => item.Key).ToArray();
-                string heading = ranked.Any(item => item.Attempts == 0) ? "Ошибки из истории" : "Частые ошибки";
-                string summary = string.Join("  ·  ", ranked.Select(item => item.Name + " ×" + item.Misses));
-                addMistakes.Visibility = ranked.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                bool legacy = ranked.Any(item => item.Attempts == 0);
+                string heading = legacy ? "Ошибки из истории" : "Частые ошибки " +
+                    SessionSpan(recent ? board.Accuracy.D(suggestions[0]).I("recentSessions") : 0);
+                string summary = string.Join("  ·  ", ranked.Select(item => item.Name +
+                    (legacy ? " ×" + item.Misses : "  " + item.Misses + " из " + item.Attempts)));
+                bool auto = selected.Count == 0 && ranked.Length > 0 && !legacy;
+                string names = string.Join(", ", ranked.Select(item => item.Name));
+                startReview.IsEnabled = (auto || selected.Count > 0) && !invalid;
+                ((TextBlock)startReview.Content).Text = auto ? "Отработать " + names : "Начать тренировку";
+                AutomationProperties.SetName(startReview, ((TextBlock)startReview.Content).Text);
+                addMistakes.Visibility = ranked.Length > 0 && !auto ? Visibility.Visible : Visibility.Collapsed;
                 addMistakes.IsEnabled = suggestions.Any(key => !selected.Contains(key));
                 if (ranked.Length > 0)
                 {
@@ -218,8 +245,9 @@ namespace TouchTypingStudio
                 foreach (var item in buttons)
                 {
                     bool marked = selected.Contains(item.Key);
-                    item.Value.BorderThickness = marked ? new Thickness(2) : new Thickness(0);
-                    item.Value.BorderBrush = marked ? ReferenceText : Brushes.Transparent;
+                    bool suggested = auto && suggestions.Contains(item.Key);
+                    item.Value.BorderThickness = marked ? new Thickness(2) : suggested ? new Thickness(0, 0, 0, 4) : new Thickness(0);
+                    item.Value.BorderBrush = marked ? ReferenceText : suggested ? FocusEdge : Brushes.Transparent;
                     AutomationProperties.SetItemStatus(item.Value, marked ? "Выбрана для тренировки" : "");
                 }
             };
@@ -235,7 +263,7 @@ namespace TouchTypingStudio
             startReview.Click += delegate
             {
                 if (!startReview.IsEnabled || active || typingSession.Starting || !EnsureMenuEngine()) return;
-                var keys = chosen().OrderBy(key => key, StringComparer.Ordinal).ToArray();
+                var keys = chosen().Count == 0 ? suggestions : chosen().OrderBy(key => key, StringComparer.Ordinal).ToArray();
                 StartProgressReview(progressLanguage, progressLayer, keys, wordsOnly.IsChecked == true);
             };
             Action layoutKeys = delegate
@@ -283,6 +311,9 @@ namespace TouchTypingStudio
                         history = true;
                         description = caption + " · ошибок в истории: " + sample.S("historyMisses") + " · точность неизвестна";
                     }
+                    if (sample.N("recentAttempts") > 0)
+                        description += " · " + SessionSpan(sample.I("recentSessions")) + " " +
+                            (sample.N("recentAttempts") - sample.N("recentMisses")) + " из " + sample.S("recentAttempts") + " верно";
                     if (sample.N("legacyAttempts") > 0)
                         description += " · до обновления " + sample.S("legacyCorrect") + " из " + sample.S("legacyAttempts");
                     AutomationProperties.SetName(button, description);
@@ -310,9 +341,22 @@ namespace TouchTypingStudio
                 wordsOnly.IsChecked = wordsOnly.IsEnabled && progressWordsOnly;
                 foreach (var choice in languages) SetTypingLanguageState(choice.Value, choice.Key == progressLanguage);
                 foreach (var choice in layers) SetTypingLanguageState(choice.Value, choice.Key == progressLayer);
-                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer, "includeHistory", true, "byTarget", true) : Data.Empty;
+                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer, "includeHistory", true, "byTarget", true, "focus", true) : Data.Empty;
                 board.Update(library.Items("keyboard"), language, new Data[0], progressLayer == "symbols" ? new[] { "LShift" } : new string[0], "", true, false, false,
                     library.S("keyboardProfile"), library.S("fnMode"));
+                layoutKeys();
+            };
+            threshold.SelectionChanged += delegate
+            {
+                int value = greenMin + threshold.SelectedIndex;
+                if (threshold.SelectedIndex < 0 || value == library.D("typing").Items("accuracyBands").Last().I("minimum")) return;
+                var updated = Request("settings", "typingGreenThreshold", value);
+                if (updated.Exists) library = updated;
+                var bands = library.D("typing").Items("accuracyBands");
+                threshold.SelectedIndex = bands.Last().I("minimum") - greenMin;
+                board.AccuracyPalette = palette = new KeyAccuracyMap(bands);
+                yellow.Text = palette.Title(3);
+                board.InvalidateVisual();
                 layoutKeys();
             };
             foreach (string language in new[] { "RU", "EN" })

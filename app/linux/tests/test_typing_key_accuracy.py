@@ -107,6 +107,23 @@ class TypingKeyAccuracy(unittest.TestCase):
         scores = self.engine.call("library")["typingHistory"]
         self.assertEqual(sum(row["sourceId"] == "review/" + source_id for row in scores), 1)
 
+    def test_selected_letter_stays_in_focus_after_a_miss_on_a_context_letter(self):
+        state = self.selected(["Z"], wordsOnly=True)
+        missed = False
+        while not state["finished"]:
+            char = state["after"][0]
+            if not missed and char not in "z ":
+                self.key("z")
+                missed = True
+            state = self.key(char)
+        self.assertTrue(missed)
+        for stage in (2, 3):
+            next_id = self.engine.call("typing-result")["state"]["nextReviewId"]
+            state = self.engine.call("typing-review-start", sourceId=next_id, layout="EN")
+            self.assertEqual(state["reviewStage"], stage)
+            text, _ = self.finish_selection(state)
+            self.assertGreaterEqual(text.count("z"), 5, text)
+
     def test_new_context_for_control(self):
         import re
         for lang, key in [("RU", "6"), ("EN", ";")]:
@@ -204,6 +221,8 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.key("9", physicalKey="NumPad9")
         self.assertEqual(self.accuracy(layer="base", byTarget=True),
                          {"8": {"correct": 1, "attempts": 2, "legacyCorrect": 0, "legacyAttempts": 0}})
+        sample = self.accuracy(layer="base", byTarget=True, focus=True)["8"]
+        self.assertEqual((sample["recentSessions"], sample["recentAttempts"], sample["recentMisses"]), (1, 2, 1))
         self.key("8", physicalKey="8")
         self.key("8", physicalKey="NumPad9")  # contradictory hardware detail is ignored
         self.key("8")  # compatibility with clients that only send the symbol

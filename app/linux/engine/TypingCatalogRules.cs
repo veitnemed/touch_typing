@@ -13,12 +13,17 @@ internal static class TypingCatalogRules
         new("navigation", "Печать и навигация", [NavigationPractice.WordsMode, NavigationPractice.FlowMode])
     ];
 
-    internal static readonly Band[] AccuracyBands =
+    internal const int MinimumGreen = 90, MaximumGreen = 100;
+
+    internal static Band[] AccuracyBands(int green) =>
+        BuildBands(green is >= MinimumGreen and <= MaximumGreen ? green : 95);
+
+    private static Band[] BuildBands(int green) =>
     [
         new("untested", "Нет данных", -1),
         new("low", "< 70%", 0),
         new("developing", "70–84%", 70),
-        new("steady", "85–94%", 85),
-        new("strong", "95–100%", 95)
+        new("steady", $"85–{green - 1}%", 85),
+        new("strong", green == 100 ? "100%" : $"{green}–100%", green)
     ];
 }

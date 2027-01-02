@@ -33,12 +33,22 @@ class ProgressSelection(unittest.TestCase):
         self.assertEqual([("D", "d", 2)], frequent_mistakes(history, target, True))
         self.assertEqual([("Space", "Пробел", 5), ("D", "d", 2)], frequent_mistakes(history, target, False))
 
-    def test_misses_then_fewer_attempts_then_physical_key(self):
+    def test_smoothed_miss_rate_then_physical_key(self):
         stats = {key: {"attempts": n, "correct": n - misses} for key, n, misses in
                  (("S", 5, 3), ("A", 5, 3), ("F", 60, 3), ("D", 99, 4), ("H", 2, 2))}
         for order in (stats, dict(reversed(list(stats.items())))):
-            self.assertEqual([("D", "d", 4), ("A", "a", 3), ("S", "s", 3)],
+            self.assertEqual([("A", "a", 3), ("S", "s", 3), ("H", "h", 2)],
                              frequent_mistakes(order, str.lower, True))
+
+    def test_green_keys_favor_recurring_misses_and_shrink_one_offs(self):
+        stats = {key: {"correct": n-m, "attempts": n} for key, n, m in
+                 (("A", 20000, 100), ("S", 400, 12), ("D", 500, 25), ("G", 100, 0), ("H", 20, 1))}
+        self.assertEqual(frequent_mistakes(stats, str.lower, True),
+                         [("D", "d", 25), ("S", "s", 12), ("H", "h", 1)])
+        stats["G"].update(attempts=103, correct=101, recentAttempts=3, recentMisses=2)
+        stats["1"] = dict(attempts=3, correct=0, recentAttempts=3, recentMisses=3)
+        self.assertEqual(frequent_mistakes(stats, str.lower, True), [("G", "g", 2)])
+        self.assertEqual(frequent_mistakes(stats, str.lower, False), [("1", "1", 3), ("G", "g", 2)])
 
     def test_filter_before_ranking_follows_the_current_layout_and_layer(self):
         stats = {key: {"attempts": n, "correct": 0} for key, n in

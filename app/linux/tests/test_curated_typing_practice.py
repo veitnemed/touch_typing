@@ -55,6 +55,21 @@ class CuratedTypingPractice(unittest.TestCase):
         self.assertEqual([(band["id"], band["minimum"]) for band in bands],
                          [("untested", -1), ("low", 0), ("developing", 70), ("steady", 85), ("strong", 95)])
 
+    def test_green_threshold_relabels_adjacent_bands_and_rejects_invalid_updates(self):
+        for n in (90, 99, 100, 95, 98):
+            options = self.engine.call("settings", typingGreenThreshold=n)["typing"]
+            self.assertEqual((90, 100), (options["greenMinimum"], options["greenMaximum"]))
+            bands = options["accuracyBands"]
+            self.assertEqual([b["minimum"] for b in bands], [-1, 0, 70, 85, n])
+            self.assertEqual(bands[-2]["title"], f"85–{n-1}%")
+            self.assertEqual(bands[-1]["title"], "100%" if n == 100 else f"{n}–100%")
+        for value in ("95", 89, 101, None, 94.5, True):
+            with self.assertRaises(EngineError):
+                self.engine.call("settings", typingGreenThreshold=value, typingPracticeLayout="EN")
+        library = self.open().call("library")
+        self.assertEqual(library["typing"]["accuracyBands"][-1]["minimum"], 98)
+        self.assertEqual(library["typingPracticeLayout"], "RU")
+
     def test_practice_layout_is_independent_persisted_and_atomic(self):
         self.assertEqual(self.engine.call("library")["typingPracticeLayout"], "RU")
         self.assertEqual(self.engine.call("configure", layout="EN")["typingPracticeLayout"], "EN")

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 from platform_linux import Engine, EngineError
 
@@ -101,6 +102,112 @@ class TypingAccuracyStorage(unittest.TestCase):
         self.assertEqual(original, engine.call("typing-key-accuracy", layout="EN", layer="base", includeHistory=True))
         self.assertEqual(5, original["A"]["legacyAttempts"])
 
+    @staticmethod
+    def focus(engine, language="EN", layer="base"):
+        return engine.call("typing-key-accuracy", layout=language, layer=layer, byTarget=True, focus=True)
+
+    def test_last_ten_nonempty_exercises_include_early_exits_and_expire_independently(self):
+        engine = self.open()
+        engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        mode = self.make_attempt(engine)
+        engine.call("typing-key", text="z", layout="EN")
+        engine.call("typing-suspend")
+        for i in range(9):
+            engine.call("typing-start", mode=mode, layout="EN")
+            engine.call("typing-key", text="a", layout="EN")
+            engine.call("typing-pause")
+            engine.call("typing-suspend")
+            engine.call("typing-suspend")
+        engine.call("typing-start", mode=mode, layout="EN")
+        engine.call("typing-suspend")  # empty exits must not evict any practice
+        sample = self.focus(self.open())["A"]
+        self.assertEqual((10, 11, 1), tuple(sample[k] for k in ("recentSessions", "recentAttempts", "recentMisses")))
+        self.assertEqual(self.focus(engine, "RU"), {})
+        self.assertEqual(self.focus(engine, layer="symbols"), {})
+        engine.call("typing-start", mode=mode, layout="EN")
+        engine.call("typing-key", text="a", layout="EN")
+        engine.call("typing-discard")
+        sample = self.focus(engine)["A"]
+        self.assertEqual((10, 10, 0, 12, 11), tuple(sample[k] for k in
+                         ("recentSessions", "recentAttempts", "recentMisses", "attempts", "correct")))
+        self.assertEqual(engine.call("library")["typingHistory"], [])
+
+    def test_pre_window_counters_rank_green_keys_by_rate_then_react_to_a_short_run(self):
+        keys = [dict(layout="EN", layer="base", key=key, attempts=n, correct=n-m)
+                for key, n, m in (("A", 20000, 100), ("S", 400, 12), ("D", 500, 25), ("G", 100, 0))]
+        self.sidecar.write_text(json.dumps(dict(version=1, keys=keys)))
+        engine = self.open()
+        engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        before = self.focus(engine)
+        self.assertTrue(all(k["correct"] / k["attempts"] >= .95 for k in before.values()))
+        self.assertTrue(before["D"]["focusScore"] > before["S"]["focusScore"] > before["A"]["focusScore"] > 0)
+        self.assertEqual(before["G"]["focusScore"], 0)
+        self.assertTrue(all(k["recentSessions"] == 0 for k in before.values()))
+        self.make_attempt(engine)
+        engine.call("typing-key", text="s", layout="EN")
+        engine.call("typing-suspend")
+        after = self.focus(self.open())
+        self.assertEqual((1, 2, 1), tuple(after["A"][k] for k in ("recentSessions", "recentAttempts", "recentMisses")))
+        self.assertEqual(after["S"]["recentMisses"], 0)
+        self.assertEqual(after["A"]["attempts"], 20002)
+
+    def test_replacing_an_attempt_flushes_even_a_single_stroke_for_other_windows(self):
+        writer, reader = self.open(), self.open()
+        writer.call("configure", layout="EN", platform="windows", freshAttempts=True)
+        mode = self.make_attempt(writer)
+        writer.call("typing-start", mode=mode, layout="EN")
+        self.assertEqual(self.counts(reader), {"A": {"attempts": 1, "correct": 1}})
+        writer.call("typing-key", text="a", layout="EN")
+        writer.call("typing-key", text="z", layout="EN")
+        writer.call("typing-key-review-start", layout="EN", layer="base", keys=["A"])
+        self.assertEqual(self.counts(reader), {"A": {"attempts": 3, "correct": 2}})
+
+    def test_early_exit_only_counts_new_input_across_draft_and_repeated_close(self):
+        writer, reader = self.open(), self.open()
+        writer.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        writer.call("typing-start", mode="English", layout="EN")
+        writer.call("typing-suspend")
+        self.assertFalse(self.sidecar.exists())
+
+        self.make_attempt(writer)
+        writer.call("typing-key", text="z", layout="EN")
+        writer.call("typing-suspend", saveForLater=True)
+        draft = writer.call("library")["typing"]["savedClassic"]
+        self.assertEqual(self.counts(reader), {"A": {"attempts": 2, "correct": 1}})
+        writer.close()
+
+        resumed = self.open()
+        resumed.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        state = resumed.call("typing-continue", id=draft["id"], revision=draft["revision"])
+        self.assertEqual((state["progressDone"], state["errors"]), (1, 1))
+        resumed.call("typing-key", text="a", layout="EN")
+        resumed.call("typing-suspend")
+        resumed.call("typing-suspend")
+        resumed.call("typing-discard")
+        resumed.close()
+        self.assertEqual(self.counts(reader), {"A": {"attempts": 3, "correct": 2}})
+        sample = self.focus(reader)["A"]
+        self.assertEqual((1, 3, 1), tuple(sample[k] for k in ("recentSessions", "recentAttempts", "recentMisses")))
+
+    def test_manual_stop_above_record_threshold_counts_input_without_a_win_or_review(self):
+        engine = self.open()
+        engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        self.make_attempt(engine)
+        for _ in range(5):
+            engine.call("typing-key", text="z", layout="EN")
+        for _ in range(179):
+            engine.call("typing-key", text="a", layout="EN")
+        engine.call("typing-stop")
+        engine.call("typing-stop")
+        self.assertFalse(engine.call("typing-result")["state"]["reviewAvailable"])
+        self.assertEqual(self.counts(self.open()), {"A": {"attempts": 185, "correct": 180}})
+        profile = ET.parse(self.xml)
+        result, = profile.findall("Results/TypingResult")
+        self.assertEqual(("180", "5", "false"), tuple(result.findtext(field) for field in ("Count", "Errors", "Completed")))
+        self.assertEqual([], profile.findall("TypingModeBests/TypingModeBest"))
+        self.assertEqual([], profile.findall("PracticeRecords/PracticeRecord"))
+        self.assertEqual([], profile.findall("TypingReviews/TypingReviewTicket"))
+
     def test_two_workers_merge_batches_while_typing_concurrently(self):
         first = self.open()
         mode = self.make_attempt(first)
@@ -116,6 +223,8 @@ class TypingAccuracyStorage(unittest.TestCase):
             for result in (threads.submit(train, first), threads.submit(train, second)):
                 result.result(timeout=12)
         self.assertEqual(self.counts(self.open()), {"A": {"correct": 129, "attempts": 129}})
+        sample = self.focus(first)["A"]
+        self.assertEqual((2, 129), (sample["recentSessions"], sample["recentAttempts"]))
 
     def test_batched_strokes_and_polls_leave_the_main_profile_untouched(self):
         engine = self.open()
@@ -133,9 +242,12 @@ class TypingAccuracyStorage(unittest.TestCase):
         self.make_attempt(engine)
         self.wait_for_file(self.sidecar)
         data = json.loads(self.sidecar.read_text())
-        self.assertEqual(data, {"version": 1, "keys": [
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["keys"], [
             {"layout": "EN", "key": "A", "attempts": 1, "correct": 1, "layer": "base"},
-        ]})
+        ])
+        recent, = data["recent"]
+        self.assertEqual(recent["keys"], {"A": {"attempts": 1, "correct": 1}})
 
     def test_legacy_migration_is_once_only_and_ignores_interrupted_write(self):
         self.seed_legacy()
