@@ -159,7 +159,7 @@ namespace TouchTypingStudio
             selectionNote.TextAlignment = TextAlignment.Center;
             selectionNote.Margin = new Thickness(0, 8, 0, 6);
             practice.Children.Add(selectionNote);
-            var wordsOnly = new CheckBox { Content = "Только слова в нижнем регистре", IsChecked = progressWordsOnly,
+            var wordsOnly = new CheckBox { Content = "Только строчные буквы", IsChecked = progressWordsOnly,
                 HorizontalAlignment = HorizontalAlignment.Center, Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 10) };
             AutomationProperties.SetAutomationId(wordsOnly, "TypingProgressWordsOnly");
             practice.Children.Add(wordsOnly);

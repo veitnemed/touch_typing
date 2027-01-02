@@ -31,7 +31,7 @@ internal static class TypingReviewTests
         for (int seed = 0; seed < 300; seed++)
         {
             var deck = TypingReviewPlan.Build("source/" + seed, weights);
-            Check(deck.Units.Length is >= 150 and <= 200, "deck size bounds");
+            Check(deck.Units.Length is >= 300 and <= 400, "deck size bounds");
             Check(deck.GroupEnds[^1] == deck.Units.Length && deck.GroupEnds[0] > 0 &&
                 deck.GroupEnds.Zip(deck.GroupEnds.Skip(1)).All(p => p.Second > p.First), "group partition");
             CheckTypedGroups(deck);
@@ -57,7 +57,7 @@ internal static class TypingReviewTests
             for (int stage = 1; stage <= 3; stage++, id = "focus/" + id)
             {
                 var deck = TypingReviewPlan.Build(id, [new("text", ":", layout, 1)],
-                    focusLength: 150 + seed % 51, selectedKeys: true);
+                    focusLength: 300 + seed % 101, selectedKeys: true);
                 string passage = string.Concat(deck.Units.Select(unit => unit.Value));
                 var times = System.Text.RegularExpressions.Regex.Matches(passage, @"\d\d:\d\d")
                     .Select(match => match.Value).ToHashSet();
@@ -81,6 +81,14 @@ internal static class TypingReviewTests
         var weak = TypingMaterial.WeakWord("АК", ["абак", "макао", "форма"], true)(new Random(8));
         Check(weak.Split(' ').All(word => word.Length > 0 && word.Skip(1).All(c => !char.IsUpper(c))),
             "weak-key words do not inherit capitals in the middle of a word");
+        Check(TypingReviewPlan.RoundLength(150) == 300 && TypingReviewPlan.RoundLength(175) == 350 &&
+            TypingReviewPlan.RoundLength(200) == 400 && TypingReviewPlan.RoundLength(350) == 350,
+            "only unbuilt legacy follow-ups are doubled and only once");
+        var oldFocus = new ReviewDeck(Enumerable.Repeat(new TypingAtom("text", "a", "EN"), 75).ToArray(),
+            [75], FocusedRound: true);
+        Check(TypingReviewPlan.ReadDeck(TypingReviewPlan.Save(oldFocus)).Units.Length == 75 &&
+            TypingReviewLedger.PlannedLength(new TypingReviewTicket { Plan = TypingReviewPlan.Save(oldFocus) }) == 75,
+            "saved short follow-up keeps its original length");
         var old = TypingReviewPlan.ReadDeck(TypingReviewPlan.Save(new
         {
             Units = Enumerable.Repeat(new TypingAtom("text", "a", "EN"), 150).ToArray(),
@@ -108,7 +116,7 @@ internal static class TypingReviewTests
         for (int variant = 0; variant < TypingReviewPlan.VariantCount; variant++)
         {
             var timed = TypingReviewPlan.Build("slow-only", [], variant, timing: slow);
-            Check(timed.Units.Length is >= 150 and <= 200 && timed.Valid(), "timing-only review has a valid full plan");
+            Check(timed.Units.Length is >= 300 and <= 400 && timed.Valid(), "timing-only review has a valid full plan");
             Check(timed.Units.Zip(timed.Units.Skip(1)).Any(pair => pair.First.Value == "a" && pair.Second.Value == "b"),
                 "slow transition appears as adjacent keys, not only isolated letters");
             foreach (string pair in new[] { "Ab", "AB" })
@@ -166,7 +174,20 @@ internal static class TypingReviewTests
                 Check(vocabulary.Find(layout, key.ToString()).Any(word => word.Length >= 2 && word.Contains(key)),
                     $"bundled vocabulary has a whole {layout} word for '{key}'");
 
-        foreach (int size in Enumerable.Range(150, 51))
+        foreach (var (layout, alphabet) in new[] { ("EN", "abcdefghijklmnopqrstuvwxyz"), ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя") })
+        {
+            foreach (char key in alphabet)
+            {
+                Check(vocabulary.Find(layout, key.ToString()).Count(w => w.Length >= 7) >= 20,
+                    $"long examples cover {layout} {key}");
+                CheckDensity(layout, key.ToString(), 0);
+            }
+        }
+        foreach (var (language, keys) in new[] { ("EN", "vgi"), ("EN", "qx"), ("EN", "JX"),
+            ("RU", "щця"), ("RU", "ъь"), ("RU", "ЖЭ"), ("RU", "прол") })
+            for (int seed = 0; seed < 8; seed++) CheckDensity(language, keys, seed);
+
+        foreach (int size in Enumerable.Range(300, 101))
         {
             Check(TypingReviewPlan.Build("exact-length", [new("command", "F2", "EN", 20)], focusLength: size).Units.Length == size,
                 "one command fills every valid focused round length");
@@ -294,6 +315,19 @@ internal static class TypingReviewTests
         try { TypingReviewLedger.Open(p,"s"); } catch (ArgumentException) { rejected = true; }
         Check(rejected && TypingReviewLedger.Drafts(p).Length == 0, "completed review cannot restart");
         Console.WriteLine("PASS typing review: " + passed + " planner, threshold, source and ledger checks.");
+    }
+
+    private static void CheckDensity(string language, string keys, int seed)
+    {
+        var observations = keys.Select((key, i) => new ReviewMiss("text", key.ToString(), language, i == 0 ? 5 : 1));
+        var deck = TypingReviewPlan.Build("density/" + seed, observations, seed % 3, selectedKeys: true);
+        var words = TextGroups(deck);
+        var letters = string.Concat(words);
+        Check(deck.Valid() && letters.All(char.IsLetter) && keys.All(letters.Contains) &&
+            letters.Count(keys.Contains) * 2 > letters.Length, $"{language} {keys} must account for most letters");
+        Check(words.Any(w => w.Length >= 7) && words.Distinct().Count() >= 12 &&
+            !words.Zip(words.Skip(1)).Any(pair => pair.First == pair.Second),
+            $"{language} {keys} must include difficult words without a repeat loop");
     }
 
     private static void CheckTypedGroups(ReviewDeck deck)

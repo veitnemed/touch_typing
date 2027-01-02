@@ -19,9 +19,8 @@ internal sealed record ReviewMiss(string Kind, string Value, string Layout, long
 }
 internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false, bool FocusedRound = false)
 {
-    // The old two-round format saved 75–100-key focused drafts. Continue them
-    // exactly as written; new focused rounds use the full 150–200-key budget.
-    internal bool Valid() => Units != null && Units.Length >= (FocusedRound ? TypingReviewPlan.Minimum / 2 : TypingReviewPlan.Minimum)
+    // Stored drafts and exam controls retain their original limits and cursor.
+    internal bool Valid() => Units != null && Units.Length >= (FocusedRound ? 75 : 150)
         && Units.Length <= TypingReviewPlan.Maximum
         && GroupEnds is { Length: > 0 } && GroupEnds.Length <= Units.Length && GroupEnds[^1] == Units.Length
         && GroupEnds.Select((end, i) => end > (i == 0 ? 0 : GroupEnds[i - 1]) && end <= Units.Length).All(ok => ok)
@@ -51,7 +50,9 @@ internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasT
 
 internal static class TypingReviewPlan
 {
-    internal const int Minimum = 150, Maximum = 200;
+    internal const int Minimum = 300, Maximum = 400;
+    internal static int RoundLength(int previous) =>
+        previous is >= 150 and <= 200 ? 2 * previous : Math.Clamp(previous, Minimum, Maximum);
     internal const int VariantCount = 3;
     // Compare the exact source ratio, NOT the rounded presentation. For example
     // 49/50 is exactly 98%; 39/40 is green (97.5%) but still eligible.
@@ -144,12 +145,20 @@ internal static class TypingReviewPlan
         string identity = variant is int index ? sourceId + "/" + index : sourceId;
         var seed = SHA256.HashData(Encoding.UTF8.GetBytes("typing-review-v1/" + identity));
         var rng = new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(seed));
-        int width = (Maximum - Minimum + 1) / VariantCount;
-        int length = focusLength > 0 ? Math.Clamp(focusLength, Minimum, Maximum) : variant is int band
-            ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
+        const int span = Maximum - Minimum + 1;
+        int length = focusLength > 0 ? RoundLength(focusLength) : variant is int band
+            ? rng.Next(Minimum + band * span / VariantCount, Minimum + (band + 1) * span / VariantCount)
             : rng.Next(Minimum, Maximum + 1);
 
         var active = focus.OrderByDescending(item => item.Weight).Take(selectedKeys ? 64 : 24).ToArray();
+        bool IsLetter(Focus item) => item.Key is { Length: 1 } &&
+            (char.IsLower(item.Key[0]) || selectedKeys && char.IsUpper(item.Key[0]));
+        var letters = active.Where(IsLetter)
+            .GroupBy(item => item.Choices[0].Layout)
+            .ToDictionary(group => group.Key, group => new TypingReviewLetters(group.Key,
+                group.Select(item => item.Key[0]), vocabulary, rng));
+        double Priority(Focus item) => IsLetter(item)
+            ? item.Weight / (1 + letters[item.Choices[0].Layout].Occurrences(item.Key[0])) : item.Priority;
         var minimumCosts = active.Select(target => target.Choices.Min(choice => choice.Cost)).ToArray();
         int coverageBudget = selectedKeys ? minimumCosts.Sum() : 0;
         // The extra unit keeps the optional filler budget out of the one-unit gap.
@@ -169,7 +178,7 @@ internal static class TypingReviewPlan
         }
         // In a small mixed drill a numeral can be repeated cheaply, while a
         // letter needs a whole word. Retain enough distinct word examples.
-        if (active.Length <= 6)
+        if (active.Length <= 6 && active.Any(item => !IsLetter(item)))
             foreach (var target in active.Where(t => t.Key is { Length: 1 } && char.IsLetter(t.Key[0])))
             {
                 var seen = groups.Select(g => g.Label).ToHashSet(StringComparer.Ordinal);
@@ -185,7 +194,10 @@ internal static class TypingReviewPlan
             }
         while (remaining > 0)
         {
-            if (active.OrderByDescending(item => item.Priority).Any(target => Add(target, 0))) continue;
+            // A recent mix-up deserves a contrast, without spending most of
+            // the selected-key exercise practising an incidental letter.
+            if (active.Where(item => !selectedKeys || item.Key != null || item.Repetitions < 2)
+                .OrderByDescending(Priority).Any(target => Add(target, 0))) continue;
             // Use a short genuine word of the exact size needed. This keeps a
             // rare target's last word whole instead of cutting it to fit.
             string layout = groups[^1].Layout;
@@ -209,6 +221,18 @@ internal static class TypingReviewPlan
 
         bool Add(Focus target, int reserved)
         {
+            if (IsLetter(target))
+            {
+                var layout = target.Choices[0].Layout;
+                string word = letters[layout].Pick(target.Key[0], remaining - reserved, target.Repetitions == 0);
+                if (word != null)
+                {
+                    var choice = new Choice([Group.Text(layout, word)]);
+                    AddChoice(choice);
+                    target.Practised(choice);
+                    return true;
+                }
+            }
             var fit = target.Choices.Where(choice => choice.Cost <= remaining - reserved && remaining - choice.Cost - reserved != 1).ToArray();
             if (target.Choices[0].Groups.Length > 1 && target.Choices[^1].Groups.Length == 1 &&
                 (target.Repetitions > 0 || fit.Length > 1))
@@ -233,11 +257,6 @@ internal static class TypingReviewPlan
                     vocabulary.FromLocal(group.Layout, group.Label))).ToArray();
                 if (local.Length > 0) candidates = local;
             }
-            else if (target.Key is { Length: 1 } && char.IsLower(target.Key[0]) && rng.Next(4) == 0)
-            {
-                var repeated = candidates.Where(choice => choice.Groups.Any(group => group.Keys.Count(key => key == target.Key) > 1)).ToArray();
-                if (repeated.Length > 0) candidates = repeated;
-            }
             var selected = candidates[rng.Next(candidates.Length)];
             AddChoice(selected);
             target.Practised(selected);
@@ -251,6 +270,7 @@ internal static class TypingReviewPlan
             var last = recent[choice.Layout];
             foreach (var group in choice.Groups)
             {
+                if (group.Kind == "text" && letters.TryGetValue(group.Layout, out var drill)) drill.Observe(group.Label);
                 last.Enqueue(group.Label);
                 if (last.Count > 5) last.Dequeue();
             }

@@ -116,7 +116,8 @@ internal static class TypingExamReview
             foreach (char key in focuses.Where(c => !words.Any(s => s.Contains(c))))
             {
                 var extra = pool.FirstOrDefault(w => w.Contains(key));
-                int available = TypingReviewPlan.Maximum - words.Sum(w => w.Length + 1);
+                const int examLimit = 200;
+                int available = examLimit - words.Sum(w => w.Length + 1);
                 words.Add(extra != null && extra.Length <= available ? extra : key.ToString());
             }
         }

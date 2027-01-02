@@ -119,8 +119,8 @@ class TypingReviewProtocol(unittest.TestCase):
         start = self.start_review(id)
         self.assertTrue(start["isReview"])
         self.assertFalse(start["reviewAvailable"])
-        self.assertLessEqual(150, start["progressTotal"])
-        self.assertLessEqual(start["progressTotal"], 200)
+        self.assertLessEqual(300, start["progressTotal"])
+        self.assertLessEqual(start["progressTotal"], 400)
         frozen = self.ticket(id).findtext("Plan")
         plan = json.loads(frozen)
         units = plan["units"]

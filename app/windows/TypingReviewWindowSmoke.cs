@@ -223,7 +223,9 @@ internal static partial class LiveUiSmoke
                 Invoke("TypingStartReview");
                 Until(delegate { return Exists("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "current result opens correction");
                 int modernTotal = int.Parse(Name("TypingCount").Split('/')[1]);
-                Check(modernTotal >= 150 && modernTotal <= 200, "current correction has a complete meaningful budget");
+                bool longerReview = version >= new Version(3, 5, 16);
+                Check(longerReview ? modernTotal >= 300 && modernTotal <= 400 : modernTotal >= 150 && modernTotal <= 200,
+                    "correction length matches the application version");
                 string source = ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/SourceId").InnerText;
                 bool checkSharedColor = version >= new Version(2, 7, 6);
                 int checkpoint = checkSharedColor ? 12 : 1;

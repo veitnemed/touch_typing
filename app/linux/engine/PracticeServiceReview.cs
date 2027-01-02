@@ -88,7 +88,7 @@ internal sealed partial class PracticeService
             if (value.Length != 1 || TypingKeyboard.Hint(value[0], layout)?.PhysicalName != cap.PhysicalName)
                 throw new ArgumentException("Для этой клавиши нет символа на выбранном слое.");
             if (wordsOnly && !char.IsLetter(value[0]))
-                throw new ArgumentException("Для упражнения «Только слова» выберите буквы.");
+                throw new ArgumentException("Для упражнения «Только строчные буквы» выберите буквы.");
             targets.Add(wordsOnly ? char.ToLowerInvariant(value[0]) : value[0]);
         }
         // Preserve the user's selection even when the statistics file cannot be read.

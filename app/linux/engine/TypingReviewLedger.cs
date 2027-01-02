@@ -29,7 +29,7 @@ internal static class TypingReviewLedger
             try { return TypingReviewPlan.ReadDeck(ticket.Plan).Units.Length; }
             catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException) { }
         }
-        return Math.Clamp(ticket.FocusLength, TypingReviewPlan.Minimum, TypingReviewPlan.Maximum);
+        return TypingReviewPlan.RoundLength(ticket.FocusLength);
     }
 
     internal static string FocusCaption(TypingReviewTicket ticket)
@@ -108,7 +108,7 @@ internal static class TypingReviewLedger
         {
             var deck = t.ExamBaseline != null ? TypingExamReview.Build(t) : TypingReviewPlan.Build(id, TypingReviewPlan.Load<ReviewMiss[]>(t.Weights), focusLength: t.FocusLength,
                 timing: ReadTiming(t.TimingEvidence), confusions: TypingConfusions.Read(t.ConfusionEvidence),
-                extraWords: TypingDictionaries.ExtraWords(p));
+                extraWords: TypingDictionaries.ExtraWords(p), selectedKeys: IsSelectedMode(t.SourceMode));
             t.Plan = TypingReviewPlan.Save(deck);
             t.Revision = 1;
         }
@@ -129,7 +129,7 @@ internal static class TypingReviewLedger
             Plan = TypingReviewPlan.Save(source.ExamBaseline != null ? TypingExamReview.Build(source) :
                 TypingReviewPlan.Build(source.SourceId, observations, variant, source.FocusLength,
                 ReadTiming(source.TimingEvidence), TypingConfusions.Read(source.ConfusionEvidence),
-                TypingDictionaries.ExtraWords(profile), selectedKeys: IsSelectedMode(source.SourceMode) && Stage(source.SourceId) == 1))
+                TypingDictionaries.ExtraWords(profile), selectedKeys: IsSelectedMode(source.SourceMode)))
         };
     }
 
@@ -203,7 +203,10 @@ internal static class TypingReviewLedger
             }).OrderByDescending(x => x.Recent).ThenByDescending(x => x.Total)
             .ThenBy(x => x.Key.Value, StringComparer.Ordinal).ToArray();
         if (pool.Length == 0) return;
-        var chosen = pool.Take((pool.Length + 1) / 2).SelectMany(x => x.Layouts).ToList();
+        // Retain every explicit choice for the control round. Only unsolicited
+        // post-exercise reviews progressively narrow the observations.
+        int keep = IsSelectedMode(t.SourceMode) ? pool.Length : (pool.Length + 1) / 2;
+        var chosen = pool.Take(keep).SelectMany(x => x.Layouts).ToList();
         var selected = chosen.Select(m => (m.Kind, m.Value, m.Layout)).ToHashSet();
         var confusions = TypingConfusions.Rank(TypingConfusions.Read(t.ConfusionEvidence)
             .Concat(TypingConfusions.Read(t.ReviewConfusionEvidence)))

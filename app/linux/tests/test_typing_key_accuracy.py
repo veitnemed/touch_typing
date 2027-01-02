@@ -124,6 +124,26 @@ class TypingKeyAccuracy(unittest.TestCase):
             text, _ = self.finish_selection(state)
             self.assertGreaterEqual(text.count("z"), 5, text)
 
+    def test_selected_letters_survive_all_rounds_and_outnumber_context(self):
+        for layout, keys, targets in (("EN", "VGI", "vgi"), ("RU", "OWZ", "щця")):
+            state = self.selected(list(keys), layout=layout, wordsOnly=True)
+            length = state["progressTotal"]
+            self.assertTrue(300 <= length <= 400)
+            passages = set()
+            for stage in (1, 2, 3):
+                self.assertEqual(state["reviewStage"], stage)
+                text, result = self.finish_selection(state)
+                self.assertEqual(len(text), length)
+                letters = text.replace(" ", "")
+                self.assertTrue(letters.isalpha() and letters.islower())
+                self.assertGreater(sum(letters.count(t) for t in targets), len(letters) / 2)
+                for t in targets:
+                    self.assertGreater(letters.count(t), 5)
+                passages.add(text)
+                if stage < 3:
+                    state = self.engine.call("typing-review-start", sourceId=result["nextReviewId"], layout=layout)
+            self.assertEqual(len(passages), 3)
+
     def test_new_context_for_control(self):
         import re
         for lang, key in [("RU", "6"), ("EN", ";")]:

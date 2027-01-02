@@ -385,7 +385,7 @@ class TypingProgressView(Gtk.Box):
         self.add_mistakes = self.view_signals.button("", self.add_frequent, "reference-quiet")
         self.selection_note = text("Нажмите буквы на схеме или используйте стрелки и пробел", "progress-selection-note", wrap=True)
         self.selection_note.set_xalign(.5)
-        self.words_only = Gtk.CheckButton(label="Только слова в нижнем регистре")
+        self.words_only = Gtk.CheckButton(label="Только строчные буквы")
         self.words_only.set_halign(Gtk.Align.CENTER)
         self.words_only.set_active(words_only)
         self.view_signals.connect(self.words_only, "toggled", lambda *_: self.update_selection())

@@ -111,7 +111,8 @@ class ReviewWindow(TypingCycles):
             return [item.get_label() for item in self.visible_widgets(widget) if isinstance(item, Gtk.Label)]
         assert total == 391 and sum(mistakes.values()) == 8
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
-        if tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 7, 0):
+        version = tuple(map(int, package_version().partition("-")[0].split(".")))
+        if version >= (2, 7, 0):
             labels = set(visible_labels(self.window))
             assert "Слов/мин" in labels and any(label.endswith(" зн/мин") for label in labels), labels
             assert "Ошибки · 8" in labels and "50%" not in labels, labels
@@ -151,7 +152,8 @@ class ReviewWindow(TypingCycles):
         assert self.workout == "typing" and self.state["isReview"]
         assert self.state["reviewStage"] == 1 and self.state["reviewTotalStages"] == 3
         first_length = self.state["progressTotal"]
-        assert 150 <= first_length <= 200 and "Этап 1/3" in self.typing_tag.get_label()
+        minimum, maximum = (300, 400) if version >= (3, 5, 16) else (150, 200)
+        assert minimum <= first_length <= maximum and "Этап 1/3" in self.typing_tag.get_label()
         assert not self.typing_pause_menu.get_sensitive()
         assert "минимум 2 с" in self.typing_pause_menu.get_tooltip_text()
         stage = self.typing_arcade
@@ -180,7 +182,7 @@ class ReviewWindow(TypingCycles):
             assert self.workout == "typing" and self.state["isReview"] and not self.paused
             assert self.window.get_focus() == self.typing_hero, "restart must return input focus to the exercise"
             first_length = self.state["progressTotal"]
-            assert self.state["reviewStage"] == 1 and 150 <= first_length <= 200
+            assert self.state["reviewStage"] == 1 and minimum <= first_length <= maximum
             assert self.state["progressDone"] == self.state["errors"] == 0 and self.typing_review_source == source
         print("Review round 1 length", first_length, flush=True)
         seen_tones = set()
